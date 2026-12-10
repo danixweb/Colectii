@@ -3,7 +3,7 @@
 > Legendă: `[ ]` de făcut · `[~]` în lucru · `[x]` gata
 > Bifează punctele pe măsură ce se finalizează.
 >
-> **Stadiu (10.12.2026):** Fazele 0–8 și 7B sunt gata și testate automat în Edge. Excel-ul exportat a fost verificat și în Microsoft Excel. Urmează câmpul „Valori din alt tabel”, apoi fazele 9 și 10.
+> **Stadiu (10.12.2026):** Fazele 0–8 și 7B sunt gata și testate automat în Edge, împreună cu cerințele adăugate 4.11 (valori din alt tabel) și 4.12 (poziție în listă). Excel-ul exportat a fost verificat și în Microsoft Excel. Urmează fazele 9 și 10.
 
 ## Cerința inițială
 
@@ -93,6 +93,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 4.9 Afișare: vizibil în listă da/nu, număr zecimale, prefix/sufix, text ajutător (hint)
 - [x] 4.10 **Doar citire** după salvare
 - [x] 4.11 **Valori din alt tabel** (cerință adăugată): în design se alege tabelul și câmpul sursă; la completare, după 2 caractere apare dedesubt lista valorilor găsite (varianta 1) sau, opțional, câmpul are săgeată de combobox cu toate valorile (varianta 2); opțiune „doar valori existente”
+- [x] 4.12 **Poziție în listă** (cerință adăugată): pentru fiecare câmp vizibil se alege rândul în card și poziția (stânga / centru / dreapta); pe un rând sunt cel mult 3 valori, iar cele prezente împart lățimea egal; opțional numele câmpului lângă valoare. La fel pentru totalurile de la final. Previzualizare în ecranul Design.
 
 ## Faza 5 – Completare date (formular)
 - [x] 5.1 Formular generat dinamic din structura tabelului

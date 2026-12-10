@@ -10,6 +10,7 @@ import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
 import { notFound } from './design.js';
 import * as ex from './export.js';
+import { cardLayout, renderCardRows, renderTotals as renderTotalRows } from './layout.js';
 import { importIntoTable } from './csv.js';
 
 // ================= Filtre și sortare =================
@@ -209,22 +210,15 @@ export async function screenLista(ctx, el, tid) {
   let io = null;
   ctx.destroy = () => io?.disconnect();
   const visible = t.fields.filter(f => f.showInList);
-  const fs = visible.length ? visible : t.fields.slice(0, 3);
-  const textFs = fs.filter(f => !['photo', 'signature'].includes(f.type));
-  const photoF = fs.find(f => f.type === 'photo');
+  const photoF = (visible.length ? visible : t.fields.slice(0, 3)).find(f => f.type === 'photo');
+  const layout = cardLayout(t);
 
   function card(r) {
-    const first = textFs[0];
-    const title = first ? show(first, getVal(t, r, first)) : '';
-    const lines = textFs.slice(1).map(f => {
-      const s = show(f, getVal(t, r, f));
-      return s ? h('div', { class: 'line' }, h('span', { class: 'k' }, f.name + ': '), s) : null;
-    });
     const img = photoF && r.data[photoF.id];
     return h('div', { class: 'card rec tap', onclick: () => go(`#/t/${tid}/r/${r.id}`) },
       h('div', { class: 'grow' },
-        h('div', { class: 'ttl' }, title || h('span', { class: 'muted' }, '(gol)'), isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
-        lines),
+        renderCardRows(t, r, layout),
+        isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
       img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
   }
 
@@ -256,9 +250,7 @@ export async function screenLista(ctx, el, tid) {
   function renderTotals(rows) {
     const tot = computeTotals(t, rows);
     foot.hidden = !tot.length;
-    foot.replaceChildren(...tot.map(x => h('div', { class: 'trow' },
-      h('span', { class: 'tname' }, x.field.name),
-      h('span', { class: 'tvals' }, x.items.map(([k, v]) => h('span', { class: 'tv' }, h('small', {}, k), h('b', {}, v)))))));
+    foot.replaceChildren(...renderTotalRows(tot));
     requestAnimationFrame(() => document.body.style.setProperty('--foot', (foot.hidden ? 0 : foot.offsetHeight) + 'px'));
   }
 

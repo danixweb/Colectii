@@ -3,9 +3,10 @@ import * as db from './db.js';
 import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl } from './ui.js';
 import { go, goBack } from './nav.js';
 import { loadTable, cache } from './state.js';
-import { TYPES, GROUPS, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, evalFormula, show } from './fields.js';
+import { TYPES, GROUPS, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, evalFormula, show, computeTotals } from './fields.js';
 import { buildInput } from './inputs.js';
 import { norm } from './format.js';
+import { ALIGNS, MAX_ROWS, cardLayout, renderCardRows, renderTotals } from './layout.js';
 
 export function notFound(ctx, el) {
   ctx.setTitle('Negăsit');
@@ -23,6 +24,15 @@ export async function screenDesign(ctx, el, tid) {
 
   el.append(h('p', { class: 'muted small pad-x' }, 'Atinge un câmp pentru a-i edita proprietățile. Trage de ⋮⋮ pentru a schimba ordinea.'));
   if (!t.fields.length) el.append(emptyState('Niciun câmp', 'Apasă + pentru a adăuga primul câmp.'));
+  else {
+    // previzualizare: cum arată un card din listă și totalurile (după pozițiile stabilite)
+    const last = cache.records.reduce((m, r) => (!m || (r.seq || 0) > (m.seq || 0) ? r : m), null);
+    const tot = computeTotals(t, cache.records);
+    el.append(h('div', { class: 'preview' },
+      h('div', { class: 'muted small' }, last ? 'Cum arată în listă (ultima înregistrare):' : 'Cum arată în listă:'),
+      h('div', { class: 'card rec' }, h('div', { class: 'grow' }, renderCardRows(t, last || { data: {} }, cardLayout(t), { sample: !last }))),
+      tot.length ? h('div', { class: 'totals-pv' }, renderTotals(tot)) : null));
+  }
   const list = h('div', { class: 'flist' });
   el.append(list);
 
@@ -114,6 +124,25 @@ export async function screenCamp(ctx, el, tid, fid) {
 
   const sec = (title, ...children) => h('section', { class: 'sec' }, h('h3', {}, title), ...children);
   const txt = (obj, key, attrs = {}) => h('input', { type: 'text', value: obj[key] ?? '', ...attrs, oninput: e => { obj[key] = e.target.value; } });
+
+  // Alegerea rândului; arată ce alte câmpuri sunt deja pe fiecare rând.
+  function rowSelect(obj, rowKey, alignKey, counts) {
+    const alignName = Object.fromEntries(ALIGNS);
+    const others = t.fields.filter(f => f.id !== fd.id && counts(f) && +f[rowKey] >= 1);
+    const opts = [h('option', { value: '', selected: !(+obj[rowKey] >= 1) }, 'Automat (rând separat, după cele numerotate)')];
+    for (let r = 1; r <= MAX_ROWS; r++) {
+      const on = others.filter(f => +f[rowKey] === r).map(f => `${f.name} – ${alignName[f[alignKey]] || 'Stânga'}`.toLowerCase());
+      opts.push(h('option', { value: r, selected: +obj[rowKey] === r }, `Rândul ${r}` + (on.length ? `  (${on.join(', ')})` : '')));
+    }
+    return h('select', { onchange: e => { obj[rowKey] = e.target.value; } }, opts);
+  }
+  const segAlign = (obj, key) => h('div', { class: 'seg', role: 'group' }, ALIGNS.map(([k, l]) => h('button', {
+    type: 'button', class: (obj[key] || 'left') === k ? 'on' : '', 'aria-pressed': String((obj[key] || 'left') === k),
+    onclick: e => {
+      obj[key] = k;
+      for (const b of e.currentTarget.parentNode.children) { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    },
+  }, l)));
 
   function changeType(nt) {
     fd.type = nt;
@@ -272,7 +301,14 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (val.length) out.push(sec('Validare', ...val));
 
     // --- Afișare
-    const disp = [swRow('Vizibil în listă', fd, 'showInList')];
+    const disp = [swRow('Vizibil în listă', fd, 'showInList', draw)];
+    if (fd.showInList && !['photo', 'signature'].includes(T)) {
+      disp.push(
+        fieldRow('Rândul în cardul listei', rowSelect(fd, 'listRow', 'listAlign', f => f.showInList && !['photo', 'signature'].includes(f.type))),
+        fieldRow('Poziția pe rând', segAlign(fd, 'listAlign')),
+        swRow('Arată numele câmpului lângă valoare', fd, 'listLabel'),
+        h('p', { class: 'muted small' }, 'Pe un rând pot sta 3 valori: stânga, centru, dreapta. Dacă o poziție lipsește, celelalte împart lățimea în mod egal. Primul rând apare îngroșat.'));
+    }
     if (can.decimals(T)) {
       disp.push(fieldRow('Zecimale', h('select', { onchange: e => { fd.decimals = e.target.value; } },
         ['', '0', '1', '2', '3', '4'].map(d => h('option', { value: d, selected: String(fd.decimals) === d }, d === '' ? 'Automat' : d)))));
@@ -308,10 +344,13 @@ export async function screenCamp(ctx, el, tid, fid) {
     const tot = [['count', 'Count (nr. valori)']];
     if (can.sumavg(T)) tot.push(['sum', 'Sum (sumă)'], ['avg', 'AVG (medie)']);
     if (can.minmaxTotal(T)) tot.push(['min', 'Min'], ['max', 'Max']);
+    const anyTot = Object.values(fd.totals).some(Boolean);
     out.push(sec('Totaluri la finalul listei',
       h('div', { class: 'checks' }, tot.map(([k, l]) => h('label', { class: 'checkrow' },
-        switchEl(fd.totals[k], v => { fd.totals[k] = v; }), h('span', {}, l)))),
-      T === 'bool' ? h('p', { class: 'muted small' }, 'Pentru Da/Nu, Count numără valorile „Da”.') : null));
+        switchEl(fd.totals[k], v => { fd.totals[k] = v; if (Object.values(fd.totals).some(Boolean) !== anyTot) draw(); }), h('span', {}, l)))),
+      T === 'bool' ? h('p', { class: 'muted small' }, 'Pentru Da/Nu, Count numără valorile „Da”.') : null,
+      anyTot ? fieldRow('Rândul totalurilor', rowSelect(fd, 'totRow', 'totAlign', f => Object.values(f.totals || {}).some(Boolean))) : null,
+      anyTot ? fieldRow('Poziția pe rând', segAlign(fd, 'totAlign')) : null));
 
     // --- Ștergere
     if (!isNewF) {

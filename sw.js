@@ -4,7 +4,7 @@ const CACHE = 'colectii-v2';
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/format.js', 'js/fields.js', 'js/ui.js', 'js/nav.js', 'js/state.js',
-  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js', 'js/export.js',
+  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js', 'js/export.js', 'js/layout.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

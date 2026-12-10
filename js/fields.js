@@ -72,6 +72,8 @@ export function newField(type = 'text') {
     def: { mode: 'none', value: null },
     min: '', max: '', maxLength: '',
     showInList: true, decimals: '', prefix: '', suffix: '', currency: 'lei',
+    // poziția în cardul listei și a totalurilor: rând ('' = automat) și aliniere (left | center | right)
+    listRow: '', listAlign: 'left', listLabel: false, totRow: '', totAlign: 'left',
     totals: { count: false, sum: false, avg: false, min: false, max: false },
     formula: '',
   };
