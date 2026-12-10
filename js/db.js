@@ -1,13 +1,13 @@
 // Strat de acces la IndexedDB.
 // Stores: colectii {id, name, created}
 //         tabele {id, colectieId, name, order, fields[], autoNext{}, created}
-//         inregistrari {id, tabelId, data{fieldId: valoare}, seq, created, updated}
+//         inregistrari {id, tabelId, pid?, data{fieldId: valoare}, seq, created, updated}  (pid = înregistrarea master, la subtabele; versiunea 3)
 //         fisiere {id, tabelId, recId, fid, blob, mime, w, h, thumb, created}  (imagini; versiunea 2)
 
 import { normTable, normColectie } from './fields.js';
 
 const DB_NAME = 'colectii-app';
-const DB_VER = 2;
+const DB_VER = 3;
 let dbp = null;
 
 function open() {
@@ -26,6 +26,8 @@ function open() {
           f.createIndex('tabel', 'tabelId');
           f.createIndex('rec', 'recId');
         }
+        // subtabele: înregistrările copil se găsesc după înregistrarea master
+        if (e.oldVersion < 3) r.transaction.objectStore('inregistrari').createIndex('parent', 'pid');
       };
       r.onsuccess = () => {
         const d = r.result;
@@ -86,27 +88,71 @@ export const listTabele = cid =>
   ro('tabele', s => s.index('colectie').getAll(cid)).then(a => a.map(normTable).sort((x, y) => (x.order ?? 0) - (y.order ?? 0)));
 export const getTabel = id => ro('tabele', s => s.get(id)).then(normTable);
 export const saveTabel = x => wtx(['tabele'], t => { t.objectStore('tabele').put(x); return x; });
-export const deleteTabel = id => wtx(['tabele', 'inregistrari', 'fisiere'], t => {
-  t.objectStore('tabele').delete(id);
-  deleteByIndex(t.objectStore('inregistrari'), 'tabel', id);
-  deleteByIndex(t.objectStore('fisiere'), 'tabel', id);
-});
+// Șterge tabelul cu înregistrările și fișierele lui, împreună cu subtabelele lui (pe toate nivelurile).
+export async function deleteTabel(id) {
+  const ids = await withSubtables(id);
+  return wtx(['tabele', 'inregistrari', 'fisiere'], t => {
+    for (const x of ids) {
+      t.objectStore('tabele').delete(x);
+      deleteByIndex(t.objectStore('inregistrari'), 'tabel', x);
+      deleteByIndex(t.objectStore('fisiere'), 'tabel', x);
+    }
+  });
+}
+// Id-ul tabelului și ale subtabelelor lui, pe toate nivelurile.
+export async function withSubtables(id) {
+  const tb = await getTabel(id);
+  const all = tb ? await listTabele(tb.colectieId) : [];
+  const ids = [id];
+  for (let i = 0; i < ids.length; i++) for (const x of all) if (x.parentTid === ids[i] && !ids.includes(x.id)) ids.push(x.id);
+  return ids;
+}
 
 // ---- Înregistrări
 export const listInreg = tid => ro('inregistrari', s => s.index('tabel').getAll(tid));
 export const countInreg = tid => ro('inregistrari', s => s.index('tabel').count(tid));
+export const getInreg = id => ro('inregistrari', s => s.get(id));
+// Înregistrările copil ale unei înregistrări master (dintr-un subtabel sau din toate).
+export const listChildren = (pid, tid = null) => ro('inregistrari', s => s.index('parent').getAll(pid)).then(a => (tid ? a.filter(r => r.tabelId === tid) : a));
+// Numărul înregistrărilor din subtabele (pe toate nivelurile) pentru înregistrările date.
+export async function countChildren(ids) {
+  const d = await open();
+  const ix = d.transaction('inregistrari').objectStore('inregistrari').index('parent');
+  return new Promise(res => {
+    let n = 0, pending = 0;
+    const seen = new Set();
+    const visit = id => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      pending++;
+      const q = ix.getAllKeys(id);
+      q.onsuccess = () => { n += q.result.length; q.result.forEach(visit); if (--pending === 0) res(n); };
+      q.onerror = () => { if (--pending === 0) res(n); };
+    };
+    ids.forEach(visit);
+    if (!pending) res(0);
+  });
+}
 export const saveInreg = r => wtx(['inregistrari'], t => { t.objectStore('inregistrari').put(r); return r; });
 export const saveInregMany = arr => wtx(['inregistrari'], t => {
   const s = t.objectStore('inregistrari');
   arr.forEach(r => s.put(r));
 });
-// Ștergerea unei înregistrări șterge și fișierele ei (imagini), în aceeași tranzacție.
+// Ștergerea unei înregistrări șterge și fișierele ei (imagini) și înregistrările ei din subtabele
+// (pe toate nivelurile), în aceeași tranzacție.
 export const deleteInreg = id => deleteInregMany([id]);
 export const deleteInregMany = ids => wtx(['inregistrari', 'fisiere'], t => {
-  for (const id of ids) {
-    t.objectStore('inregistrari').delete(id);
-    deleteByIndex(t.objectStore('fisiere'), 'rec', id);
-  }
+  const s = t.objectStore('inregistrari'), fs = t.objectStore('fisiere');
+  const seen = new Set();
+  const del = id => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    s.delete(id);
+    deleteByIndex(fs, 'rec', id);
+    const q = s.index('parent').getAllKeys(id);
+    q.onsuccess = () => q.result.forEach(del);
+  };
+  ids.forEach(del);
 });
 // Înlocuiește toate înregistrările unui tabel (fișierele vechi ale tabelului se șterg).
 export const replaceInreg = (tid, recs) => wtx(['inregistrari', 'fisiere'], t => {

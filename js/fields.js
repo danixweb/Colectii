@@ -2,7 +2,7 @@
 import { fmtNum, fmtDate, fmtDateTime, parseNum, uid, norm, pad } from './format.js';
 import { runRaw, castResult, parseFormula, formulaRefs, DateV, isoToDays } from './formula.js';
 
-export const GROUPS = ['De bază', 'Contact', 'Media / speciale', 'Calculate'];
+export const GROUPS = ['De bază', 'Contact', 'Media / speciale', 'Calculate', 'Structură'];
 
 export const TYPES = {
   text:       { label: 'Text',              grp: 'De bază' },
@@ -24,6 +24,8 @@ export const TYPES = {
   password:   { label: 'Parolă (criptată)', grp: 'Media / speciale' },
   autonumber: { label: 'Auto-număr',        grp: 'Calculate' },
   formula:    { label: 'Formulă',           grp: 'Calculate' },
+  // subtabel: tabel intern legat de înregistrare; valoarea câmpului = numărul înregistrărilor din subtabel
+  subtable:   { label: 'Subtabel',          grp: 'Structură' },
 };
 
 const has = list => t => list.includes(t);
@@ -34,10 +36,10 @@ const DATES = ['date', 'time', 'datetime'];
 export const can = {
   list: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
   lookup: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
-  listEdit: t => !['autonumber', 'formula', 'photo', 'signature', 'password'].includes(t),
+  listEdit: t => !['autonumber', 'formula', 'photo', 'signature', 'password', 'subtable'].includes(t),
   suggest: has(['text', 'textarea', 'email', 'phone', 'url', 'barcode']),
-  require: t => !['bool', 'autonumber', 'formula'].includes(t),
-  readOnly: t => !['autonumber', 'formula'].includes(t),
+  require: t => !['bool', 'autonumber', 'formula', 'subtable'].includes(t),
+  readOnly: t => !['autonumber', 'formula', 'subtable'].includes(t),
   unique: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode', 'date', 'datetime']),
   minmax: has(['int', 'decimal', 'currency', 'date', 'time', 'datetime']),
   maxLength: has(['text', 'textarea']),
@@ -49,7 +51,8 @@ export const can = {
 // Tipul „efectiv” al unui câmp: formulele cu rezultat text / dată / Da-Nu se comportă ca acele tipuri
 // (afișare, filtre, sortare, totaluri, export). Formula cu rezultat număr rămâne 'formula' (numerică).
 const FRES_TYPE = { text: 'text', date: 'date', bool: 'bool' };
-export const ftype = f => (f?.type === 'formula' && FRES_TYPE[f.fres]) || f?.type;
+// Subtabelul se comportă ca un număr întreg (numărul înregistrărilor lui): filtre, sortare, totaluri, reguli.
+export const ftype = f => (f?.type === 'subtable' ? 'int' : (f?.type === 'formula' && FRES_TYPE[f.fres]) || f?.type);
 export const isNumType = has(NUM);
 export const isDateType = has(DATES);
 
@@ -60,7 +63,7 @@ export const DEF_LABELS = {
   now: 'Data / ora curentă',
 };
 export function defModes(t) {
-  if (['photo', 'signature', 'autonumber', 'formula', 'password'].includes(t)) return ['none'];
+  if (['photo', 'signature', 'autonumber', 'formula', 'password', 'subtable'].includes(t)) return ['none'];
   if (t === 'gps') return ['none', 'previous', 'now'];
   const m = ['none', 'fixed', 'previous'];
   if (DATES.includes(t)) m.push('now');
@@ -104,6 +107,8 @@ export function newField(type = 'text') {
     password: { reveal: 'tap' },
     // Imagini: max = 0 înseamnă nelimitat; pdf = mărimea în PDF (presetare sau personalizată, în mm)
     images: { max: 0, pdf: { preset: 'small', w: 40, h: 30, fit: 'contain', perRow: 0 } },
+    // Subtabel: tid = tabelul intern; cols = câmpurile lui arătate în subformular ([] = automat)
+    sub: { tid: '', cols: [] },
   };
 }
 
@@ -119,6 +124,7 @@ export function normField(f) {
     choice: { ...d.choice, ...(f.choice || {}) },
     password: { ...d.password, ...(f.password || {}) },
     images: { ...d.images, ...(f.images || {}), pdf: { ...d.images.pdf, ...(f.images?.pdf || {}) } },
+    sub: { ...d.sub, ...(f.sub || {}) },
   };
   // câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin câmpuri Alegere (datele rămân la fel)
   if (can.list(out.type) && (out.list.on || out.lookup.on)) out.choice.on = true;
@@ -210,6 +216,7 @@ export function show(f, v) {
     case 'password': return typeof v === 'string' ? v : '•••••';
     case 'photo': { const n = Array.isArray(v) ? v.length : 1; return n === 1 ? 'Imagine' : `${n} imagini`; }
     case 'signature': return 'Semnat';
+    case 'subtable': return affix(f, String(v));
     // valorile multiple ale unui câmp Alegere „vertical” stau una sub alta (listă, partajare, PDF)
     default: return Array.isArray(v) ? v.join(f.choice?.on && f.choice.orient === 'v' ? '\n' : ', ') : String(v);
   }
@@ -286,9 +293,42 @@ export function parseValue(f, raw) {
 }
 
 
+// ---- Subtabele: înregistrările copil, încărcate dinainte (subtable.js > loadSubs) ca valorile să se poată calcula pe loc.
+// SUBS: idSubtabel -> { t: tabelul intern, by: Map(idMaster -> înregistrări copil, în ordinea adăugării) }
+const SUBS = new Map();
+export function setSubRows(ct, recs) {
+  const by = new Map();
+  for (const r of recs.slice().sort((a, b) => (a.seq || 0) - (b.seq || 0))) {
+    if (!r.pid) continue;
+    (by.get(r.pid) || by.set(r.pid, []).get(r.pid)).push(r);
+  }
+  SUBS.set(ct.id, { t: ct, by });
+}
+export const subTable = tid => SUBS.get(tid)?.t || null;
+// Înregistrările subtabelului pentru o înregistrare master (null dacă subtabelul nu e încărcat).
+export function childRows(f, rec) {
+  const s = SUBS.get(f.sub?.tid);
+  if (!s) return null;
+  return rec?.id ? s.by.get(rec.id) || [] : [];
+}
+// „Subtabel.Câmp” în formule -> { f: câmpul subtabel, ct, cf } sau null.
+export function subRef(t, name) {
+  const n = norm(name);
+  for (const f of t.fields) {
+    if (f.type !== 'subtable') continue;
+    const pre = norm(f.name) + '.';
+    if (!n.startsWith(pre)) continue;
+    const ct = subTable(f.sub.tid);
+    const cf = ct?.fields.find(x => norm(x.name) === n.slice(pre.length).trim());
+    if (cf) return { f, ct, cf };
+  }
+  return null;
+}
+
 // Valoarea unui câmp într-o înregistrare (formulele se calculează pe loc).
 export function getVal(t, rec, f, depth = 0) {
   if (f.relGet) return f.relGet(rec); // valoare asociată (din tabelul sursă al unui câmp „din alt tabel”)
+  if (f.type === 'subtable') { const k = childRows(f, rec); return k ? k.length : null; }
   if (f.type !== 'formula') return rec.data[f.id];
   if (depth > 8) return null;
   try {
@@ -302,7 +342,20 @@ export const formulaRaw = (t, rec, f) => runRaw(f.formula, name => formulaRef(t,
 // Valoarea unui câmp folosit într-o formulă: numere, text, Da/Nu, date (DateV), ora ca număr de ore.
 function formulaRef(t, rec, f, name, depth) {
   const g = t.fields.find(x => norm(x.name) === norm(name));
-  if (!g || g.id === f.id) throw new Error('Câmp necunoscut: ' + name);
+  if (!g) {
+    // [Subtabel.Câmp]: valorile câmpului din înregistrările subtabelului (ex. SUM([Linii.Total]))
+    const sr = subRef(t, name);
+    if (!sr) throw new Error('Câmp necunoscut: ' + name);
+    const rows = childRows(sr.f, rec) || [];
+    return rows.map(r => {
+      const v = getVal(sr.ct, r, sr.cf, depth + 1);
+      const T = ftype(sr.cf);
+      if (isEmpty(v)) return null;
+      if (T === 'date' || T === 'datetime') { const d = isoToDays(v); return isNaN(d) ? null : new DateV(d); }
+      return Array.isArray(v) ? v.join(', ') : v;
+    }).filter(v => v != null);
+  }
+  if (g.id === f.id) throw new Error('Câmp necunoscut: ' + name);
   if (g.type === 'password') throw new Error('Câmpurile Parolă nu se pot folosi în formule');
   const v = getVal(t, rec, g, depth + 1);
   if (isEmpty(v)) return null;
@@ -319,6 +372,7 @@ export function checkFormula(t, f, src) {
     const ast = parseFormula(src);
     for (const n of formulaRefs(ast)) {
       const g = t.fields.find(x => norm(x.name) === norm(n));
+      if (!g && subRef(t, n)) continue;
       if (!g) return { message: `Câmp necunoscut: [${n}]`, pos: String(src).indexOf('[' + n) };
       if (g.id === f.id) return { message: 'Formula nu se poate folosi pe ea însăși', pos: String(src).indexOf('[' + n) };
     }
@@ -388,6 +442,7 @@ export function lookupTexts(srcF, v) {
 export function remapLookups(tables, idMap) {
   for (const t of tables) {
     for (const f of t.fields) {
+      if (f.sub?.tid && idMap[f.sub.tid]) f.sub.tid = idMap[f.sub.tid]; // subtabelul copiat împreună cu tabelul
       // sursa face parte din tabelele copiate: trece pe noul id; colecția și numele vechi nu mai sunt valabile
       if (f.lookup?.tid && idMap[f.lookup.tid]) { f.lookup.tid = idMap[f.lookup.tid]; f.lookup.cid = ''; f.lookup.names = null; }
     }
@@ -395,7 +450,7 @@ export function remapLookups(tables, idMap) {
 }
 
 // ---- Grupare în listă
-export const groupField = t => t.fields.find(f => f.group && !['photo', 'signature', 'password'].includes(f.type)) || null;
+export const groupField = t => t.fields.find(f => f.group && !['photo', 'signature', 'password', 'subtable'].includes(f.type)) || null;
 const groupKey = (f, v) => (isEmpty(v) ? '' : norm(show(f, v)));
 
 // Împarte rândurile (deja sortate) pe grupuri: [{ key, label, value, rows }].

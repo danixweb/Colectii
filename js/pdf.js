@@ -179,7 +179,7 @@ const pdfText = s => '<FEFF' + [...String(s)].map(ch => {
 }).join('').toUpperCase() + '>';
 
 export function buildPdf(pages, landscape, title) {
-  const pw = landscape ? 841.89 : 595.28, ph = landscape ? 595.28 : 841.89;
+  const pw0 = landscape ? 841.89 : 595.28, ph0 = landscape ? 595.28 : 841.89;
   const parts = [];
   const offsets = [];
   let size = 0;
@@ -195,6 +195,8 @@ export function buildPdf(pages, landscape, title) {
   obj(3, () => push(`<< /Title ${pdfText(title)} /Producer ${pdfText('Colecții')} >>`));
   pages.forEach((p, i) => {
     const id = pageId(i);
+    // fiecare pagină cu orientarea ei (subtabelele pot avea altă orientare decât lista)
+    const [pw, ph] = p.w > p.h ? [Math.max(pw0, ph0), Math.min(pw0, ph0)] : [Math.min(pw0, ph0), Math.max(pw0, ph0)];
     const content = `q ${pw.toFixed(2)} 0 0 ${ph.toFixed(2)} 0 0 cm /Im0 Do Q`;
     obj(id, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw.toFixed(2)} ${ph.toFixed(2)}] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>`));
     obj(id + 1, () => { push(`<< /Length ${content.length} >>\nstream\n`); push(content); push('\nendstream'); });
@@ -213,8 +215,15 @@ export function buildPdf(pages, landscape, title) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export async function makeListPdf(t, rows, fields, { title, meta, footer }) {
+// subs: subtabelele incluse [{ ct, rows, fields }] – fiecare continuă pe pagini noi, după lista principală.
+export async function makeListPdf(t, rows, fields, { title, meta, footer, subs = [] }) {
   const totals = computeTotals(t, rows).filter(x => fields.includes(x.field));
   const { pages, landscape } = await renderPdfPages({ title, meta, footer, fields, rows, t, totals });
+  for (const s of subs) {
+    if (!s.rows.length) continue;
+    const st = computeTotals(s.ct, s.rows).filter(x => s.fields.includes(x.field));
+    const r = await renderPdfPages({ title: `${title} › ${s.ct.name}`, meta: `${s.rows.length} înregistrări`, footer, fields: s.fields, rows: s.rows, t: s.ct, totals: st });
+    pages.push(...r.pages);
+  }
   return buildPdf(pages, landscape, title);
 }

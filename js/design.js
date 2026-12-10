@@ -1,7 +1,7 @@
 // Ecranul de design al tabelului și editorul de câmp (la runtime).
 import * as db from './db.js';
 import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal, promptBox } from './ui.js';
-import { go, goBack } from './nav.js';
+import { go, goBack, replace } from './nav.js';
 import { loadTable, cache } from './state.js';
 import { TYPES, GROUPS, isChoice, isMulti, choiceStyles, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
 import { formulaEditor } from './formulaeditor.js';
@@ -12,6 +12,7 @@ import { ruleOps, ruleValueField, ruleLabel, DEFAULT_COLORS } from './rules.js';
 import { allTables, findTable, fillRefNames, tableLabel, tableSelect } from './tableref.js';
 import { PDF_PRESETS, pdfSize } from './media.js';
 import { listRelated } from './related.js';
+import { loadSubs, createSubtable, syncLinks } from './subtable.js';
 
 export function notFound(ctx, el) {
   ctx.setTitle('Negăsit');
@@ -23,9 +24,13 @@ export function notFound(ctx, el) {
 export async function screenDesign(ctx, el, tid) {
   const t = await loadTable(tid);
   if (!t) return notFound(ctx, el);
-  ctx.setTitle('Design · ' + t.name);
-  ctx.back = '#/t/' + tid;
-  ctx.setActions([{ icon: 'table', label: 'Vezi datele', run: () => go('#/t/' + tid) }]);
+  await loadSubs(t, cache); // numărul înregistrărilor din subtabele (previzualizare, formule)
+  const parent = t.parentTid ? await db.getTabel(t.parentTid) : null;
+  ctx.setTitle('Design · ' + (parent ? `${parent.name} › ${t.name}` : t.name));
+  // subtabelul se editează din tabelul lui; datele lui se văd în formularul înregistrării master
+  ctx.back = parent ? `#/t/${parent.id}/design` : '#/t/' + tid;
+  ctx.setActions([parent ? null : { icon: 'table', label: 'Vezi datele', run: () => go('#/t/' + tid) }]);
+  if (parent) el.append(h('p', { class: 'infobox small' }, `Subtabel al tabelului „${parent.name}”. Înregistrările lui se adaugă din formularul fiecărei înregistrări din „${parent.name}”.`));
 
   el.append(h('p', { class: 'muted small pad-x' }, 'Atinge un câmp pentru a-i edita proprietățile. Trage de ⋮⋮ pentru a schimba ordinea.'));
   if (!t.fields.length) el.append(emptyState('Niciun câmp', 'Apasă + pentru a adăuga primul câmp.'));
@@ -58,6 +63,7 @@ export async function screenDesign(ctx, el, tid) {
     if (f.showInList && f.listEdit && can.listEdit(f.type) && !f.readOnly) flags.push('editabil în listă');
     if (Object.values(f.totals || {}).some(Boolean)) flags.push('Σ');
     if (!f.showInList) flags.push('ascuns în listă');
+    if (f.type === 'subtable') { const st = all.flatMap(x => x.tabs).find(x => x.id === f.sub.tid); flags.unshift(st ? `${st.fields.length} câmpuri` : 'tabel lipsă'); }
     const open = () => go(`#/t/${tid}/camp/${f.id}`);
     const item = h('div', { class: 'card fitem', 'data-id': f.id },
       h('span', { class: 'drag', 'aria-label': 'Mută' }, icon('drag')),
@@ -143,11 +149,16 @@ export async function screenCamp(ctx, el, tid, fid) {
   }
   let done = false;
   let defCtl = null;
+  // subtabel: tabelul intern (legăturile master → subtabel se păstrează în el)
+  await loadSubs(t, cache);
+  const ctab = fd.type === 'subtable' && fd.sub.tid ? await db.getTabel(fd.sub.tid) : null;
+  const links = structuredClone(ctab?.link || []);
+  const startLinks = JSON.stringify(links);
 
   ctx.setTitle(isNewF ? 'Câmp nou' : 'Câmp · ' + orig.name);
   ctx.back = `#/t/${tid}/design`;
   ctx.setActions([{ icon: 'check', label: 'Salvează', run: save }]);
-  ctx.canLeave = async () => done || (JSON.stringify(fd) === start && JSON.stringify(vcat) === startCat)
+  ctx.canLeave = async () => done || (JSON.stringify(fd) === start && JSON.stringify(vcat) === startCat && JSON.stringify(links) === startLinks)
     || confirmBox('Ai modificări nesalvate. Ieși fără să le salvezi?', 'Ieși fără salvare', true);
 
   const box = h('div', { class: 'editor' });
@@ -183,6 +194,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     'Afișare': () => yes(fd.showInList ? 'în listă' : 'ascuns în listă', +fd.listRow >= 1 && `rândul ${fd.listRow}`, fd.group && 'grupat', fd.tab && 'taburi', fd.listEdit && 'editabil în listă'),
     'Evidențiere cu culori': () => (fd.rules?.length ? `${fd.rules.length} ${fd.rules.length === 1 ? 'regulă' : 'reguli'}` + (fd.rulesRow ? ', pe înregistrare' : '') : ''),
     'Imagini': () => yes(+fd.images.max > 0 ? `max. ${fd.images.max}` : 'oricâte', (PDF_PRESETS.find(p => p[0] === fd.images.pdf.preset)?.[1] || '').split(' (')[0].replace(/ \d.*$/, '') + (fd.images.pdf.preset === 'custom' ? ` ${pdfSize(fd).w} × ${pdfSize(fd).h} mm` : '')),
+    'Subtabel': () => (ctab ? yes(`${ctab.fields.length} câmpuri`, links.length && `${links.length} ${links.length === 1 ? 'legătură' : 'legături'}`) : ''),
     'Totaluri la finalul listei': () => yes(...Object.entries(fd.totals).filter(([, v]) => v).map(([k]) => ({ count: 'Count', sum: 'Sum', avg: 'AVG', min: 'Min', max: 'Max' })[k])),
   };
   const setAll = open => {
@@ -264,6 +276,7 @@ export async function screenCamp(ctx, el, tid, fid) {
 
   // plain: tipul ales din lista principală (câmpul nu mai e Alegere); altfel tipul valorii unui câmp Alegere
   function changeType(nt, plain = false) {
+    if (nt === 'subtable') { fd.listLabel = true; fd.group = false; fd.tab = false; fd.showInList = false; }
     // „Alegere”: câmp de alegere cu tipul valorii păstrat (sau Text, dacă tipul curent nu are liste)
     if (nt === 'choice') {
       if (!can.list(fd.type)) { fd.choice.on = false; changeType('text'); }
@@ -292,6 +305,41 @@ export async function screenCamp(ctx, el, tid, fid) {
     draw();
   }
 
+  // Grupa „Subtabel”: tabelul intern are designul lui; aici se aleg coloanele subformularului și legăturile.
+  function subSection() {
+    if (!ctab) {
+      return sec('Subtabel', h('p', { class: 'muted small' },
+        'Subtabelul este un tabel intern, legat de fiecare înregistrare a acestui tabel (ex. liniile unei facturi). '
+        + 'Se creează la salvarea câmpului; apoi îi adaugi câmpurile din „Designul subtabelului”.'));
+    }
+    const MEDIA_T = ['photo', 'signature', 'password', 'subtable'];
+    const cols = ctab.fields.filter(x => !MEDIA_T.includes(x.type));
+    const colBox = cols.length ? h('div', { class: 'checks' }, cols.map(c => h('label', { class: 'checkrow' },
+      switchEl(fd.sub.cols.includes(c.id), v => {
+        fd.sub.cols = v ? ctab.fields.map(x => x.id).filter(id => id === c.id || fd.sub.cols.includes(id)) : fd.sub.cols.filter(id => id !== c.id);
+      }), h('span', {}, c.name)))) : null;
+    // legături: câmpul master se copiază în câmpul subtabelului (la adăugare și când se schimbă în master)
+    const mFields = t.fields.filter(x => x.id !== fd.id && !MEDIA_T.includes(x.type));
+    const cFields = ctab.fields.filter(x => !MEDIA_T.includes(x.type) && !['formula', 'autonumber'].includes(x.type));
+    const linkBox = h('div', { class: 'vals' }, links.map((L, i) => h('div', { class: 'valrow linkrow' },
+      h('select', { onchange: e => { L.pf = e.target.value; } }, h('option', { value: '' }, 'Câmp master…'),
+        mFields.map(x => h('option', { value: x.id, selected: x.id === L.pf }, x.name))),
+      h('span', { class: 'muted' }, '→'),
+      h('select', { onchange: e => { L.cf = e.target.value; } }, h('option', { value: '' }, 'Câmp subtabel…'),
+        cFields.filter(x => x.id === L.cf || !links.some(o => o !== L && o.cf === x.id)).map(x => h('option', { value: x.id, selected: x.id === L.cf }, x.name))),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge legătura', onclick: () => { links.splice(i, 1); draw(); } }, icon('x')))));
+    return sec('Subtabel',
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => go(`#/t/${ctab.id}/design`) }, icon('design'),
+        `Designul subtabelului (${ctab.fields.length} câmpuri)`),
+      h('label', { class: 'flabel' }, 'Coloanele din subformular'),
+      colBox || h('p', { class: 'muted small' }, 'Subtabelul nu are încă câmpuri.'),
+      h('p', { class: 'muted small' }, 'Fără nicio alegere se arată primele câmpuri vizibile în listă ale subtabelului.'),
+      h('label', { class: 'flabel' }, 'Legături (master → subtabel)'),
+      h('p', { class: 'muted small' }, 'Fiecare înregistrare din subtabel ține minte înregistrarea master. În plus, valorile câmpurilor de mai jos se copiază din master și nu se pot modifica în subtabel; când se schimbă în master, se actualizează și în subtabel.'),
+      links.length ? linkBox : null,
+      cFields.length && mFields.length ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { links.push({ pf: '', cf: '' }); draw(); } }, icon('plus'), 'Adaugă legătură') : null);
+  }
+
   function draw() {
     const T = fd.type;
     const ET = ftype(fd); // pentru formule: tipul rezultatului (număr / text / dată / Da-Nu)
@@ -302,11 +350,17 @@ export async function screenCamp(ctx, el, tid, fid) {
     const typeSel = h('select', { onchange: e => changeType(e.target.value, true) },
       h('optgroup', { label: 'Alegere' }, h('option', { value: 'choice', selected: CH }, 'Alegere (din listă sau din alt tabel)')),
       GROUPS.map(g => h('optgroup', { label: g },
-        Object.entries(TYPES).filter(([, v]) => v.grp === g).map(([k, v]) => h('option', { value: k, selected: !CH && k === T }, v.label)))));
+        // Subtabel: doar la un câmp nou (tabelul intern se creează la salvare); un subtabel nu-și schimbă tipul
+        Object.entries(TYPES).filter(([k, v]) => v.grp === g && (k !== 'subtable' || isNewF || T === 'subtable'))
+          .map(([k, v]) => h('option', { value: k, selected: !CH && k === T }, v.label)))));
+    if (T === 'subtable' && !isNewF) typeSel.disabled = true;
     out.push(sec('General',
       fieldRow('Nume', txt(fd, 'name', { placeholder: 'ex. Preț', maxlength: 60 })),
       fieldRow('Tip', typeSel),
       fieldRow('Text ajutător', txt(fd, 'hint', { placeholder: 'Opțional – apare sub câmp' }))));
+
+    // --- Subtabel: designul tabelului intern, coloanele din subformular, legăturile
+    if (T === 'subtable') out.push(subSection());
 
     // --- Formulă (câmp calculat)
     if (T === 'formula') out.push(sec('Formulă', formulaEditor(t, fd, cache.records, draw)));
@@ -560,7 +614,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     }
     if (can.affix(ET)) disp.push(h('div', { class: 'two' }, fieldRow('Prefix', txt(fd, 'prefix')), fieldRow('Sufix', txt(fd, 'suffix', { placeholder: 'ex. kg' }))));
     if (T === 'currency') disp.push(fieldRow('Monedă', txt(fd, 'currency', { placeholder: 'lei' })));
-    if (!['photo', 'signature', 'password'].includes(T)) {
+    if (!['photo', 'signature', 'password', 'subtable'].includes(T)) {
       const other = t.fields.find(f => f.group && f.id !== fd.id);
       disp.push(swRow('Grupat (în listă: subtitlu pentru fiecare valoare, cu buton +)', fd, 'group', draw),
         fd.group && other ? h('p', { class: 'muted small' }, `Gruparea după „${other.name}” se va înlocui cu aceasta (un singur câmp grupat pe tabel).`) : null);
@@ -708,6 +762,22 @@ export async function screenCamp(ctx, el, tid, fid) {
       for (const f of t.fields) if (f.type === 'formula' && f.id !== fd.id) f.formula = f.formula.replace(re, `[${name}]`);
     }
 
+    // subtabel: tabelul intern (nou la creare; același nume ca al câmpului; legăturile)
+    let linksChanged = false;
+    if (fd.type === 'subtable') {
+      fd.group = false; fd.tab = false;
+      if (!ctab) await createSubtable(t, fd);
+      else {
+        const good = links.filter(L => L.pf && L.cf && t.fields.some(x => x.id === L.pf) && ctab.fields.some(x => x.id === L.cf));
+        linksChanged = JSON.stringify(good) !== JSON.stringify(ctab.link || []);
+        ctab.link = good;
+        if (orig && orig.name !== name) {
+          const others = (await db.listTabele(t.colectieId)).filter(x => x.id !== ctab.id);
+          if (!others.some(x => norm(x.name) === norm(name))) ctab.name = name;
+        }
+        await db.saveTabel(ctab);
+      }
+    }
     if (isNewF) t.fields.push(fd);
     else t.fields[t.fields.findIndex(f => f.id === fd.id)] = fd;
     // un singur câmp grupat pe tabel
@@ -718,13 +788,20 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (fd.rulesRow) t.fields.forEach(f => { if (f.id !== fd.id) f.rulesRow = false; });
     await db.saveTabel(t);
     if (changed.size) await db.saveInregMany([...changed]);
+    // legături noi / schimbate: înregistrările existente din subtabel primesc valorile din master
+    if (linksChanged) { let n = 0; for (const r of cache.records) n += await syncLinks(t, r); if (n) toast(`${n} înregistrări din subtabel actualizate`); }
     done = true;
     toast('Câmp salvat');
+    if (fd.type === 'subtable' && !ctab) { replace(`#/t/${fd.sub.tid}/design`); return; } // câmpurile subtabelului nou
     goBack(`#/t/${tid}/design`);
   }
 
   async function removeField() {
-    if (!(await confirmBox(`Ștergi câmpul „${orig.name}”? Valorile lui din toate înregistrările se pierd.`, 'Șterge', true))) return;
+    if (orig.type === 'subtable') {
+      const n = ctab ? await db.countInreg(ctab.id) : 0;
+      if (!(await confirmBox(`Ștergi subtabelul „${orig.name}”${n ? ` cu ${n} ${n === 1 ? 'înregistrare' : 'înregistrări'}` : ''}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+      if (ctab) await db.deleteTabel(ctab.id);
+    } else if (!(await confirmBox(`Ștergi câmpul „${orig.name}”? Valorile lui din toate înregistrările se pierd.`, 'Șterge', true))) return;
     t.fields = t.fields.filter(f => f.id !== orig.id);
     delete t.autoNext[orig.id];
     const changed = cache.records.filter(r => orig.id in r.data);

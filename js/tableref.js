@@ -63,7 +63,7 @@ export function tableSelect(all, value, curCid, onchange, exclude = null) {
   return h('select', { onchange: e => onchange(e.target.value) },
     h('option', { value: '', selected: !value }, 'Alege tabelul…'),
     groups.map(({ c, tabs }) => {
-      const list = tabs.filter(t => t.id !== exclude);
+      const list = tabs.filter(t => t.id !== exclude && !t.parentTid); // subtabelele nu sunt surse de valori
       if (!list.length) return null;
       return h('optgroup', { label: c.id === curCid ? `${c.name} (colecția curentă)` : c.name },
         list.map(t => h('option', { value: t.id, selected: t.id === value }, t.name)));

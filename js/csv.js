@@ -210,7 +210,7 @@ export async function screenImport(ctx, el, cid) {
           draw();
         },
       }, GROUPS.map(g => h('optgroup', { label: g },
-        Object.entries(TYPES).filter(([k, v]) => v.grp === g && !['autonumber', 'formula', 'photo', 'signature', 'password'].includes(k))
+        Object.entries(TYPES).filter(([k, v]) => v.grp === g && !['autonumber', 'formula', 'photo', 'signature', 'password', 'subtable'].includes(k))
           .map(([k, v]) => h('option', { value: k, selected: k === f.type }, v.label)))));
       const tot = [['count', 'Count']];
       if (can.sumavg(f.type)) tot.push(['sum', 'Sum'], ['avg', 'AVG']);
@@ -317,7 +317,7 @@ export async function importIntoTable(t, existingRecs) {
   const rows = parseCsv(text, detectDelimiter(text));
   if (!rows.length) { await alertBox('Fișierul CSV este gol.'); return false; }
   const width = Math.max(...rows.map(r => r.length));
-  const targets = t.fields.filter(f => !['autonumber', 'formula'].includes(f.type));
+  const targets = t.fields.filter(f => !['autonumber', 'formula', 'subtable'].includes(f.type));
   if (!targets.length) { await alertBox('Tabelul nu are câmpuri care pot fi completate din CSV.'); return false; }
 
   const names = rows[0].map(c => norm(c.trim()));

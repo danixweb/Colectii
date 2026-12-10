@@ -8,8 +8,8 @@ import { screenLista, screenForm } from './records.js';
 import { screenImport, startCsvImport } from './csv.js';
 import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
-import { duplicateCollection } from './serialize.js';
-import { copyImages, migrateImages } from './media.js';
+import { duplicateCollection, duplicateTable } from './serialize.js';
+import { migrateImages } from './media.js';
 import { changeMaster, isUnlocked, lock } from './crypto.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -30,7 +30,7 @@ async function screenColectii(ctx, el) {
       'O colecție este o bază de date cu unul sau mai multe tabele. Apasă + pentru a crea una sau deschide o structură salvată din meniul ⋮.'));
   }
   for (const c of cols) {
-    const n = (await db.listTabele(c.id)).length;
+    const n = (await db.listTabele(c.id)).filter(t => !t.parentTid).length; // subtabelele nu se numără
     el.append(listItem({ title: c.name, sub: plural(n, 'tabel', 'tabele'), ic: 'db', onclick: () => go('#/c/' + c.id), menu: () => colMenu(c) }));
   }
   el.append(fab(async () => {
@@ -89,7 +89,8 @@ async function screenTabele(ctx, el, cid) {
   ctx.setTitle(c.name);
   ctx.back = '#/';
   ctx.setActions([{ icon: 'more', label: 'Meniu', run: () => colMenu(c) }]);
-  const tabs = await db.listTabele(cid);
+  const all = await db.listTabele(cid);
+  const tabs = all.filter(t => !t.parentTid); // subtabelele se deschid din tabelul lor
   if (!tabs.length) {
     el.append(emptyState('Niciun tabel', 'Apasă + pentru a crea un tabel sau importă unul din CSV (meniul ⋮).'));
   }
@@ -112,7 +113,7 @@ async function screenTabele(ctx, el, cid) {
   el.append(fab(async () => {
     const name = await promptBox('Tabel nou', '', { placeholder: 'Nume tabel', okLabel: 'Creează' });
     if (!name) return;
-    const t = { id: uid(), colectieId: cid, name: uniqueName(name, tabs.map(x => x.name)), order: tabs.length, fields: [], autoNext: {}, created: Date.now() };
+    const t = { id: uid(), colectieId: cid, name: uniqueName(name, all.map(x => x.name)), order: tabs.length, fields: [], autoNext: {}, created: Date.now() };
     await db.saveTabel(t);
     go(`#/t/${t.id}/design`);
   }, 'plus', 'Tabel nou'));
@@ -128,23 +129,14 @@ async function renameTabel(t) {
 }
 
 async function duplicateTabel(t, withData) {
-  const tabs = await db.listTabele(t.colectieId);
-  const nt = { ...structuredClone(t), id: uid(), name: uniqueName(t.name + ' (copie)', tabs.map(x => x.name)), order: tabs.length, created: Date.now() };
-  if (!withData) nt.autoNext = {};
-  await db.saveTabel(nt);
-  if (withData) {
-    const recs = await db.listInreg(t.id);
-    const recMap = {};
-    const copies = recs.map(r => (recMap[r.id] = { ...r, data: { ...r.data }, id: uid(), tabelId: nt.id }));
-    await copyImages(nt, recMap); // imaginile se copiază, ca fiecare tabel să le aibă pe ale lui
-    await db.saveInregMany(copies);
-  }
+  await duplicateTable(t, { withData }); // cu subtabelele lui; imaginile se copiază
   toast('Tabelul a fost duplicat');
   rerender();
 }
 
 async function deleteTabel(t, n) {
-  if (!(await confirmBox(`Ștergi tabelul „${t.name}”${n ? ` cu ${plural(n, 'înregistrare', 'înregistrări')}` : ''}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+  const subs = (await db.withSubtables(t.id)).length - 1;
+  if (!(await confirmBox(`Ștergi tabelul „${t.name}”${n ? ` cu ${plural(n, 'înregistrare', 'înregistrări')}` : ''}${subs ? ` și ${plural(subs, 'subtabel', 'subtabele')}` : ''}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
   await db.deleteTabel(t.id);
   invalidate();
   toast('Tabelul a fost șters');
@@ -187,6 +179,8 @@ start([
   [/^#\/t\/([^/]+)\/design$/, screenDesign],
   [/^#\/t\/([^/]+)\/camp\/([^/]+)$/, screenCamp],
   [/^#\/t\/([^/]+)\/r\/([^/]+)$/, screenForm],
+  // înregistrare dintr-un subtabel, cu înregistrarea master
+  [/^#\/t\/([^/]+)\/p\/([^/]+)\/r\/([^/]+)$/, (ctx, el, tid, pid, rid) => screenForm(ctx, el, tid, rid, pid)],
 ]);
 
 db.requestPersist();

@@ -1,6 +1,7 @@
 // Export și partajare: CSV, Excel (.xlsx), PDF (prin tipărire), text pentru WhatsApp.
 import { h, toast, download, modal, sheet } from './ui.js';
-import { show, getVal, isEmpty, computeTotals, can, mapsUrl, groupField, groupRows, ftype } from './fields.js';
+import { show, getVal, isEmpty, computeTotals, can, mapsUrl, groupField, groupRows, ftype, subTable, childRows } from './fields.js';
+import { subCols } from './subtable.js';
 import { cardLayout, totalRows, isCheckbox } from './layout.js';
 import { fmtDate, fmtDateTime, safeFileName, todayISO, nowTime } from './format.js';
 import * as db from './db.js';
@@ -8,6 +9,37 @@ import { relId, relFields, relSources } from './related.js';
 
 const MEDIA = ['photo', 'signature'];
 const dataFields = t => t.fields.filter(f => !MEDIA.includes(f.type));
+// Subtabelele bifate la export: [{ f, ct, fields, rows }] – înregistrările copil ale rândurilor exportate,
+// cu o primă coloană care arată înregistrarea master (valoarea primului câmp ales).
+function subSections(t, rows, fs) {
+  const out = [];
+  const titleF = fs.find(f => f.type !== 'subtable' && !f.rel) || dataFields(t).find(f => f.type !== 'subtable');
+  for (const f of fs.filter(x => x.type === 'subtable')) {
+    const ct = subTable(f.sub.tid);
+    if (!ct) continue;
+    const masterOf = new Map(), crows = [];
+    for (const r of rows) for (const c of childRows(f, r) || []) { masterOf.set(c.id, r); crows.push(c); }
+    const mcol = {
+      id: '_master', name: titleF ? titleF.name : t.name, type: 'text', totals: {},
+      relGet: c => { const m = masterOf.get(c.id); return m && titleF ? show(titleF, getVal(t, m, titleF)) : ''; },
+    };
+    out.push({ f, ct, rows: crows, fields: [mcol, ...dataFields(ct).filter(x => x.type !== 'subtable')] });
+  }
+  return out;
+}
+// Rândurile din subtabele ale unei înregistrări, pentru textul partajat (indentate sub înregistrare).
+function subLines(t, r, fs, indent) {
+  const out = [];
+  for (const f of fs.filter(x => x.type === 'subtable')) {
+    const ct = subTable(f.sub.tid);
+    const kids = ct ? childRows(f, r) || [] : [];
+    if (!kids.length) continue;
+    const cols = subCols(f, ct);
+    out.push(`${indent}_${f.name}:_`);
+    kids.forEach((c, i) => out.push(`${indent}  ${i + 1}) ` + (cols.map(x => show(x, getVal(ct, c, x))).filter(Boolean).join(' · ') || '(gol)')));
+  }
+  return out;
+}
 const stamp = () => fmtDate(todayISO()) + ' ' + nowTime();
 
 // Ce câmpuri intră în partajare, tipărire, PDF și Excel:
@@ -117,7 +149,7 @@ function plainText(f, v) {
 
 export function toCsv(t, rows) {
   const esc = s => (/[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
-  const fs = dataFields(t);
+  const fs = dataFields(t).filter(f => f.type !== 'subtable');
   const lines = [fs.map(f => esc(f.name)).join(';')];
   for (const r of rows) lines.push(fs.map(f => esc(plainText(f, getVal(t, r, f)))).join(';'));
   return '﻿' + lines.join('\r\n') + '\r\n';
@@ -184,9 +216,10 @@ const TOTAL_KINDS = [
   ['sum', 'Total', 109], ['avg', 'Medie', 101], ['count', 'Nr.', 103], ['min', 'Min', 105], ['max', 'Max', 104],
 ];
 
-function buildSheet(t, rows, fs = dataFields(t)) {
+// fmts: formatele numerice, comune tuturor foilor din fișier (stilurile se construiesc o singură dată)
+function buildSheet(t, rows, fs = dataFields(t), fmts = []) {
   // stiluri: 0 implicit, 1 antet, 2 total (aldin), apoi câte unul per format numeric
-  const fmts = [], fieldStyle = {};
+  const fieldStyle = {};
   for (const f of fs) {
     const nf = numFormat(f);
     if (!nf) continue;
@@ -242,7 +275,11 @@ function buildSheet(t, rows, fs = dataFields(t)) {
     + `<sheetData>${out.join('')}</sheetData>`
     + (rows.length ? `<autoFilter ref="A1:${lastCol}${last}"/>` : '')
     + '</worksheet>';
-  const stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  return { sheetXml, filterRef: rows.length ? `A1:${lastCol}${last}` : null };
+}
+
+function stylesOf(fmts) {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
     + (fmts.length ? `<numFmts count="${fmts.length}">${fmts.map((f, k) => `<numFmt numFmtId="${164 + k}" formatCode="${xmlEsc(f)}"/>`).join('')}</numFmts>` : '')
     + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
@@ -256,21 +293,31 @@ function buildSheet(t, rows, fs = dataFields(t)) {
     + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
     + fmts.map((f, k) => `<xf numFmtId="${164 + k}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')
     + '</cellXfs></styleSheet>';
-  return { sheetXml, stylesXml, filterRef: rows.length ? `A1:${lastCol}${last}` : null };
 }
 
 const absRef = ref => ref.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2'); // A1:F9 -> $A$1:$F$9
 
+// O foaie pentru tabel și câte una pentru fiecare subtabel bifat.
 export function toXlsx(t, rows, fs) {
-  const { sheetXml, stylesXml, filterRef } = buildSheet(t, rows, fs);
-  const sheetName = xmlEsc((t.name.replace(/[[\]:*?/\\]/g, ' ').trim() || 'Tabel').slice(0, 31));
+  fs = fs || dataFields(t);
+  const fmts = [];
+  const used = [];
+  const nameOf = s => {
+    let n = (s.replace(/[[\]:*?/\\]/g, ' ').trim() || 'Tabel').slice(0, 31);
+    for (let k = 2; used.includes(n.toLowerCase()); k++) n = n.slice(0, 27) + ' (' + k + ')';
+    used.push(n.toLowerCase());
+    return n;
+  };
+  const sheets = [{ name: nameOf(t.name), ...buildSheet(t, rows, fs, fmts) }];
+  for (const s of subSections(t, rows, fs)) sheets.push({ name: nameOf(s.ct.name), ...buildSheet(s.ct, s.rows, s.fields, fmts) });
+  const stylesXml = stylesOf(fmts);
   const files = [
     ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
       + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
       + '<Default Extension="xml" ContentType="application/xml"/>'
       + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-      + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+      + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
       + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
       + '</Types>'],
     ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -279,16 +326,16 @@ export function toXlsx(t, rows, fs) {
       + '</Relationships>'],
     ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-      + `<sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>`
-      + (filterRef ? `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${sheetName.replace(/'/g, "''")}'!${absRef(filterRef)}</definedName></definedNames>` : '')
+      + `<sheets>${sheets.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>`
+      + (sheets.some(s => s.filterRef) ? `<definedNames>${sheets.map((s, i) => (s.filterRef ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlEsc(s.name).replace(/'/g, "''")}'!${absRef(s.filterRef)}</definedName>` : '')).join('')}</definedNames>` : '')
       + '<calcPr calcId="0" fullCalcOnLoad="1"/>'
       + '</workbook>'],
     ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-      + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+      + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+      + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
       + '</Relationships>'],
-    ['xl/worksheets/sheet1.xml', sheetXml],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, s.sheetXml]),
     ['xl/styles.xml', stylesXml],
   ];
   return new Blob([zip(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -380,7 +427,7 @@ export async function exportPdf(t, rows, desc) {
   toast('Se creează PDF-ul…');
   const { makeListPdf } = await import('./pdf.js');
   const meta = [`${rows.length} înregistrări`, desc].filter(Boolean).join(' · ');
-  const blob = await makeListPdf(t, rows, fs, { title: t.name, meta, footer: `${t.name} · generat ${stamp()}` });
+  const blob = await makeListPdf(t, rows, fs, { title: t.name, meta, footer: `${t.name} · generat ${stamp()}`, subs: subSections(t, rows, fs) });
   return deliverFile(blob, safeFileName(t.name) + '.pdf', t.name);
 }
 
@@ -441,7 +488,7 @@ export function waLayoutText(t, rows, desc, fields = null) {
   const rec = (r, n) => {
     const lines = layout.map((row, i) => row.map(it => cell(r, it, i === 0)).filter(Boolean).join('  ·  ')).filter(Boolean);
     if (!lines.length) lines.push('(gol)');
-    out.push(`${n}. ${lines[0]}` + lines.slice(1).map(l => '\n     ' + l).join(''));
+    out.push(`${n}. ${lines[0]}` + lines.slice(1).map(l => '\n     ' + l).join('') + subLines(t, r, fields || [], '     ').map(l => '\n' + l).join(''));
   };
   const groups = gf ? groupRows(t, rows, gf) : null;
   let n = 0;
@@ -470,6 +517,7 @@ export function shareRecord(t, rec) {
   for (const f of dataFields(t)) {
     const v = getVal(t, rec, f);
     if (isEmpty(v)) continue;
+    if (f.type === 'subtable') { if (v) out.push(...subLines(t, rec, [f], '')); continue; }
     out.push(f.type === 'textarea' ? `*${f.name}:*\n${show(f, v)}` : `*${f.name}:* ${waLine(f, v)}`);
   }
   return shareText(out.join('\n'), t.name);

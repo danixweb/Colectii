@@ -10,7 +10,7 @@ import * as db from './db.js';
 import { normTable, remapLookups } from './fields.js';
 import { allTables, fillRefNames } from './tableref.js';
 import { uid, norm, uniqueName } from './format.js';
-import { needMigration, migrateImages } from './media.js';
+import { needMigration, migrateImages, copyImages } from './media.js';
 
 export const F_STRUCT = 'colectii-structura';
 export const F_DATA = 'colectii-date';
@@ -74,7 +74,7 @@ export async function exportCollection(cid, { structure = true, data = true } = 
       const recs = (await db.listInreg(t.id)).sort((a, b) => (a.seq || 0) - (b.seq || 0));
       nRec += recs.length;
       ot.autoNext = t.autoNext || {};
-      ot.records = recs.map(({ id, data: d, seq, created, updated }) => ({ id, data: d, seq, created, updated }));
+      ot.records = recs.map(({ id, pid, data: d, seq, created, updated }) => ({ id, ...(pid ? { pid } : {}), data: d, seq, created, updated }));
       for (const f of await db.listFilesTable(t.id)) {
         fisiere.push({
           id: f.id, tabelId: f.tabelId, recId: f.recId, fid: f.fid, mime: f.mime || f.blob?.type || '',
@@ -146,10 +146,12 @@ export async function createCollection(j, { name = null, withData = hasData(j) }
       if (!idMap[ft.id]) continue;
       for (const r of ft.records || []) {
         const nr = { id: uid(), tabelId: idMap[ft.id], data: structuredClone(r.data || {}), seq: r.seq || 0, created: r.created || Date.now(), updated: r.updated || Date.now() };
+        if (r.pid) nr.pid = r.pid;
         recMap[r.id] = nr.id;
         all.push(nr);
       }
     }
+    remapParents(all, recMap);
     const { files, fileMap } = importFiles(j, recMap, idMap);
     const media = Object.fromEntries(tabs.map(t => [t.id, t.fields.filter(f => MEDIA.includes(f.type)).map(f => f.id)]));
     for (const r of all) remapFileValues(r, media[r.tabelId], fileMap);
@@ -188,11 +190,13 @@ export async function importData(j, targetCid, mode) {
       const data = {};
       for (const [k, v] of Object.entries(r.data || {})) if (map[k]) data[map[k]] = v;
       const nr = { id: uid(), tabelId: t.id, data, seq: ++seq, created: r.created || Date.now(), updated: r.updated || Date.now() };
+      if (r.pid) nr.pid = r.pid;
       recMap[r.id] = nr.id;
       return nr;
     });
     loaded.push({ t, recs, existing });
   }
+  remapParents(loaded.flatMap(x => x.recs), recMap);
   const { files, fileMap } = importFiles(j, recMap, tabMap);
   for (const { t, recs, existing } of loaded) {
     for (const r of recs) remapFileValues(r, media[t.id], fileMap);
@@ -211,6 +215,49 @@ export async function importData(j, targetCid, mode) {
   needMigration();
   await migrateImages();
   return { nT, nR, skipped };
+}
+
+// Înregistrările din subtabele trec pe noile id-uri ale master-ului (cele fără master încărcat rămân fără legătură).
+function remapParents(recs, recMap) {
+  for (const r of recs) if (r.pid) { if (recMap[r.pid]) r.pid = recMap[r.pid]; else delete r.pid; }
+}
+
+// Copie a unui tabel împreună cu subtabelele lui (toate nivelurile), în colecția cid (implicit aceeași).
+// withData: se copiază și înregistrările (cu imaginile). -> tabelul nou
+export async function duplicateTable(t, { withData = false, cid = t.colectieId, name = null } = {}) {
+  const ids = await db.withSubtables(t.id);
+  const src = (await Promise.all(ids.map(id => db.getTabel(id)))).filter(Boolean);
+  const dest = await db.listTabele(cid);
+  const idMap = Object.fromEntries(src.map(x => [x.id, uid()]));
+  const now = Date.now();
+  const tabs = src.map(x => {
+    const nt = { ...structuredClone(x), id: idMap[x.id], colectieId: cid, created: now };
+    if (nt.parentTid) nt.parentTid = idMap[nt.parentTid] || '';
+    if (!withData) nt.autoNext = {};
+    return nt;
+  });
+  const used = dest.map(x => x.name);
+  tabs[0].name = name || uniqueName(t.name + ' (copie)', used);
+  tabs[0].order = dest.filter(x => !x.parentTid).length;
+  used.push(tabs[0].name);
+  for (const nt of tabs.slice(1)) { nt.name = uniqueName(nt.name, used); used.push(nt.name); }
+  remapLookups(tabs, idMap);
+  for (const nt of tabs) await db.saveTabel(nt);
+  if (withData) {
+    const recMap = {}, all = [], byTab = {};
+    for (const x of src) {
+      for (const r of await db.listInreg(x.id)) {
+        const nr = { ...r, data: structuredClone(r.data), id: uid(), tabelId: idMap[x.id] };
+        recMap[r.id] = nr.id;
+        all.push(nr);
+        (byTab[nr.tabelId] = byTab[nr.tabelId] || {})[r.id] = nr;
+      }
+    }
+    for (const r of all) if (r.pid && recMap[r.pid]) r.pid = recMap[r.pid];
+    for (const nt of tabs) if (byTab[nt.id]) await copyImages(nt, byTab[nt.id]);
+    await db.saveInregMany(all);
+  }
+  return tabs[0];
 }
 
 // Copie a structurii unei colecții (fără date), cu numele dat.

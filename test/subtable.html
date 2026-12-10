@@ -1,0 +1,133 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test subtabele</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E3: subtabele (model, formule, cascadă, serializare, design, subformular, legături, export).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const S = await import('../js/subtable.js');
+  const SER = await import('../js/serialize.js');
+  const F = o => Fm.normField(o);
+  await db.saveColectie({ id: 'C', name: 'Firmă', created: 1 });
+  await db.saveTabel({ id: 'M', colectieId: 'C', name: 'Facturi', order: 0, fields: [
+    F({ id: 'nr', name: 'Număr', type: 'text', required: true }),
+    F({ id: 'cl', name: 'Client', type: 'text' }),
+    F({ id: 'li', name: 'Linii', type: 'subtable', sub: { tid: 'L', cols: [] }, showInList: true, listLabel: true }),
+    F({ id: 'tot', name: 'Total', type: 'formula', formula: 'SUM([Linii.Valoare])' }),
+  ] });
+  await db.saveTabel({ id: 'L', colectieId: 'C', name: 'Linii', parentTid: 'M', link: [{ pf: 'cl', cf: 'lc' }], order: 0, fields: [
+    F({ id: 'pr', name: 'Produs', type: 'text' }),
+    F({ id: 'q', name: 'Cant', type: 'int' }),
+    F({ id: 'p', name: 'Preț', type: 'decimal' }),
+    F({ id: 'v', name: 'Valoare', type: 'formula', formula: '[Cant] * [Preț]', totals: { sum: true } }),
+    F({ id: 'lc', name: 'Client linie', type: 'text', showInList: false }),
+    F({ id: 'de', name: 'Detalii', type: 'subtable', sub: { tid: 'D' } }),
+  ] });
+  await db.saveTabel({ id: 'D', colectieId: 'C', name: 'Detalii', parentTid: 'L', order: 0, fields: [F({ id: 'n', name: 'Notă', type: 'text' })] });
+  await db.saveInregMany([
+    { id: 'm1', tabelId: 'M', seq: 1, data: { nr: 'F1', cl: 'Ana' } },
+    { id: 'm2', tabelId: 'M', seq: 2, data: { nr: 'F2', cl: 'Dan' } },
+    { id: 'l1', tabelId: 'L', pid: 'm1', seq: 1, data: { pr: 'Mere', q: 2, p: 3, lc: 'Ana' } },
+    { id: 'l2', tabelId: 'L', pid: 'm1', seq: 2, data: { pr: 'Pere', q: 1, p: 5, lc: 'Ana' } },
+    { id: 'l3', tabelId: 'L', pid: 'm2', seq: 3, data: { pr: 'Prune', q: 4, p: 1, lc: 'Dan' } },
+    { id: 'd1', tabelId: 'D', pid: 'l1', seq: 1, data: { n: 'roșii' } },
+  ]);
+  // ---- model și formule
+  const M = await db.getTabel('M');
+  await S.loadSubs(M);
+  const m1 = await db.getInreg('m1');
+  const liF = M.fields.find(f => f.id === 'li'), totF = M.fields.find(f => f.id === 'tot');
+  ok(Fm.getVal(M, m1, liF) === 2 && Fm.show(liF, 2) === '2', 'valoarea câmpului Subtabel = numărul înregistrărilor');
+  ok(Fm.getVal(M, m1, totF) === 11, 'formula SUM([Linii.Valoare]) = 11: ' + Fm.getVal(M, m1, totF));
+  ok(!Fm.checkFormula(M, totF, 'SUM([Linii.Valoare]) + [Linii]') && Fm.checkFormula(M, totF, 'SUM([Linii.Nimic])'), 'verificarea formulei recunoaște [Subtabel.Câmp]');
+  ok(Fm.ftype(liF) === 'int', 'Subtabelul se filtrează / sortează ca număr');
+  // ---- cascadă
+  ok(await db.countChildren(['m1']) === 3, 'numărul înregistrărilor din subtabele (pe toate nivelurile)');
+  ok((await db.withSubtables('M')).join() === 'M,L,D', 'subtabelele unui tabel, pe niveluri');
+  // ---- serializare
+  const { json } = await SER.exportCollection('C');
+  ok(json.tabele.find(x => x.id === 'L').records.every(r => r.pid), 'salvare: înregistrările subtabelului păstrează master-ul');
+  const { c: c2, idMap } = await SER.createCollection(json, { name: 'Copie' });
+  const L2 = await db.listInreg(idMap.L), M2 = await db.listInreg(idMap.M);
+  const nm1 = M2.find(r => r.data.nr === 'F1');
+  ok(L2.filter(r => r.pid === nm1.id).length === 2, 'deschidere: legăturile master trec pe id-urile noi');
+  ok((await db.getTabel(idMap.M)).fields.find(f => f.id === 'li').sub.tid === idMap.L && (await db.getTabel(idMap.L)).parentTid === idMap.M, 'deschidere: câmpul Subtabel și parentTid pe tabelele noi');
+  const dup = await SER.duplicateTable(M, { withData: true });
+  const dsub = (await db.listTabele('C')).filter(x => x.parentTid === dup.id);
+  const dl = await db.listInreg(dsub[0]?.id);
+  const dm = await db.listInreg(dup.id);
+  ok(dsub.length === 1 && dup.fields.find(f => f.id === 'li').sub.tid === dsub[0].id && dl.length === 3 && dl.every(r => dm.some(m => m.id === r.pid)), 'duplicare tabel cu date: subtabelul se copiază, cu legăturile');
+  await db.deleteTabel(dup.id);
+  ok(!(await db.getTabel(dsub[0].id)), 'ștergerea tabelului șterge și subtabelele');
+  // ---- export
+  const EX = await import('../js/export.js');
+  const txt = EX.waLayoutText(M, [m1], '', M.fields);
+  ok(txt.includes('Linii:') && txt.includes('1) Mere'), 'mesaj text: liniile sub factură');
+  const xl = EX.toXlsx(M, [m1, await db.getInreg('m2')], M.fields);
+  const raw = new TextDecoder().decode(await xl.arrayBuffer());
+  ok(raw.includes('sheet2.xml') && raw.includes('name="Linii"'), 'Excel: foaie separată pentru subtabel');
+  ok(!EX.toCsv(M, [m1]).includes('Linii'), 'CSV: fără coloana subtabelului');
+
+  // ---- în aplicație
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  const until = async (d, fn) => { for (let i = 0; i < 30 && !fn(); i++) await wait(150); await wait(300); };
+  let d = await go('#/c/C', '.screen .card, .screen .li, .listitem, .screen > *');
+  ok(!d.getElementById('view').textContent.includes('Detalii') && d.getElementById('view').textContent.includes('Facturi'), 'ecranul colecției nu arată subtabelele');
+  d = await go('#/t/M/r/m1', '.subform');
+  ok(d.querySelectorAll('.subrow').length === 2 && d.querySelector('.subform').textContent.includes('Mere'), 'subformular: liniile facturii');
+  ok(d.querySelector('.subtot')?.textContent.includes('11'), 'subformular: totalul liniilor: ' + d.querySelector('.subtot')?.textContent);
+  [...d.querySelectorAll('.subform button')].find(b => b.textContent.includes('Adaugă în')).click();
+  await until(d, () => location && fr.contentWindow.location.hash.includes('/p/m1/r/new') && d.querySelector('.form'));
+  ok(fr.contentWindow.location.hash.includes('#/t/L/p/m1/r/new'), 'butonul + deschide o linie nouă a facturii: ' + fr.contentWindow.location.hash);
+  const lcRow = [...d.querySelectorAll('.frow')].find(r => r.textContent.startsWith('Client linie'));
+  ok(lcRow?.classList.contains('ro') && lcRow.querySelector('input')?.value === 'Ana', 'câmpul legat vine din master și e doar citire');
+  ok(d.querySelector('.form').textContent.includes('Detalii'), 'subtabel pe al doilea nivel în formularul liniei');
+  const inp = [...d.querySelectorAll('.frow')].find(r => r.textContent.startsWith('Produs')).querySelector('input');
+  inp.value = 'Caise'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+  [...d.querySelectorAll('.formbar button')].find(b => b.textContent.includes('Salvează')).click();
+  await wait(800);
+  const kids = await db.listChildren('m1', 'L');
+  ok(kids.length === 3 && kids.some(r => r.data.pr === 'Caise' && r.data.lc === 'Ana' && r.pid === 'm1'), 'linia nouă e salvată cu master-ul și câmpul legat');
+  fr.contentWindow.history.back();
+  await until(d, () => d.querySelectorAll('.subrow').length === 3);
+  ok(d.querySelectorAll('.subrow').length === 3, 'înapoi la factură: 3 linii');
+  // schimbarea clientului în master actualizează liniile
+  const cl = [...d.querySelectorAll('.frow')].find(r => r.textContent.startsWith('Client')).querySelector('input');
+  cl.value = 'Ana Pop'; cl.dispatchEvent(new Event('input', { bubbles: true }));
+  [...d.querySelectorAll('.formbar button')].find(b => b.textContent.includes('Salvează')).click();
+  await wait(900);
+  ok((await db.listChildren('m1', 'L')).every(r => r.data.lc === 'Ana Pop'), 'schimbarea în master se copiază în liniile facturii');
+  // ștergere cu numărul înregistrărilor din subtabele
+  [...fr.contentDocument.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Meniu').click(); await wait(300);
+  [...d.querySelectorAll('button, .sheet-item, [role=menuitem]')].find(b => b.textContent.includes('Șterge înregistrarea')).click(); await wait(400);
+  const msg = d.querySelector('.msg')?.textContent || '';
+  ok(msg.includes('4 înregistrări din subtabele'), 'confirmarea ștergerii arată înregistrările din subtabele: ' + msg);
+  [...d.querySelectorAll('button')].find(x => x.textContent === 'Șterge').click(); await wait(700);
+  ok(!(await db.getInreg('m1')) && (await db.listInreg('L')).every(r => r.pid !== 'm1') && !(await db.getInreg('d1')), 'ștergerea facturii șterge liniile și detaliile lor');
+  // design: câmp Subtabel nou
+  localStorage.setItem('colectii.secOpen', JSON.stringify({ General: true, Subtabel: true }));
+  d = await go('#/t/M/camp/new', '.sec');
+  const sel = d.querySelector('.sec select');
+  ok([...sel.options].some(o => o.value === 'subtable'), 'design: tipul Subtabel în listă');
+  sel.value = 'subtable'; sel.dispatchEvent(new Event('change')); await wait(200);
+  const nm = d.querySelector('.sec input'); nm.value = 'Plăți'; nm.dispatchEvent(new Event('input', { bubbles: true }));
+  d.querySelector('.savebar button').click();
+  await until(d, () => fr.contentWindow.location.hash.endsWith('/design') && !fr.contentWindow.location.hash.includes('/t/M/'));
+  const pl = (await db.listTabele('C')).find(x => x.name === 'Plăți');
+  ok(pl && pl.parentTid === 'M' && (await db.getTabel('M')).fields.some(f => f.type === 'subtable' && f.sub.tid === pl.id), 'design: salvarea creează subtabelul intern');
+  ok(fr.contentWindow.location.hash === `#/t/${pl?.id}/design` && d.querySelector('.infobox')?.textContent.includes('Facturi'), 'design: se deschide designul subtabelului: ' + fr.contentWindow.location.hash);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

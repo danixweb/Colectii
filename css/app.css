@@ -494,3 +494,17 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .card.rec.hlrow .muted, .card.rec.hlrow .k, .card.rec.hlrow .relv, .card.rec.hlrow .lc.relcell { color: inherit; opacity: .8; }
 .form.hlform { border-top: 6px solid var(--hl-bg); background: color-mix(in srgb, var(--hl-bg) 18%, transparent); border-radius: var(--radius); padding-top: 8px; }
 .gbar .gtrash { color: var(--muted); }
+
+.subform { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; background: var(--surface); }
+/* subtabel: aceleași coloane în antet și pe rânduri; ultima coloană = săgeata */
+.subhead, .subrow { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)) 18px; align-items: center; gap: 8px; padding: 0 8px; }
+.subhead { font-size: 12px; color: var(--muted); }
+.subrow { min-height: 44px; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.subrow > svg { width: 18px; height: 18px; color: var(--muted); }
+.subc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subc.b { font-weight: 600; }
+.sublist { display: flex; flex-direction: column; gap: 4px; }
+.subtot { font-size: 13px; border-top: 1px solid var(--border); padding-top: 6px; }
+.subempty { padding: 4px 8px; }
+.linkrow select { flex: 1; min-width: 0; }
+.infobox { padding: 8px 10px; margin: 4px 12px 8px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--text); }

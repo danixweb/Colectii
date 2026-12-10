@@ -18,6 +18,13 @@ import { importIntoTable } from './csv.js';
 import { computeView as view, tabField } from './rows.js';
 import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
 import { encryptPending, rowsForExport } from './crypto.js';
+import { loadSubs, subFields, subform, linkValues, syncLinks, recHash } from './subtable.js';
+
+// Textul adăugat la confirmarea ștergerii: câte înregistrări din subtabele se șterg odată cu ele.
+async function subNote(ids) {
+  const n = await db.countChildren(ids);
+  return n ? ` Se ${n === 1 ? 'șterge și o înregistrare' : `șterg și ${n} înregistrări`} din subtabele.` : '';
+}
 
 // ================= Filtre și sortare =================
 const OPS_TEXT = [['contains', 'conține'], ['eq', 'este egal cu'], ['empty', 'este gol'], ['notempty', 'nu este gol']];
@@ -154,8 +161,11 @@ function sortSheet(t, vs, after) {
 export async function screenLista(ctx, el, tid) {
   const t = await loadTable(tid);
   if (!t) return notFound(ctx, el);
+  await loadSubs(t, cache); // valorile câmpurilor Subtabel (numărul înregistrărilor) și formulele cu ele
+  // lista unui subtabel arată înregistrările tuturor master-elor; se adaugă din formularul master-ului
+  const isSub = !!t.parentTid;
   ctx.setTitle(t.name);
-  ctx.back = '#/c/' + t.colectieId;
+  ctx.back = isSub ? '#/t/' + t.parentTid : '#/c/' + t.colectieId;
   const design = () => go(`#/t/${tid}/design`);
 
   if (!t.fields.length) {
@@ -183,7 +193,10 @@ export async function screenLista(ctx, el, tid) {
     const tb = tf && vs.tab ? lastTabs?.find(x => x.key === vs.tab) : null;
     return tb ? { [tf.id]: isMulti(tf) ? [structuredClone(tb.value)] : structuredClone(tb.value) } : null;
   };
-  const fabEl = fab(() => { state.preset = tabPreset(); go(`#/t/${tid}/r/new`); }, 'plus', 'Înregistrare nouă');
+  const fabEl = fab(() => {
+    if (isSub) return toast('Înregistrările subtabelului se adaugă din formularul înregistrării master', 'err');
+    state.preset = tabPreset(); go(`#/t/${tid}/r/new`);
+  }, 'plus', 'Înregistrare nouă');
   el.append(searchBar, tabsEl, chips, countEl, listEl, foot, fabEl);
   let lastTabs = null;
 
@@ -280,7 +293,8 @@ export async function screenLista(ctx, el, tid) {
     selChanged();
   }
   async function deleteSel(rows) {
-    if (!(await confirmBox(`Ștergi ${rows.length === 1 ? 'înregistrarea selectată' : `cele ${rows.length} înregistrări selectate`}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+    const note = await subNote(rows.map(r => r.id));
+    if (!(await confirmBox(`Ștergi ${rows.length === 1 ? 'înregistrarea selectată' : `cele ${rows.length} înregistrări selectate`}?${note} Operația nu poate fi anulată.`, 'Șterge', true))) return;
     await db.deleteInregMany(rows.map(r => r.id));
     const ids = new Set(rows.map(r => r.id));
     cache.records = cache.records.filter(r => !ids.has(r.id));
@@ -330,7 +344,7 @@ export async function screenLista(ctx, el, tid) {
         if (Date.now() - pressEnd < 500) return; // clicul de după apăsarea lungă
         if (!sel) {
           if (gf) vs.activeGroup = recordGroupKey(t, r, gf); // grupul elementului devine grupul activ
-          return go(`#/t/${tid}/r/${r.id}`);
+          return go(recHash(t, r));
         }
         if (on) sel.delete(r.id); else sel.add(r.id);
         el.replaceWith(card(r, alt));
@@ -390,7 +404,7 @@ export async function screenLista(ctx, el, tid) {
     }, icon(closed ? 'right' : 'down')),
     h('div', { class: 'gmid' },
       h('div', { class: 'gtitle' }, label, h('span', { class: 'gcount' }, ` (${g.rows.length})`))),
-    sel ? h('span', {}) : h('button', {
+    sel || isSub ? h('span', {}) : h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': `Adaugă în „${label}”`, title: `Adaugă în „${label}”`,
       onclick: e => {
         e.stopPropagation();
@@ -413,7 +427,8 @@ export async function screenLista(ctx, el, tid) {
   async function deleteGroup(g, label) {
     const n = g.rows.length;
     const extra = vs.filters.length || vs.q.trim() || (tf && vs.tab != null) ? ' (doar cele afișate acum, cu filtrele actuale)' : '';
-    if (!(await confirmBox(`Ștergi ${n === 1 ? 'înregistrarea' : `cele ${n} înregistrări`} din grupul „${label}”${extra}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+    const note = await subNote(g.rows.map(r => r.id));
+    if (!(await confirmBox(`Ștergi ${n === 1 ? 'înregistrarea' : `cele ${n} înregistrări`} din grupul „${label}”${extra}?${note} Operația nu poate fi anulată.`, 'Șterge', true))) return;
     const ids = new Set(g.rows.map(r => r.id));
     await db.deleteInregMany([...ids]);
     cache.records = cache.records.filter(r => !ids.has(r.id));
@@ -682,19 +697,35 @@ async function loadLookups(t) {
   return out;
 }
 
-export async function screenForm(ctx, el, tid, rid) {
+// pid: înregistrarea master (formularul unei înregistrări dintr-un subtabel)
+export async function screenForm(ctx, el, tid, rid, pid = null) {
   const t = await loadTable(tid);
   if (!t) return notFound(ctx, el);
-  if (!t.fields.length) { replace('#/t/' + tid); return; }
-  const recs = cache.records;
+  // subtabel: master-ul înregistrării (tabel + înregistrare), pentru legături și pentru Înapoi
+  let mt = null, mrec = null;
+  if (t.parentTid) {
+    if (!pid && rid !== 'new') { const r0 = cache.records.find(r => r.id === rid); if (r0?.pid) { replace(recHash(t, r0)); return; } }
+    mt = await db.getTabel(t.parentTid);
+    mrec = pid ? await db.getInreg(pid) : null;
+    if (!mt || (pid && !mrec)) { toast('Înregistrarea master nu mai există'); replace('#/t/' + tid); return; }
+  }
+  const base = pid ? `#/t/${tid}/p/${pid}` : `#/t/${tid}`; // adresa înregistrărilor (cu master-ul lor)
+  const listHash = mrec ? recHash(mt, mrec) : '#/t/' + tid; // Înapoi: formularul master-ului sau lista
+  if (!t.fields.length) { replace(listHash); return; }
+  await loadSubs(t, cache);
+  const allRecs = cache.records;
+  // într-un subtabel: navigarea, valorile unice și „valoarea precedentă” țin de înregistrările aceluiași master
+  const recs = pid ? allRecs.filter(r => r.pid === pid) : allRecs;
+  const okey = pid ? `${tid}:${pid}` : tid;
   const vs = viewState(tid);
-  let order = state.order[tid] || (state.order[tid] = computeRows(t, recs, vs).map(r => r.id));
+  let order = state.order[okey] || (state.order[okey] = pid ? recs.map(r => r.id) : computeRows(t, recs, vs).map(r => r.id));
   let isNew = rid === 'new';
   let preset = null; // valoarea grupului (adăugare din bara unui grup)
   let rec;
   let touched = false;
   if (isNew) {
-    rec = { id: null, tabelId: tid, data: state.dup || initialData(t, recs) };
+    rec = { id: null, tabelId: tid, data: state.dup || initialData(t, recs), ...(pid ? { pid } : {}) };
+    if (mrec) Object.assign(rec.data, linkValues(mt, mrec, t)); // câmpurile legate de master
     if (state.dup) touched = true;
     state.dup = null;
     // adăugare din bara unui grup: valoarea grupului e deja completată (și rămâne pentru „Nou” următor)
@@ -702,12 +733,13 @@ export async function screenForm(ctx, el, tid, rid) {
     state.preset = null;
   } else {
     rec = recs.find(r => r.id === rid);
-    if (!rec) { toast('Înregistrarea nu mai există'); replace('#/t/' + tid); return; }
+    if (!rec) { toast('Înregistrarea nu mai există'); replace(listHash); return; }
   }
   let saved = JSON.stringify(rec.data);
   let skip = false;
 
-  ctx.back = '#/t/' + tid;
+  ctx.back = listHash;
+  const linked = new Set(mrec ? (t.link || []).map(L => L.cf) : []); // copiate din master: doar citire
   const updateTitle = () => {
     const i = order.indexOf(rec.id);
     ctx.setTitle(isNew ? `${t.name} · nou` : `${t.name} · ${i >= 0 ? `${i + 1}/${order.length}` : ''}`);
@@ -740,7 +772,15 @@ export async function screenForm(ctx, el, tid, rid) {
     }
   };
   for (const f of t.fields) {
-    const ro = f.type === 'autonumber' || f.type === 'formula' || (f.readOnly && !isNew);
+    // subtabel: subformularul cu înregistrările copil (master-ul se salvează înainte de deschiderea lor)
+    if (f.type === 'subtable') {
+      const row = h('div', { class: 'frow subrowwrap' },
+        h('div', { class: 'flabel' }, f.name, h('span', { class: 'muted' }, ` (${getVal(t, rec, f) ?? 0})`)),
+        subform(f, rec, { onOpen: id => openChild(f, id) }));
+      form.append(row);
+      continue;
+    }
+    const ro = f.type === 'autonumber' || f.type === 'formula' || (f.readOnly && !isNew) || linked.has(f.id);
     const c = buildInput(f, f.type === 'formula' ? getVal(t, rec, f) : rec.data[f.id], {
       readOnly: ro,
       cid: t.colectieId, // câmpurile Parolă: deblocarea colecției
@@ -766,7 +806,7 @@ export async function screenForm(ctx, el, tid, rid) {
     const errors = [];
     for (const { f, c, ro } of ctrls) {
       if (f.type === 'formula') { delete data[f.id]; continue; }
-      if (f.type === 'autonumber' || ro) continue;
+      if (f.type === 'autonumber' || (ro && !linked.has(f.id))) continue;
       const r = c.get();
       if (r.error) { errors.push([f, r.error]); continue; }
       if (isEmpty(r.value)) delete data[f.id]; else data[f.id] = r.value;
@@ -813,7 +853,7 @@ export async function screenForm(ctx, el, tid, rid) {
     if (isNew) {
       rec.id = uid();
       rec.created = now;
-      rec.seq = recs.reduce((m, r) => Math.max(m, r.seq || 0), 0) + 1;
+      rec.seq = allRecs.reduce((m, r) => Math.max(m, r.seq || 0), 0) + 1;
       const autos = t.fields.filter(f => f.type === 'autonumber');
       for (const f of autos) { const n = t.autoNext[f.id] || 1; encData[f.id] = n; t.autoNext[f.id] = n + 1; }
       if (autos.length) await db.saveTabel(t);
@@ -823,16 +863,19 @@ export async function screenForm(ctx, el, tid, rid) {
     rec.updated = now;
     await db.saveInreg(rec);
     await cleanupImages(t, rec.id, rec.data);
+    // câmpurile de legătură ale înregistrărilor din subtabele urmează valorile noi ale master-ului
+    if (!wasNew && subFields(t).length) { const n = await syncLinks(t, rec); if (n && !silent) toast(`${n} înregistrări din subtabele actualizate`); }
     for (const c of ctrls) if (c.f.type === 'photo' || c.f.type === 'password') c.c.set(rec.data[c.f.id]);
     if (wasNew) {
-      recs.push(rec);
+      allRecs.push(rec);
+      if (recs !== allRecs) recs.push(rec);
       isNew = false;
       for (const c of ctrls) if (c.f.type === 'autonumber') c.c.set(rec.data[c.f.id]);
-      setHashSilently(`#/t/${tid}/r/${rec.id}`);
+      setHashSilently(`${base}/r/${rec.id}`);
     }
     saved = JSON.stringify(rec.data);
     touched = false;
-    order = state.order[tid] = computeRows(t, recs, vs).map(r => r.id);
+    order = state.order[okey] = pid ? recs.map(r => r.id) : computeRows(t, recs, vs).map(r => r.id);
     updateTitle();
     return true;
   }
@@ -844,11 +887,19 @@ export async function screenForm(ctx, el, tid, rid) {
     const i = order.indexOf(rec.id);
     const target = i < 0 ? (delta > 0 ? order[0] : order[order.length - 1]) : order[i + delta];
     if (!target) return toast(delta > 0 ? 'Aceasta este ultima înregistrare' : 'Aceasta este prima înregistrare');
-    replace(`#/t/${tid}/r/${target}`);
+    replace(`${base}/r/${target}`);
+  }
+  // Deschide o înregistrare dintr-un subtabel (id sau 'new'); înregistrarea master nouă se salvează întâi.
+  async function openChild(f, id) {
+    if (isNew) touched = true;
+    if (!(await commit())) return;
+    const kids = (await db.listChildren(rec.id, f.sub.tid)).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    state.order[`${f.sub.tid}:${rec.id}`] = kids.map(r => r.id);
+    go(`#/t/${f.sub.tid}/p/${rec.id}/r/${id}`);
   }
   const newRec = async () => {
     if (isNew && !touched) return toast('Ești deja pe o înregistrare nouă');
-    if (await commit()) { state.preset = preset; replace(`#/t/${tid}/r/new`); }
+    if (await commit()) { state.preset = preset; replace(`${base}/r/new`); }
   };
   const saveNow = async () => {
     const wasNew = isNew;
@@ -861,24 +912,24 @@ export async function screenForm(ctx, el, tid, rid) {
     const d = structuredClone(rec.data);
     t.fields.forEach(f => { if (f.type === 'autonumber' || (f.unique && can.unique(f.type))) delete d[f.id]; });
     state.dup = d;
-    replace(`#/t/${tid}/r/new`);
+    replace(`${base}/r/new`);
   };
   const remove = async () => {
-    if (isNew) { skip = true; goBack('#/t/' + tid); return; }
-    if (!(await confirmBox('Ștergi această înregistrare?', 'Șterge', true))) return;
+    if (isNew) { skip = true; goBack(listHash); return; }
+    const note = await subNote([rec.id]);
+    if (!(await confirmBox(`Ștergi această înregistrare?${note}`, 'Șterge', true))) return;
     const i = order.indexOf(rec.id);
     await db.deleteInreg(rec.id);
-    const k = recs.indexOf(rec);
-    if (k >= 0) recs.splice(k, 1);
-    order = state.order[tid] = order.filter(x => x !== rec.id);
+    for (const a of new Set([recs, allRecs])) { const k = a.indexOf(rec); if (k >= 0) a.splice(k, 1); }
+    order = state.order[okey] = order.filter(x => x !== rec.id);
     skip = true;
     toast('Înregistrare ștearsă');
     const next = order[i] || order[i - 1];
-    replace(next ? `#/t/${tid}/r/${next}` : '#/t/' + tid);
+    replace(next ? `${base}/r/${next}` : listHash);
   };
   const discard = async () => {
     skip = true;
-    if (isNew) goBack('#/t/' + tid);
+    if (isNew) goBack(listHash);
     else rerender();
   };
 

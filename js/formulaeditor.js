@@ -2,7 +2,7 @@
 // rezultatul pe ultimele înregistrări, câmpuri, funcții pe categorii (cu descriere și exemplu),
 // operatori și formule gata făcute.
 import { h, icon } from './ui.js';
-import { TYPES, getVal, show, checkFormula, ftype, isEmpty, formulaRaw } from './fields.js';
+import { TYPES, getVal, show, checkFormula, ftype, isEmpty, formulaRaw, subTable } from './fields.js';
 import { FUNCTIONS, CATEGORIES, RESULT_TYPES, EXAMPLES, guessType } from './formula.js';
 
 const MEDIA = ['photo', 'signature', 'password'];
@@ -106,6 +106,16 @@ export function formulaEditor(t, fd, records, onType) {
       if (!others.length) return [h('p', { class: 'muted small' }, 'Tabelul nu are alte câmpuri.')];
       return [h('div', { class: 'chips' }, others.map(x => h('button', { type: 'button', class: 'chip', onclick: () => insert(`[${x.name}]`) },
         x.name, h('span', { class: 'fx-type' }, x.type === 'formula' ? 'calculat' : TYPES[x.type]?.label || x.type)))),
+        // subtabele: valorile unui câmp din înregistrările subtabelului, într-o funcție (sumă, medie, min, max)
+        ...others.filter(x => x.type === 'subtable' && subTable(x.sub.tid)).map(x => {
+          const ct = subTable(x.sub.tid);
+          const nums = ct.fields.filter(c => KIND.num(c));
+          return h('div', { class: 'stack' },
+            h('p', { class: 'muted small' }, `Din subtabelul „${x.name}”: [${x.name}] = numărul înregistrărilor; sumă pe un câmp:`),
+            h('div', { class: 'chips' }, (nums.length ? nums : ct.fields.filter(c => !MEDIA.includes(c.type))).map(c => h('button', {
+              type: 'button', class: 'chip', onclick: () => insert(KIND.num(c) ? `SUM([${x.name}.${c.name}])` : `[${x.name}.${c.name}]`),
+            }, KIND.num(c) ? `SUM(${c.name})` : c.name))));
+        }),
         h('p', { class: 'muted small' }, 'Atinge un câmp ca să-l pui în formulă, la cursor.')];
     }
     if (cur === 'Operatori') {

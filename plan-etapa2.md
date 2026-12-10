@@ -115,13 +115,13 @@ Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca 
 
 ## Faza E3 – Subtabele (cerința 9)
 
-- [ ] E3.1 Elementul **Subtabel** în lista de câmpuri a tabelului (tip `subtable`, fără valoare proprie): nume, câmpurile de legătură (perechi master → copil; implicit legătură automată prin id-ul înregistrării master, într-un câmp ascuns), câmpurile copil afișate în subformular, sortare, totaluri.
-- [ ] E3.2 La creare se face tabelul intern (`parentTid`), cu design propriu (se deschide din elementul Subtabel); nu apare în ecranul „Tabele”. Se pot face subtabele pe mai multe niveluri.
-- [ ] E3.3 **Subformular** în formularul master (până la E4: secțiune la final): lista înregistrărilor copil ca rânduri compacte cu totaluri, + (câmpurile de legătură se completează automat și sunt doar citire), atingere = formularul copilului, ← înapoi la master. Master nou: se salvează automat înainte de primul copil.
-- [ ] E3.4 Schimbarea valorii unui câmp de legătură în master actualizează copiii (cu confirmare).
-- [ ] E3.5 Ștergerea master-ului (simplă, selecție, grup) șterge și copiii, cu numărul lor în confirmare.
-- [ ] E3.6 În listă: opțional numărul de înregistrări copil / un total din copil ca valoare în card. Funcții noi în formule: `CHILDCOUNT("Subtabel")`, `CHILDSUM("Subtabel"; [Câmp])` (vezi P4).
-- [ ] E3.7 Partajare / PDF / Excel: opțiunea „include subtabelele” (rânduri indentate în text și PDF, foaie separată în Excel).
+- [x] E3.1 *(făcut: tipul „Subtabel” (grupa Structură), doar la câmp nou; grupa „Subtabel” din design: designul subtabelului, coloanele din subformular, legăturile master → subtabel. Legătura automată e `pid` pe înregistrare, cu index în baza de date (versiunea 3); sortarea în subformular e ordinea adăugării; totalurile sunt cele din designul subtabelului.)* Elementul **Subtabel** în lista de câmpuri a tabelului (tip `subtable`, fără valoare proprie): nume, câmpurile de legătură (perechi master → copil; implicit legătură automată prin id-ul înregistrării master, într-un câmp ascuns), câmpurile copil afișate în subformular, sortare, totaluri.
+- [x] E3.2 *(făcut: tabelul intern se creează la salvarea câmpului și i se deschide designul; nu apare în ecranul colecției și nici ca sursă de valori; numele urmează numele câmpului; merge pe mai multe niveluri)* La creare se face tabelul intern (`parentTid`), cu design propriu (se deschide din elementul Subtabel); nu apare în ecranul „Tabele”. Se pot face subtabele pe mai multe niveluri.
+- [x] E3.3 *(făcut: rute `#/t/<subtabel>/p/<master>/r/<id>`; Precedent / Următor merg doar prin liniile aceluiași master; valorile unice și „valoarea precedentă” țin de același master)* **Subformular** în formularul master (până la E4: secțiune la final): lista înregistrărilor copil ca rânduri compacte cu totaluri, + (câmpurile de legătură se completează automat și sunt doar citire), atingere = formularul copilului, ← înapoi la master. Master nou: se salvează automat înainte de primul copil.
+- [x] E3.4 *(făcut, fără confirmare: câmpurile legate sunt copii ale master-ului și nu se pot modifica în subtabel, deci se actualizează automat, cu mesaj „N înregistrări din subtabele actualizate”; la fel când se adaugă o legătură nouă în design)* Schimbarea valorii unui câmp de legătură în master actualizează copiii (cu confirmare).
+- [x] E3.5 *(făcut: în baza de date, ștergerea unei înregistrări șterge copiii pe toate nivelurile, cu imaginile lor; ștergerea unui tabel îi șterge subtabelele)* Ștergerea master-ului (simplă, selecție, grup) șterge și copiii, cu numărul lor în confirmare.
+- [x] E3.6 *(făcut; în editorul de formule apar butoane „SUM(câmp)” pentru fiecare subtabel)* În listă: câmpul Subtabel are ca valoare numărul înregistrărilor copil (se poate arăta în card, filtra, sorta, totaliza). **P4 (aprobată)** în formule: `[Linii]` = numărul înregistrărilor, `SUM([Linii.Total])`, `AVERAGE(...)`, `MIN/MAX(...)` pe valorile unui câmp din subtabel.
+- [x] E3.7 *(făcut: câmpul Subtabel bifat la alegerea câmpurilor = subtabelul inclus: liniile sub fiecare înregistrare în text (și la partajarea unei înregistrări), pagini proprii în PDF (fiecare cu orientarea ei), foaie separată în Excel cu prima coloană = înregistrarea master; CSV-ul nu include subtabelele. Tipărirea din browser arată doar numărul.)* Partajare / PDF / Excel: opțiunea „include subtabelele” (rânduri indentate în text și PDF, foaie separată în Excel).
 
 ## Faza E4 – Editor de formular: macheta pentru ecran (cerința 10)
 
@@ -169,17 +169,32 @@ Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca 
 
 ---
 
-## Propuneri (de confirmat – nu sunt incluse în faze până nu le aprobi)
+## Propuneri (răspuns 10.12.2026: aprobate P1–P7 și P9; P8 respinsă)
 
-- **P1 Anulare la ștergere**: după orice ștergere (înregistrare, selecție, grup) un toast „Anulează” timp de 10 s; important mai ales pentru coșul de pe grup (E2.5).
-- **P2 Culori pe valorile listei de alegere**: fiecare valoare poate avea o culoare (eticheta colorată în listă și formular, tabul colorat); evită reguli de culoare separate pentru fiecare valoare.
-- **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală, în loc s-o scrii la fiecare sesiune.
-- **P4 Totaluri din subtabel în master**: funcțiile `CHILDCOUNT` / `CHILDSUM` / `CHILDAVG` în formule (ex. total factură = suma liniilor). Sunt deja menționate în E3.6.
-- **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`): trimiți un tabel cuiva fără toată colecția; refolosește `serialize.js`.
-- **P6 Indicator de spațiu**: cât ocupă fiecare colecție (mai ales imaginile) și cât mai e liber pe telefon; opțiune de recomprimare a imaginilor vechi.
-- **P7 Șabloane de machetă**: „Etichete în stânga”, „Două coloane”, „Fișă cu poză sus” pentru E4/E5.
-- **P8 Istoric modificări** pe înregistrare (cine/când/ce valoare a fost), util dacă colecțiile ajung partajate prin Drive.
-- **P9 Ordinea fazelor 9.2–9.3 și 10.x din `plan.md`**: șabloanele predefinite și ghidul de utilizare să fie făcute **după** etapa 2, ca să includă tipurile noi, taburile și machetele.
+- ✅ **P1 Anulare la ștergere**: după orice ștergere (înregistrare, selecție, grup) un toast „Anulează” timp de 10 s; important mai ales pentru coșul de pe grup (E2.5).
+- ✅ **P2 Culori pe valorile listei de alegere**: fiecare valoare poate avea o culoare (eticheta colorată în listă și formular, tabul colorat); evită reguli de culoare separate pentru fiecare valoare.
+- ✅ **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală, în loc s-o scrii la fiecare sesiune.
+- ✅ **P4 Totaluri din subtabel în master**: funcțiile `CHILDCOUNT` / `CHILDSUM` / `CHILDAVG` în formule (ex. total factură = suma liniilor). Sunt deja menționate în E3.6.
+- ✅ **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`): trimiți un tabel cuiva fără toată colecția; refolosește `serialize.js`.
+- ✅ **P6 Indicator de spațiu**: cât ocupă fiecare colecție (mai ales imaginile) și cât mai e liber pe telefon; opțiune de recomprimare a imaginilor vechi.
+- ✅ **P7 Șabloane de machetă**: „Etichete în stânga”, „Două coloane”, „Fișă cu poză sus” pentru E4/E5.
+- ❌ *(nu se face)* **P8 Istoric modificări** pe înregistrare (cine/când/ce valoare a fost), util dacă colecțiile ajung partajate prin Drive.
+- ✅ **P9 Ordinea fazelor 9.2–9.3 și 10.x din `plan.md`**: șabloanele predefinite și ghidul de utilizare să fie făcute **după** etapa 2, ca să includă tipurile noi, taburile și machetele.
+
+## Faza E9 – Propuneri aprobate și cerințe noi (10.12.2026)
+
+Propunerile aprobate se fac în faza la care țin (P1 la ștergere, P4 în E3, P7 în E4/E5); restul aici.
+
+- [ ] E9.1 **P1 Anulare la ștergere**: toast „Anulează” 10 s după ștergerea unei înregistrări, a selecției sau a unui grup (cu subtabele și imagini).
+- [ ] E9.2 **P2 Culori pe valorile listei de alegere** (etichetă colorată în listă, formular, taburi).
+- [ ] E9.3 **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală.
+- [ ] E9.4 **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`, cu subtabelele lui).
+- [ ] E9.5 **P6 Indicator de spațiu** pe colecție și pe telefon; recomprimarea imaginilor vechi.
+- [ ] E9.6 **Sortare: favoritele (folosite recent) se pot elimina** din lista de sortare (buton × pe fiecare).
+- [ ] E9.7 **Șabloanele de partajare se pot șterge**, nu doar modifica (cu confirmare).
+- [ ] E9.8 **Cardurile colecțiilor**: dreptunghiulare, câte 2 pe rând, fiecare cu culoarea ei. Culoarea se alege din **Setările colecției** (nou, în meniul ⋮ al colecției: nume, culoare, parola principală).
+- [ ] E9.9 **Cardurile tabelelor cu agregări**: în **Setările tabelului** se aleg totalurile afișate pe cardul tabelului din ecranul colecției (aceleași opțiuni ca totalurile listei: Nr., Sumă, Medie, Min, Max pe câmpuri), cu font mai mic, potrivit mărimii cardului, așezate după același model (stânga / centru / dreapta, rând nou).
+- [ ] E9.10 **P9**: șabloanele predefinite și ghidul de utilizare (fazele 9.2–9.3 și 10.x din `plan.md`) se fac după etapa 2, ca să includă tipurile noi, taburile și machetele.
 
 ## Riscuri și note tehnice
 
