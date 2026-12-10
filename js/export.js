@@ -105,7 +105,7 @@ function xCell(f, v) {
 }
 
 const TOTAL_KINDS = [
-  ['sum', 'Sumă', 109], ['avg', 'Medie', 101], ['count', 'Nr.', 103], ['min', 'Min', 105], ['max', 'Max', 104],
+  ['sum', 'Total', 109], ['avg', 'Medie', 101], ['count', 'Nr.', 103], ['min', 'Min', 105], ['max', 'Max', 104],
 ];
 
 function buildSheet(t, rows) {

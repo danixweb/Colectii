@@ -93,7 +93,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 4.9 Afișare: vizibil în listă da/nu, număr zecimale, prefix/sufix, text ajutător (hint)
 - [x] 4.10 **Doar citire** după salvare
 - [x] 4.11 **Valori din alt tabel** (cerință adăugată): în design se alege tabelul și câmpul sursă; la completare, după 2 caractere apare dedesubt lista valorilor găsite (varianta 1) sau, opțional, câmpul are săgeată de combobox cu toate valorile (varianta 2); opțiune „doar valori existente”
-- [x] 4.12 **Poziție în listă** (cerință adăugată): pentru fiecare câmp vizibil se alege rândul în card și poziția (stânga / centru / dreapta); pe un rând sunt cel mult 3 valori, iar cele prezente împart lățimea egal; opțional numele câmpului lângă valoare. La fel pentru totalurile de la final. Previzualizare în ecranul Design.
+- [x] 4.12 **Poziție în listă** (cerință adăugată): pentru fiecare câmp vizibil se alege rândul în card și poziția (stânga / centru / dreapta); pe un rând sunt cel mult 3 valori, iar cele prezente împart lățimea egal; opțional numele câmpului lângă valoare. Totalurile de la final: „Câmp: agregări” formează un bloc pus întreg în poziția aleasă; se așază în ordinea câmpurilor, până la 3 pe rând; opțiunea „Rând nou” începe obligatoriu un rând nou. Eticheta sumei este „Total”. Previzualizare în ecranul Design.
 - [x] 4.13 **Da/Nu ca bifă** (cerință adăugată): la câmpurile Da/Nu se alege afișarea „Comutator” sau „Casetă de bifare”, în listă și în formular
 - [x] 4.14 **Editabil în listă** (cerință adăugată): atingerea valorii în listă deschide un dialog de editare potrivit tipului, cu aceleași reguli (Necesar, min/max, unic, valori din alt tabel); bifa se schimbă direct; câmpurile „Doar citire” nu se editează
 

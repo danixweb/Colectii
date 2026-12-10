@@ -75,21 +75,26 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null }
   });
 }
 
-// Totaluri: tot = computeTotals(...) -> elemente pentru subsolul listei
+// Totaluri: se așază în ordinea câmpurilor, fiecare în poziția aleasă (stânga / centru / dreapta).
+// Un total trece pe rând nou dacă are „Rând nou” sau dacă poziția lui nu mai e liberă pe rândul curent
+// (ocupată, ori aflată înaintea unei poziții deja folosite: „stânga” după „dreapta”).
+export function totalRows(tot) {
+  const rows = [];
+  let cur = null, last = -1;
+  for (const x of tot) {
+    const align = ALIGN_ORDER[x.field.totAlign] != null ? x.field.totAlign : 'left';
+    const pos = ALIGN_ORDER[align];
+    if (!cur || x.field.totNewRow || pos <= last) { cur = []; rows.push(cur); }
+    cur.push({ x, align });
+    last = pos;
+  }
+  return rows;
+}
+
+// Câmpul și agregările lui formează un singur bloc, pus întreg în poziția aleasă.
 export function renderTotals(tot) {
-  const anyFixed = tot.some(x => rowOf(x.field.totRow));
-  const items = tot.map((x, k) => ({ x, k, row: rowOf(x.field.totRow), align: ALIGN_ORDER[x.field.totAlign] != null ? x.field.totAlign : 'left' }));
-  return group(items).map(row => {
-    // un singur total pe rând, fără poziție: aspectul clasic (nume în stânga, valori în dreapta)
-    if (row.length === 1 && (!row[0].row || !anyFixed) && row[0].align === 'left') {
-      const { x } = row[0];
-      return h('div', { class: 'trow' },
-        h('span', { class: 'tname' }, x.field.name),
-        h('span', { class: 'tvals' }, x.items.map(([k, v]) => h('span', { class: 'tv' }, h('small', {}, k), h('b', {}, v)))));
-    }
-    return h('div', { class: 'trow grid', style: `grid-template-columns: repeat(${row.length}, minmax(0, 1fr))` },
-      row.map(({ x, align }) => h('div', { class: `tcell al-${align}` },
-        h('div', { class: 'tname' }, x.field.name),
-        h('div', { class: 'tvals' }, x.items.map(([k, v]) => h('span', { class: 'tv' }, h('small', {}, k), h('b', {}, v)))))));
-  });
+  return totalRows(tot).map(row => h('div', { class: 'trow grid', style: `grid-template-columns: repeat(${row.length}, minmax(0, 1fr))` },
+    row.map(({ x, align }) => h('div', { class: `tcell al-${align}` },
+      h('span', { class: 'tname' }, x.field.name + ':'), ' ',
+      x.items.map(([k, v], i) => [i ? h('span', { class: 'tsep' }, ' · ') : null, h('span', { class: 'tv' }, h('small', {}, k), h('b', {}, v))])))));
 }

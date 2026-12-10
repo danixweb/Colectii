@@ -73,8 +73,9 @@ export function newField(type = 'text') {
     def: { mode: 'none', value: null },
     min: '', max: '', maxLength: '',
     showInList: true, decimals: '', prefix: '', suffix: '', currency: 'lei',
-    // poziția în cardul listei și a totalurilor: rând ('' = automat) și aliniere (left | center | right)
-    listRow: '', listAlign: 'left', listLabel: false, totRow: '', totAlign: 'left',
+    // poziția în cardul listei: rând ('' = automat) și aliniere (left | center | right);
+    // totaluri: aliniere și totNewRow (începe obligatoriu un rând nou în subsol)
+    listRow: '', listAlign: 'left', listLabel: false, totAlign: 'left', totNewRow: false,
     // Da/Nu: 'switch' (comutator) sau 'checkbox' (casetă de bifare); listEdit: valoarea se poate edita direct din listă
     boolStyle: 'switch', listEdit: false,
     totals: { count: false, sum: false, avg: false, min: false, max: false },
@@ -331,7 +332,7 @@ export function computeTotals(t, rows) {
     if (can.sumavg(f.type)) {
       const nums = vals.map(Number).filter(n => !isNaN(n));
       const sum = nums.reduce((a, b) => a + b, 0);
-      if (T.sum) items.push(['Sumă', show(f, sum)]);
+      if (T.sum) items.push(['Total', show(f, sum)]);
       if (T.avg) {
         const af = { ...f, type: f.type === 'int' ? 'decimal' : f.type, decimals: f.decimals === '' ? 2 : f.decimals };
         items.push(['Medie', nums.length ? show(af, sum / nums.length) : '–']);

@@ -360,8 +360,10 @@ export async function screenCamp(ctx, el, tid, fid) {
       h('div', { class: 'checks' }, tot.map(([k, l]) => h('label', { class: 'checkrow' },
         switchEl(fd.totals[k], v => { fd.totals[k] = v; if (Object.values(fd.totals).some(Boolean) !== anyTot) draw(); }), h('span', {}, l)))),
       T === 'bool' ? h('p', { class: 'muted small' }, 'Pentru Da/Nu, Count numără valorile „Da”.') : null,
-      anyTot ? fieldRow('Rândul totalurilor', rowSelect(fd, 'totRow', 'totAlign', f => Object.values(f.totals || {}).some(Boolean))) : null,
-      anyTot ? fieldRow('Poziția pe rând', segAlign(fd, 'totAlign')) : null));
+      anyTot ? fieldRow('Poziția în subsol', segAlign(fd, 'totAlign')) : null,
+      anyTot ? swRow('Rând nou (începe obligatoriu un rând nou)', fd, 'totNewRow') : null,
+      anyTot ? h('p', { class: 'muted small' }, 'Totalurile se așază în ordinea câmpurilor, până la 3 pe un rând (stânga, centru, dreapta). '
+        + 'Fără „Rând nou”, un total trece singur pe rândul următor doar dacă poziția lui e deja ocupată sau vine înaintea uneia folosite.') : null));
 
     // --- Ștergere
     if (!isNewF) {

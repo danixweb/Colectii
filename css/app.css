@@ -343,3 +343,9 @@ input.cbox { width: 26px; height: 26px; min-height: 0; padding: 0; margin: 0; fl
 .selecting .rec { gap: 12px; }
 .selecting .rec > .chk { margin-top: 2px; }
 .rec.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+
+/* ---- Totaluri: „Câmp: agregări” ca un singur bloc în poziția aleasă */
+.tcell { overflow-wrap: anywhere; line-height: 1.5; }
+.tcell .tname { display: inline; max-width: none; white-space: normal; overflow: visible; font-size: 14px; color: var(--text); font-weight: 600; }
+.tcell .tv { white-space: nowrap; }
+.tcell .tsep { color: var(--muted); }
