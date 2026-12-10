@@ -106,6 +106,16 @@ function makeDraggable(item, list, onDrop) {
 }
 
 // ================= Editor câmp =================
+// Grupele de proprietăți deschise / închise (păstrate pe telefon). Implicit: „General” deschisă, restul închise.
+const SEC_KEY = 'colectii.secOpen';
+const secState = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || '{}') || {}; } catch { return {}; } };
+const secOpen = title => secState()[title] ?? title === 'General';
+function setSecOpen(title, open) {
+  const s = secState();
+  s[title] = open;
+  try { localStorage.setItem(SEC_KEY, JSON.stringify(s)); } catch { /* spațiu plin: nu contează */ }
+}
+
 export async function screenCamp(ctx, el, tid, fid) {
   const t = await loadTable(tid);
   if (!t) return notFound(ctx, el);
@@ -138,7 +148,42 @@ export async function screenCamp(ctx, el, tid, fid) {
   el.append(box, h('div', { class: 'savebar' },
     h('button', { type: 'button', class: 'btn primary block', onclick: save }, icon('check'), 'Salvează câmpul')));
 
-  const sec = (title, ...children) => h('section', { class: 'sec' }, h('h3', {}, title), ...children);
+  // Grupă de proprietăți retractabilă: atingerea titlului o strânge / desface; starea se reține pe telefon.
+  // Lângă titlu: rezumatul a ce e setat (SUMMARY), actualizat la fiecare modificare din grupă.
+  const sec = (title, ...children) => {
+    const body = h('div', { class: 'sec-b' }, ...children);
+    const sum = h('span', { class: 'sec-sum' });
+    const upd = () => { sum.textContent = SUMMARY[title]?.() || ''; };
+    const el = h('section', { class: 'sec' + (secOpen(title) ? '' : ' closed'), oninput: upd, onchange: upd, onclick: () => setTimeout(upd) },
+      h('button', {
+        type: 'button', class: 'sec-h', 'aria-expanded': String(secOpen(title)),
+        onclick: e => { e.stopPropagation(); const open = el.classList.toggle('closed') === false; e.currentTarget.setAttribute('aria-expanded', String(open)); setSecOpen(title, open); },
+      }, h('h3', {}, title), sum, icon('down')),
+      body);
+    el.append = (...a) => body.append(...a); // conținutul adăugat ulterior intră în corpul grupei
+    upd();
+    return el;
+  };
+  // Rezumatul fiecărei grupe (ce e setat), afișat lângă titlu.
+  const yes = (...a) => a.filter(Boolean).join(', ');
+  const SUMMARY = {
+    'Reguli': () => yes(fd.required && 'necesar', fd.readOnly && 'doar citire', fd.unique && 'unic'),
+    'Valori din alt tabel': () => (fd.lookup.on ? yes('pornit', fd.lookup.strict && 'doar existente', fd.lookup.show?.length && `+${fd.lookup.show.length} asociate`) : ''),
+    'Alege din listă': () => (fd.list.on ? yes(`${fd.list.values.length} valori`, fd.list.multi && 'multiplă', fd.list.allowNew && 'valori noi') : ''),
+    'Valori existente': () => (fd.suggest ? 'sugerează' : ''),
+    'Valoare implicită (la înregistrare nouă)': () => (fd.def.mode !== 'none' ? (DEF_LABELS[fd.def.mode] || '').toLowerCase() : ''),
+    'Validare': () => yes(fd.min !== '' && `min ${fd.min}`, fd.max !== '' && `max ${fd.max}`, fd.maxLength !== '' && `max. ${fd.maxLength} caractere`),
+    'Afișare': () => yes(fd.showInList ? 'în listă' : 'ascuns în listă', +fd.listRow >= 1 && `rândul ${fd.listRow}`, fd.group && 'grupat', fd.listEdit && 'editabil în listă'),
+    'Evidențiere cu culori': () => (fd.rules?.length ? `${fd.rules.length} ${fd.rules.length === 1 ? 'regulă' : 'reguli'}` : ''),
+    'Totaluri la finalul listei': () => yes(...Object.entries(fd.totals).filter(([, v]) => v).map(([k]) => ({ count: 'Count', sum: 'Sum', avg: 'AVG', min: 'Min', max: 'Max' })[k])),
+  };
+  const setAll = open => {
+    for (const el of box.querySelectorAll('.sec')) {
+      el.classList.toggle('closed', !open);
+      el.querySelector('.sec-h')?.setAttribute('aria-expanded', String(open));
+      setSecOpen(el.querySelector('h3').textContent, open);
+    }
+  };
   const txt = (obj, key, attrs = {}) => h('input', { type: 'text', value: obj[key] ?? '', ...attrs, oninput: e => { obj[key] = e.target.value; } });
 
   // Alegerea rândului; arată ce alte câmpuri sunt deja pe fiecare rând.
@@ -451,7 +496,9 @@ export async function screenCamp(ctx, el, tid, fid) {
       out.push(h('div', { class: 'danger-zone' },
         h('button', { type: 'button', class: 'btn danger ghost block', onclick: removeField }, icon('trash'), 'Șterge câmpul')));
     }
-    box.replaceChildren(...out);
+    box.replaceChildren(h('div', { class: 'sec-tools' },
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => setAll(true) }, 'Desfă tot'),
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => setAll(false) }, 'Strânge tot')), ...out);
   }
 
   async function save() {

@@ -1,0 +1,55 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test design</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E1.0: grupele de proprietăți retractabile din ecranul câmpului.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.removeItem('colectii.secOpen');
+  const db = await import('../js/db.js');
+  const { normField } = await import('../js/fields.js');
+  await db.saveColectie({ id: 'C', name: 'C', created: 1 });
+  await db.saveTabel({ id: 'P', colectieId: 'C', name: 'Persoane', order: 0, fields: [normField({ id: 'pn', name: 'Nume', type: 'text' })] });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'T', order: 1, fields: [
+    normField({ id: 'a', name: 'Cod', type: 'text', required: true, unique: true, totals: { count: true }, rules: [{ op: 'empty', bg: '#000000', fg: '#ffffff' }] }),
+    normField({ id: 'b', name: 'Client', type: 'text', lookup: { on: true, tid: 'P', fid: 'pn' } })] });
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:900px';
+  document.body.append(fr);
+  const open = async hash => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.sec'); i++) await wait(150);
+    await wait(200);
+    return fr.contentDocument;
+  };
+  const secs = d => Object.fromEntries([...d.querySelectorAll('.sec')].map(s => [s.querySelector('h3').textContent, s]));
+  const isOpen = s => !s.classList.contains('closed') && s.querySelector('.sec-b').offsetHeight > 0;
+  let d = await open('#/t/T/camp/a');
+  let S = secs(d);
+  ok(d.getElementById('view').innerText.indexOf('A apărut o eroare') < 0 && S['General'], 'ecranul câmpului se deschide');
+  ok(isOpen(S['General']) && !isOpen(S['Reguli']) && !isOpen(S['Afișare']), 'implicit: General deschisă, restul închise');
+  ok(S['Reguli'].querySelector('.sec-sum').textContent === 'necesar, unic', 'rezumat Reguli: ' + S['Reguli'].querySelector('.sec-sum').textContent);
+  ok(S['Totaluri la finalul listei'].querySelector('.sec-sum').textContent === 'Count', 'rezumat Totaluri');
+  ok(S['Evidențiere cu culori'].querySelector('.sec-sum').textContent === '1 regulă', 'rezumat culori');
+  S['Reguli'].querySelector('.sec-h').click();
+  ok(isOpen(S['Reguli']), 'atingerea titlului deschide grupa');
+  // comutatorul Necesar: rezumatul se actualizează
+  const sw = [...S['Reguli'].querySelectorAll('.sec-b input[type=checkbox], .sec-b [role=switch], .sec-b .switch')][0];
+  sw?.click(); await wait(50);
+  ok(sw && S['Reguli'].querySelector('.sec-sum').textContent === 'unic', 'rezumatul urmează modificările: ' + S['Reguli'].querySelector('.sec-sum').textContent);
+  d = await open('#/t/T/camp/a');
+  S = secs(d);
+  ok(isOpen(S['Reguli']) && !isOpen(S['Afișare']), 'starea se păstrează la redeschidere');
+  [...d.querySelectorAll('.sec-tools button')].find(b => b.textContent === 'Desfă tot').click();
+  ok(Object.values(secs(d)).every(isOpen), 'Desfă tot');
+  [...d.querySelectorAll('.sec-tools button')].find(b => b.textContent === 'Strânge tot').click();
+  ok(Object.values(secs(d)).every(s => !isOpen(s)), 'Strânge tot');
+  d = await open('#/t/T/camp/b');
+  S = secs(d);
+  const lk = S['Valori din alt tabel'];
+  ok(lk && lk.querySelector('.sec-b select') && lk.querySelector('.sec-sum').textContent === 'pornit', 'conținutul adăugat ulterior intră în corpul grupei (Valori din alt tabel)');
+  ok(!isOpen(lk), 'după Strânge tot, grupele rămân închise și la alt câmp');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
