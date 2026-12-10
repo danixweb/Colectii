@@ -1,0 +1,55 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test spațiu</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Test E9.5 (P6): spațiul ocupat pe colecție, recomprimarea imaginilor mari.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const jpeg = (w, h, q) => new Promise(res => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); const id = g.createImageData(w, h);
+  for (let i = 0; i < id.data.length; i++) id.data[i] = (i * 7919) % 251 ^ (i >> 9);
+  g.putImageData(id, 0, 0);
+  c.toBlob(res, 'image/jpeg', q);
+});
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const ST = await import('../js/storage.js');
+  const F = o => Fm.normField(o);
+  await db.saveColectie({ id: 'A', name: 'Albume', created: 1 });
+  await db.saveColectie({ id: 'B', name: 'Birou', created: 2 });
+  await db.saveTabel({ id: 'T', colectieId: 'A', name: 'Poze', order: 0, fields: [F({ id: 'p', name: 'Poză', type: 'photo' }), F({ id: 'g', name: 'Semnătură', type: 'signature' })] });
+  await db.saveTabel({ id: 'U', colectieId: 'B', name: 'Note', order: 0, fields: [F({ id: 'n', name: 'Notă', type: 'text' })] });
+  const big = await jpeg(2400, 1600, 1), small = await jpeg(400, 300, 0.7), sig = await jpeg(2000, 600, 1);
+  await db.saveFiles([
+    { id: 'b1', tabelId: 'T', recId: 'r1', fid: 'p', blob: big, w: 2400, h: 1600, mime: 'image/jpeg', created: 1 },
+    { id: 's1', tabelId: 'T', recId: 'r1', fid: 'p', blob: small, w: 400, h: 300, mime: 'image/jpeg', created: 1 },
+    { id: 'g1', tabelId: 'T', recId: 'r1', fid: 'g', blob: sig, w: 2000, h: 600, mime: 'image/jpeg', created: 1 },
+  ]);
+  await db.saveInregMany([{ id: 'r1', tabelId: 'T', seq: 1, data: { p: ['b1', 's1'], g: 'g1' } }, { id: 'u1', tabelId: 'U', seq: 1, data: { n: 'x' } }]);
+  const u = await ST.collectionUsage('A');
+  ok(u.nTab === 1 && u.nRec === 1 && u.nImg === 3 && u.imgBytes === big.size + small.size + sig.size && u.nBig === 1, `colecția: ${u.nImg} imagini, ${u.nBig} mare (${Math.round(big.size / 1024)} KB)`);
+  const r = await ST.recompressImages('A');
+  const b1 = await db.getFile('b1'), s1 = await db.getFile('s1'), g1 = await db.getFile('g1');
+  ok(r.n === 1 && b1.w === 1280 && b1.blob.size < big.size && b1.thumb && r.saved > 0, `recomprimată: 2400→${b1.w} px, ${Math.round(big.size / 1024)}→${Math.round(b1.blob.size / 1024)} KB`);
+  ok(s1.blob.size === small.size && g1.blob.size === sig.size, 'imaginile mici și semnăturile rămân neatinse');
+  ok((await ST.collectionUsage('A')).nBig === 0, 'nu mai sunt imagini mari');
+  // ---- fereastra „Spațiu ocupat” din meniul Colecții
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#view .card'); i++) await wait(150);
+  await wait(400);
+  const d = fr.contentDocument;
+  d.querySelector('#topActions button').click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Spațiu ocupat…')?.click();
+  for (let i = 0; i < 30 && !d.querySelector('.usage .ucard b'); i++) await wait(150);
+  await wait(300);
+  const names = [...d.querySelectorAll('.usage .ucard b')].map(b => b.textContent);
+  ok(names[0] === 'Pe telefon' && names[1] === 'Albume' && names[2] === 'Birou', 'fereastra: telefonul, apoi colecțiile după mărime: ' + names.join(', '));
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

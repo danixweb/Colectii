@@ -162,13 +162,21 @@ export function promptBox(title, value = '', { placeholder = '', okLabel = 'OK' 
   });
 }
 
-// Meniu de jos. items: [{label, icon, danger, run, value, on}] — întoarce elementul ales după ce l-a rulat.
+// Meniu de jos. items: [{label, icon, danger, run, value, on, aside}] — întoarce elementul ales după ce l-a rulat.
+// aside: { icon, label, run } – buton mic în dreapta elementului (ex. „Scoate din favorite”); închide meniul și rulează.
 export async function sheet(title, items) {
   const chosen = await modal({
     title, cls: 'sheet',
-    body: close => h('div', { class: 'sheet-list' }, items.filter(Boolean).map(it => h('button', {
-      type: 'button', class: 'sheet-item' + (it.danger ? ' danger' : '') + (it.on ? ' on' : ''), onclick: () => close(it),
-    }, it.icon ? icon(it.icon) : h('span', { class: 'i' }), h('span', { class: 'grow' }, it.label), it.on ? icon('check') : null))),
+    body: close => h('div', { class: 'sheet-list' }, items.filter(Boolean).map(it => {
+      const main = h('button', {
+        type: 'button', class: 'sheet-item' + (it.danger ? ' danger' : '') + (it.on ? ' on' : ''), onclick: () => close(it),
+      }, it.icon ? icon(it.icon) : h('span', { class: 'i' }), h('span', { class: 'grow' }, it.label), it.on ? icon('check') : null);
+      if (!it.aside) return main;
+      return h('div', { class: 'sheet-row' }, main, h('button', {
+        type: 'button', class: 'icon-btn sheet-aside', 'aria-label': it.aside.label, title: it.aside.label,
+        onclick: () => close({ ...it, run: it.aside.run, aside: true }),
+      }, icon(it.aside.icon || 'x')));
+    })),
   });
   if (chosen?.run) await chosen.run();
   return chosen;

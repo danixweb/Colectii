@@ -141,6 +141,9 @@ const recentKey = tid => 'colectii.sortRecent.' + tid;
 function recentSorts(tid) {
   try { const a = JSON.parse(localStorage.getItem(recentKey(tid)) || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
 }
+function forgetSort(tid, key) {
+  try { localStorage.setItem(recentKey(tid), JSON.stringify(recentSorts(tid).filter(x => x !== key))); } catch { /* ignorat */ }
+}
 function rememberSort(tid, key) {
   const a = [key, ...recentSorts(tid).filter(x => x !== key)].slice(0, RECENT_MAX);
   try { localStorage.setItem(recentKey(tid), JSON.stringify(a)); } catch { /* spațiu plin: nu contează */ }
@@ -165,9 +168,13 @@ function sortSheet(t, vs, after) {
     add(f);
     for (const vf of (REL.get(t) || []).filter(x => x.rel.fid === f.id)) add(vf); // asociatele, după câmpul lor
   }
-  // primele: cele folosite recent (cel mai recent sus), marcate cu ceas; apoi restul, în ordinea obișnuită
+  // primele: cele folosite recent (cel mai recent sus), marcate cu ceas, cu × pentru scoaterea din favorite;
+  // apoi restul, în ordinea obișnuită
   const recent = recentSorts(t.id).map(k => items.find(x => x.key === k)).filter(Boolean);
-  recent.forEach(x => { x.icon = 'clock'; });
+  recent.forEach(x => {
+    x.icon = 'clock';
+    x.aside = { icon: 'x', label: `Scoate „${x.label.trim()}” din favorite`, run: () => { forgetSort(t.id, x.key); return sortSheet(t, vs, after); } };
+  });
   return sheet('Sortează după', [...recent, ...items.filter(x => !recent.includes(x))]);
 }
 

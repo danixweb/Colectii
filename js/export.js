@@ -1,5 +1,5 @@
 // Export și partajare: CSV, Excel (.xlsx), PDF (prin tipărire), text pentru WhatsApp.
-import { h, toast, download, modal, sheet } from './ui.js';
+import { h, toast, download, modal, sheet, confirmBox } from './ui.js';
 import { show, getVal, isEmpty, computeTotals, can, mapsUrl, groupField, groupRows, ftype, subTable, childRows } from './fields.js';
 import { subCols } from './subtable.js';
 import { cardLayout, totalRows, isCheckbox } from './layout.js';
@@ -59,8 +59,16 @@ export async function pickFields(t, title) {
     visIds.length ? { label: `Câmpurile vizibile în listă (${visIds.length})`, icon: 'table', value: 'vis' } : null,
     { label: `Toate câmpurile (${all.length})`, icon: 'design', value: 'all' },
     { label: tpl ? 'Modifică șablonul…' : 'Alege câmpurile…', icon: 'pen', value: 'pick' },
+    tpl ? { label: 'Șterge șablonul', icon: 'trash', value: 'del', danger: true } : null,
   ]);
   if (!it) return null;
+  if (it.value === 'del') {
+    if (!(await confirmBox(`Ștergi șablonul salvat (${names(tpl)})?`, 'Șterge', true))) return pickFields(t, title);
+    delete t.shareTpl;
+    await db.saveTabel(t);
+    toast('Șablonul a fost șters');
+    return pickFields(t, title);
+  }
   if (it.value === 'tpl') return tpl;
   if (it.value === 'vis') return orderedFields(t, visIds);
   if (it.value === 'all') return all;

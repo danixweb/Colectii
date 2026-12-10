@@ -189,9 +189,9 @@ Propunerile aprobate se fac în faza la care țin (P1 la ștergere, P4 în E3, P
 - [x] E9.2 *(făcut: culoarea se alege din paletă lângă fiecare valoare, în editorul câmpului; valorile fără culoare rămân text simplu)* **P2 Culori pe valorile listei de alegere** (etichetă colorată în listă, formular, taburi).
 - [x] E9.3 *(făcut: meniul colecției → „Deblocare cu amprentă / Face ID…”; cu extensia PRF cheia vine din telefon, altfel mod de bază cu cheie ne-exportabilă; se oprește singură la schimbarea parolei principale)* **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală.
 - [x] E9.4 *(făcut: meniul tabelului „Salvează tabelul (fișier)…”, meniul colecției „Deschide tabel din fișier…”; parolele se re-criptează cu parola colecției sursă)* **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`, cu subtabelele lui).
-- [ ] E9.5 **P6 Indicator de spațiu** pe colecție și pe telefon; recomprimarea imaginilor vechi.
-- [ ] E9.6 **Sortare: favoritele (folosite recent) se pot elimina** din lista de sortare (buton × pe fiecare).
-- [ ] E9.7 **Șabloanele de partajare se pot șterge**, nu doar modifica (cu confirmare).
+- [x] E9.5 *(făcut: Colecții ⋮ → „Spațiu ocupat…”: telefonul și fiecare colecție (date, imagini); recomprimarea imaginilor mari (peste 400 KB sau 1280 px) cu confirmare; semnăturile nu se ating)* **P6 Indicator de spațiu** pe colecție și pe telefon; recomprimarea imaginilor vechi.
+- [x] E9.6 **Sortare: favoritele (folosite recent) se pot elimina** din lista de sortare (buton × pe fiecare).
+- [x] E9.7 *(făcut: „Șterge șablonul” în meniul de alegere a câmpurilor, la partajare, PDF și Excel)* **Șabloanele de partajare se pot șterge**, nu doar modifica (cu confirmare).
 - [ ] E9.8 **Cardurile colecțiilor**: dreptunghiulare, câte 2 pe rând, fiecare cu culoarea ei. Culoarea se alege din **Setările colecției** (nou, în meniul ⋮ al colecției: nume, culoare, parola principală).
 - [ ] E9.9 **Cardurile tabelelor cu agregări**: în **Setările tabelului** se aleg totalurile afișate pe cardul tabelului din ecranul colecției (aceleași opțiuni ca totalurile listei: Nr., Sumă, Medie, Min, Max pe câmpuri), cu font mai mic, potrivit mărimii cardului, așezate după același model (stânga / centru / dreapta, rând nou).
 - [ ] E9.10 **P9**: șabloanele predefinite și ghidul de utilizare (fazele 9.2–9.3 și 10.x din `plan.md`) se fac după etapa 2, ca să includă tipurile noi, taburile și machetele.

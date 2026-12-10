@@ -1,0 +1,48 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test favorite și șabloane</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Test E9.6 / E9.7: favoritele din sortare se pot scoate; șablonul de partajare se poate șterge.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const { normField } = await import('../js/fields.js');
+  const F = o => normField(o);
+  await db.saveColectie({ id: 'C', name: 'Club', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Cărți', order: 0, shareTpl: ['n', 'a'], fields: [
+    F({ id: 'n', name: 'Titlu', type: 'text', showInList: true }), F({ id: 'a', name: 'Autor', type: 'text' }), F({ id: 'y', name: 'An', type: 'int' }),
+  ] });
+  await db.saveInregMany([{ id: 'r1', tabelId: 'T', seq: 1, data: { n: 'Ion', a: 'Rebreanu', y: 1920 } }]);
+  localStorage.setItem('colectii.sortRecent.T', JSON.stringify(['a', 'y']));
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/T';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.card.rec'); i++) await wait(150);
+  await wait(500);
+  const d = fr.contentDocument;
+  const openSort = async () => { [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Sortare').click(); await wait(400); };
+  const labels = () => [...d.querySelectorAll('.sheet-item')].map(b => b.textContent);
+  await openSort();
+  ok(labels().slice(0, 2).join('|') === 'Autor|An' && d.querySelectorAll('.sheet-aside').length === 2, 'favoritele sunt primele, fiecare cu ×');
+  d.querySelector('.sheet-row .sheet-aside').click(); await wait(800);
+  ok(JSON.parse(localStorage.getItem('colectii.sortRecent.T')).join() === 'y', 'scoasă din favorite: ' + localStorage.getItem('colectii.sortRecent.T'));
+  ok(labels()[0] === 'An' && d.querySelectorAll('.sheet-aside').length === 1 && labels().includes('Autor'), 'meniul se redeschide; „Autor” rămâne în listă, la locul lui');
+  fr.contentWindow.history.back(); await wait(400);
+  // ---- șablonul de partajare
+  const ex = await fr.contentWindow.eval("import('/js/export.js')");
+  const st = await fr.contentWindow.eval("import('/js/state.js')");
+  const t = st.cache.table;
+  const p = ex.pickFields(t, 'Câmpuri în mesaj'); await wait(400);
+  ok(labels().some(l => l.startsWith('Șablonul salvat: Titlu, Autor')) && labels().includes('Șterge șablonul'), 'meniul are „Șterge șablonul”');
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Șterge șablonul').click(); await wait(400);
+  ok(/Ștergi șablonul salvat/.test(d.querySelector('.msg')?.textContent || ''), 'se cere confirmarea');
+  [...d.querySelectorAll('button')].find(b => b.textContent === 'Șterge').click(); await wait(900);
+  ok(!(await db.getTabel('T')).shareTpl && !labels().some(l => l.startsWith('Șablonul salvat')) && labels().includes('Alege câmpurile…'), 'șablonul a fost șters, meniul revine fără el');
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Toate câmpurile')).click();
+  ok((await p)?.length === 3, 'alegerea continuă normal');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

@@ -14,6 +14,7 @@ import { migrateImages } from './media.js';
 import { changeMaster, isUnlocked, lock, setupBio } from './crypto.js';
 import { bioEnabled, bioSupported, bioDisable } from './biometric.js';
 import * as backup from './backup.js';
+import { storageScreen } from './storage.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -25,6 +26,7 @@ async function screenColectii(ctx, el) {
       { label: 'Deschide structură…', icon: 'folder', run: () => files.openStructure() },
       { label: 'Deschide date…', icon: 'upload', run: () => files.openData() },
       { label: 'Google Drive…', icon: 'cloud', run: () => backup.driveMenu() },
+      { label: 'Spațiu ocupat…', icon: 'db', run: storageScreen },
       { label: 'Despre aplicație', icon: 'info', run: about },
     ]),
   }]);

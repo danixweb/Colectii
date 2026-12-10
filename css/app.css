@@ -611,3 +611,16 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .swatch { height: 44px; border-radius: 12px; border: 2px solid transparent; background: var(--pc); color: var(--pi); display: grid; place-items: center; cursor: pointer; }
 .swatch.on { border-color: var(--text); }
 .swatch-none { grid-column: 1 / -1; }
+
+/* Spațiu ocupat (E9.5) */
+.usage .ucard { padding: 10px 12px; border-radius: 12px; background: var(--surface2); display: flex; flex-direction: column; gap: 6px; }
+.usage .urow { display: flex; align-items: baseline; gap: 8px; }
+.usage .btn { align-self: flex-start; }
+.ubar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 18%, transparent); overflow: hidden; }
+.ubar i { display: block; height: 100%; background: var(--accent); }
+.ubar.col i { background: #7cb342; }
+
+/* Favorite în meniuri (E9.6) */
+.sheet-row { display: flex; align-items: center; }
+.sheet-row .sheet-item { flex: 1; min-width: 0; }
+.sheet-aside { flex: none; color: var(--muted); }
