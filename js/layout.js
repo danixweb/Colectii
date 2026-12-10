@@ -3,7 +3,8 @@
 // Pe un rând, valorile prezente împart lățimea în mod egal (dacă lipsește o poziție, celelalte primesc locul ei).
 // Câmpurile fără rând stabilit se așază ca înainte: fiecare pe rândul lui, după cele poziționate.
 import { h, icon } from './ui.js';
-import { show, getVal, isEmpty, can } from './fields.js';
+import { show, getVal, isEmpty, can, mapsUrl } from './fields.js';
+import { recordColors } from './rules.js';
 
 const MEDIA = ['photo', 'signature'];
 const ALIGN_ORDER = { left: 0, center: 1, right: 2 };
@@ -26,8 +27,9 @@ function group(items) {
 
 // Rândurile cardului unui tabel: [[{ f, align, label, title }]]
 export function cardLayout(t) {
-  const vis = t.fields.filter(f => f.showInList && !MEDIA.includes(f.type));
-  const fs = vis.length || t.fields.some(f => f.showInList) ? vis : t.fields.filter(f => !MEDIA.includes(f.type)).slice(0, 3);
+  // câmpul grupat apare în subtitlul grupului, nu și în carduri
+  const vis = t.fields.filter(f => f.showInList && !MEDIA.includes(f.type) && !f.group);
+  const fs = vis.length || t.fields.some(f => f.showInList && !f.group) ? vis : t.fields.filter(f => !MEDIA.includes(f.type) && !f.group).slice(0, 3);
   const anyFixed = fs.some(f => rowOf(f.listRow));
   const items = fs.map((f, k) => ({
     f, k, row: rowOf(f.listRow), align: ALIGN_ORDER[f.listAlign] != null ? f.listAlign : 'left',
@@ -54,14 +56,17 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null }
       // Da/Nu ca bifă: „Nu” e o bifă goală, deci nu e valoare lipsă
       const box = isCheckbox(f);
       const empty = !sample && !box && isEmpty(v);
-      if (empty && !edit && row.length === 1 && i > 0) return null; // rând gol: nu ocupă loc
+      const colors = sample ? null : recordColors(t, rec, f);
+      if (empty && !edit && !colors && row.length === 1 && i > 0) return null; // rând gol: nu ocupă loc
       let content;
       if (sample) content = f.name;
       else if (box) content = checkMark(v === true);
-      else if (empty) content = edit ? h('span', { class: 'muted' }, '—') : i === 0 ? h('span', { class: 'muted' }, '(gol)') : '';
+      else if (empty) content = edit || colors ? h('span', { class: colors ? '' : 'muted' }, '—') : i === 0 ? h('span', { class: 'muted' }, '(gol)') : '';
+      else if (f.type === 'gps' && onEdit && !edit) content = h('a', { class: 'maplink', href: mapsUrl(v), target: '_blank', rel: 'noopener', title: 'Deschide în Google Maps', onclick: e => e.stopPropagation() }, icon('pin'), show(f, v));
       else content = show(f, v);
       return h('div', {
-        class: `lc al-${it.align}` + (edit ? ' editable' : ''),
+        class: `lc al-${it.align}` + (edit ? ' editable' : '') + (colors ? ' hl' : ''),
+        style: colors ? `--hl-bg: ${colors.bg}; --hl-fg: ${colors.fg}` : null,
         role: edit ? 'button' : null, tabindex: edit ? '0' : null,
         'aria-label': edit ? `Editează ${f.name}` : null,
         onclick: edit ? e => { e.stopPropagation(); onEdit(f); } : null,

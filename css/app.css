@@ -349,3 +349,50 @@ input.cbox { width: 26px; height: 26px; min-height: 0; padding: 0; margin: 0; fl
 .tcell .tname { display: inline; max-width: none; white-space: normal; overflow: visible; font-size: 14px; color: var(--text); font-weight: 600; }
 .tcell .tv { white-space: nowrap; }
 .tcell .tsep { color: var(--muted); }
+
+/* ---- Evidențiere cu culori (reguli pe valoare) */
+.lc.hl { background: var(--hl-bg); color: var(--hl-fg); border-radius: 6px; padding: 1px 6px; margin: 0 -2px; }
+.lc.hl .k { color: inherit; opacity: .8; }
+.frow.hl input:not([type=checkbox]), .frow.hl textarea, .frow.hl select, .frow.hl .picker, .frow.hl .static {
+  background: var(--hl-bg); color: var(--hl-fg); border-color: var(--hl-bg);
+}
+.frow.hl .boolctl { background: var(--hl-bg); color: var(--hl-fg); border-radius: 12px; padding: 0 12px; }
+.frow.hl .boolctl .muted { color: inherit; }
+
+/* ---- Grupare: bara de subtitlu și fond alternant */
+.gbar {
+  display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin-top: 10px; min-height: 48px;
+  background: #23324a; border: 1px solid #34507a; border-radius: 12px; cursor: pointer; color: #dfe9ff;
+}
+.gbar .gchev { display: grid; place-items: center; color: #9fb6dd; }
+.gbar .gmid { text-align: center; padding: 6px 0; min-width: 0; }
+.gbar .gtitle { font-weight: 700; overflow-wrap: anywhere; }
+.gbar .gcount { font-weight: 500; color: #9fb6dd; }
+.gbar.on { background: #2f4a78; border-color: #6f9be0; box-shadow: 0 0 0 2px #6f9be0 inset; }
+.gbar .gchev { width: 44px; height: 44px; }
+.tcap { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line, #333); margin-bottom: 2px; }
+.tcap b { color: var(--text); }
+.tcap .icon-btn { width: 32px; height: 32px; min-height: 32px; }
+.gbar .icon-btn { color: #dfe9ff; }
+.rec.alt { background: var(--surface2); }
+.rlist .gbar + .rec { margin-top: 6px; }
+
+/* ---- Reguli de evidențiere în Design */
+.swatch { display: inline-grid; place-items: center; min-width: 36px; height: 30px; padding: 0 8px; border-radius: 8px; font-weight: 600; font-size: 13px; flex: none; }
+.swatch.big { min-width: 140px; height: 40px; font-size: 15px; }
+.rulelabel { text-align: left; background: none; border: 0; color: var(--text); font: inherit; padding: 8px 4px; cursor: pointer; min-height: 44px; }
+input.colorpick { padding: 2px; height: 46px; cursor: pointer; }
+.center { text-align: center; }
+
+/* ---- Locație GPS: link Google Maps */
+a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
+.lc a.maplink { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; text-decoration: underline; text-underline-offset: 2px; }
+.lc a.maplink svg { width: 16px; height: 16px; flex: none; }
+.ctl a.maplink.off { opacity: .4; }
+
+/* ---- Alegerea câmpurilor (partajare, tipărire, PDF) */
+.pickall { display: flex; gap: 8px; }
+.pickall .btn { flex: 1; }
+.fieldpick { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; border: 1px solid var(--border, #2c3440); border-radius: 12px; }
+.pickrow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; cursor: pointer; }
+.pickrow + .pickrow { border-top: 1px solid var(--border, #2c3440); }

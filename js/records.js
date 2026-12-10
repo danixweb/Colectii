@@ -4,13 +4,14 @@ import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState } from './ui.
 import { go, replace, goBack, render as rerender, setHashSilently } from './nav.js';
 import { state, cache, loadTable, viewState } from './state.js';
 import {
-  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts,
+  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts, groupRows, groupField, recordGroupKey,
 } from './fields.js';
 import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
 import { notFound } from './design.js';
 import * as ex from './export.js';
 import { cardLayout, renderCardRows, renderTotals as renderTotalRows, isCheckbox, checkMark } from './layout.js';
+import { recordColors } from './rules.js';
 import { importIntoTable } from './csv.js';
 
 // ================= Filtre și sortare =================
@@ -68,7 +69,9 @@ export function computeRows(t, recs, vs) {
       rows = pairs.map(p => p[0]);
     }
   }
-  return rows;
+  // grupare: întâi după câmpul grupat, apoi în ordinea de mai sus
+  const groups = groupRows(t, rows);
+  return groups ? groups.flatMap(g => g.rows) : rows;
 }
 
 function filterLabel(t, fl) {
@@ -244,12 +247,12 @@ export async function screenLista(ctx, el, tid) {
 
   const allSelected = () => { const rows = current(); return rows.length > 0 && rows.every(r => sel.has(r.id)); };
   // redesenează cardurile deja afișate, fără a pierde poziția în listă
-  const redrawCards = () => listEl.querySelectorAll('.card.rec').forEach(c => c.replaceWith(card(c._rec)));
+  const redrawCards = () => listEl.querySelectorAll('.card.rec, .gbar').forEach(c => c.replaceWith(c._g ? groupBar(c._g, c._closed) : card(c._rec, c._alt)));
   function selChanged() {
     selActions();
     const rows = current();
     countEl.textContent = `${sel.size} selectate din ${rows.length} înregistrări`;
-    renderTotals(sel.size ? selRows() : rows);
+    renderTotals();
   }
   function enterSel(firstId) {
     sel = new Set(firstId ? [firstId] : []);
@@ -266,7 +269,7 @@ export async function screenLista(ctx, el, tid) {
     redrawCards();
     const rows = current();
     countEl.textContent = rows.length === cache.records.length ? `${rows.length} înregistrări` : `${rows.length} din ${cache.records.length} înregistrări`;
-    renderTotals(rows);
+    renderTotals();
   }
   function toggleAll() {
     if (allSelected()) sel.clear(); else current().forEach(r => sel.add(r.id));
@@ -292,24 +295,31 @@ export async function screenLista(ctx, el, tid) {
   const visible = t.fields.filter(f => f.showInList);
   const photoF = (visible.length ? visible : t.fields.slice(0, 3)).find(f => f.type === 'photo');
   const layout = cardLayout(t);
+  const gf = groupField(t);
 
-  function card(r) {
+  // alt = fond alternant (pentru urmărirea ușoară a rândurilor)
+  function card(r, alt = false) {
     const img = photoF && r.data[photoF.id];
     // câmpurile „editabile în listă”: atingerea valorii deschide editarea doar a acelui câmp
     const onEdit = async f => {
       if (!(await quickEdit(t, r, f))) return;
-      el.replaceWith(card(r));
-      renderTotals(computeRows(t, cache.records, vs));
+      // schimbarea câmpului grupat mută înregistrarea în alt grup: lista se reface
+      if (f.group || gf?.id === f.id) return refresh();
+      el.replaceWith(card(r, alt));
+      renderTotals();
     };
     const on = !!sel && sel.has(r.id);
     const el = h('div', {
-      class: 'card rec tap' + (on ? ' sel' : ''),
+      class: 'card rec tap' + (on ? ' sel' : '') + (alt ? ' alt' : ''),
       'aria-pressed': sel ? String(on) : null,
       onclick: () => {
         if (Date.now() - pressEnd < 500) return; // clicul de după apăsarea lungă
-        if (!sel) return go(`#/t/${tid}/r/${r.id}`);
+        if (!sel) {
+          if (gf) vs.activeGroup = recordGroupKey(t, r, gf); // grupul elementului devine grupul activ
+          return go(`#/t/${tid}/r/${r.id}`);
+        }
         if (on) sel.delete(r.id); else sel.add(r.id);
-        el.replaceWith(card(r));
+        el.replaceWith(card(r, alt));
         selChanged();
       },
     },
@@ -319,6 +329,7 @@ export async function screenLista(ctx, el, tid) {
       isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
     img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
     el._rec = r;
+    el._alt = alt;
     // apăsare lungă pe un card: intră în modul selecție cu acel card bifat
     if (!sel) {
       let timer = null, sx = 0, sy = 0;
@@ -342,6 +353,49 @@ export async function screenLista(ctx, el, tid) {
     return el;
   }
 
+  // Bara de subtitlu a unui grup: valoarea centrată și numărul de înregistrări; săgeata din stânga
+  // strânge/desface grupul, atingerea barei îl face grup activ (panoul de totaluri de jos îi arată
+  // totalurile), iar butonul + deschide o înregistrare nouă cu valoarea grupului deja completată.
+  function groupBar(g, closed) {
+    const label = g.label || '(fără valoare)';
+    const pick = () => setActiveGroup(vs.activeGroup === g.key ? null : g.key);
+    const bar = h('div', {
+      class: 'gbar' + (closed ? ' closed' : '') + (vs.activeGroup === g.key ? ' on' : ''),
+      role: 'button', tabindex: '0', title: 'Totalurile acestui grup',
+      onclick: pick, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } },
+    },
+    h('button', {
+      type: 'button', class: 'icon-btn gchev', 'aria-expanded': String(!closed),
+      'aria-label': closed ? 'Desface grupul' : 'Strânge grupul',
+      onclick: e => {
+        e.stopPropagation();
+        vs.collapsed = vs.collapsed || {};
+        if (closed) delete vs.collapsed[g.key]; else vs.collapsed[g.key] = true;
+        renderRows(computeRows(t, cache.records, vs));
+      },
+    }, icon(closed ? 'right' : 'down')),
+    h('div', { class: 'gmid' },
+      h('div', { class: 'gtitle' }, label, h('span', { class: 'gcount' }, ` (${g.rows.length})`))),
+    sel ? h('span', {}) : h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': `Adaugă în „${label}”`, title: `Adaugă în „${label}”`,
+      onclick: e => {
+        e.stopPropagation();
+        vs.activeGroup = g.key;
+        state.preset = g.key ? { [gf.id]: structuredClone(g.value) } : null;
+        go(`#/t/${tid}/r/new`);
+      },
+    }, icon('plus')));
+    bar._g = g;
+    bar._closed = closed;
+    return bar;
+  }
+
+  function setActiveGroup(key) {
+    vs.activeGroup = key;
+    listEl.querySelectorAll('.gbar').forEach(b => b.classList.toggle('on', b._g.key === key));
+    renderTotals();
+  }
+
   function renderRows(rows) {
     io?.disconnect();
     listEl.replaceChildren();
@@ -351,13 +405,23 @@ export async function screenLista(ctx, el, tid) {
         : emptyState('Nicio înregistrare', 'Apasă + pentru a adăuga prima înregistrare.'));
       return;
     }
+    // elementele listei: carduri, iar la grupare și barele de subtitlu ale grupurilor
+    const items = [];
+    const groups = groupRows(t, rows, gf);
+    if (groups) {
+      for (const g of groups) {
+        const closed = !!vs.collapsed?.[g.key];
+        items.push({ g, closed });
+        if (!closed) g.rows.forEach((r, i) => items.push({ r, alt: i % 2 === 1 }));
+      }
+    } else rows.forEach((r, i) => items.push({ r, alt: i % 2 === 1 }));
     let n = 0;
     const more = () => {
       const frag = document.createDocumentFragment();
-      rows.slice(n, n + 60).forEach(r => frag.append(card(r)));
+      items.slice(n, n + 60).forEach(it => frag.append(it.g ? groupBar(it.g, it.closed) : card(it.r, it.alt)));
       n += 60;
       listEl.append(frag);
-      if (n < rows.length) {
+      if (n < items.length) {
         const s = h('div', { class: 'sentinel' });
         listEl.append(s);
         io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); s.remove(); more(); } }, { rootMargin: '600px' });
@@ -367,10 +431,23 @@ export async function screenLista(ctx, el, tid) {
     more();
   }
 
-  function renderTotals(rows) {
-    const tot = computeTotals(t, rows);
+  // Un singur panou de totaluri, jos: pentru înregistrările selectate, altfel pentru grupul activ
+  // (ultimul subtitlu sau element atins), altfel pentru toată lista filtrată.
+  function renderTotals() {
+    const all = computeRows(t, cache.records, vs);
+    let rows = all, caption = null;
+    if (sel && sel.size) rows = all.filter(r => sel.has(r.id));
+    else if (gf && vs.activeGroup != null) {
+      const g = groupRows(t, all, gf)?.find(x => x.key === vs.activeGroup);
+      if (g) { rows = g.rows; caption = g.label || '(fără valoare)'; } else vs.activeGroup = null;
+    }
+    const tot = computeTotals(t, rows).filter(x => !caption || x.field.id !== gf.id);
     foot.hidden = !tot.length;
-    foot.replaceChildren(...renderTotalRows(tot));
+    foot.replaceChildren(...[
+      caption ? h('div', { class: 'tcap' },
+        h('span', {}, 'Totaluri: ', h('b', {}, caption), ` (${rows.length})`),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Totaluri pentru toată lista', title: 'Toată lista', onclick: () => setActiveGroup(null) }, icon('x'))) : null,
+      ...renderTotalRows(tot)].filter(Boolean));
     requestAnimationFrame(() => document.body.style.setProperty('--foot', (foot.hidden ? 0 : foot.offsetHeight) + 'px'));
   }
 
@@ -394,7 +471,7 @@ export async function screenLista(ctx, el, tid) {
     const total = cache.records.length;
     countEl.textContent = rows.length === total ? `${total} înregistrări` : `${rows.length} din ${total} înregistrări`;
     renderRows(rows);
-    renderTotals(rows);
+    renderTotals();
     if (sel) selChanged();
   }
   refresh();
@@ -535,12 +612,16 @@ export async function screenForm(ctx, el, tid, rid) {
   const vs = viewState(tid);
   let order = state.order[tid] || (state.order[tid] = computeRows(t, recs, vs).map(r => r.id));
   let isNew = rid === 'new';
+  let preset = null; // valoarea grupului (adăugare din bara unui grup)
   let rec;
   let touched = false;
   if (isNew) {
     rec = { id: null, tabelId: tid, data: state.dup || initialData(t, recs) };
     if (state.dup) touched = true;
     state.dup = null;
+    // adăugare din bara unui grup: valoarea grupului e deja completată (și rămâne pentru „Nou” următor)
+    if (state.preset) { preset = state.preset; Object.assign(rec.data, structuredClone(preset)); }
+    state.preset = null;
   } else {
     rec = recs.find(r => r.id === rid);
     if (!rec) { toast('Înregistrarea nu mai există'); replace('#/t/' + tid); return; }
@@ -563,6 +644,16 @@ export async function screenForm(ctx, el, tid, rid) {
   const refreshFormulas = () => {
     const tmp = { data: collect().data };
     for (const c of ctrls) if (c.f.type === 'formula') c.c.set(getVal(t, tmp, c.f));
+    paintRules(tmp);
+  };
+  // evidențiere cu culori după regulile câmpurilor (se actualizează la fiecare modificare)
+  const paintRules = tmp => {
+    for (const c of ctrls) {
+      if (!c.f.rules?.length) continue;
+      const col = recordColors(t, tmp, c.f);
+      c.row.classList.toggle('hl', !!col);
+      if (col) { c.row.style.setProperty('--hl-bg', col.bg); c.row.style.setProperty('--hl-fg', col.fg); }
+    }
   };
   for (const f of t.fields) {
     const ro = f.type === 'autonumber' || f.type === 'formula' || (f.readOnly && !isNew);
@@ -583,6 +674,7 @@ export async function screenForm(ctx, el, tid, rid) {
     form.append(row);
     if (isNew && f.type === 'gps' && f.def?.mode === 'now' && c.locate) c.locate();
   }
+  paintRules({ data: rec.data });
 
   function collect() {
     const data = { ...rec.data };
@@ -665,7 +757,7 @@ export async function screenForm(ctx, el, tid, rid) {
   }
   const newRec = async () => {
     if (isNew && !touched) return toast('Ești deja pe o înregistrare nouă');
-    if (await commit()) replace(`#/t/${tid}/r/new`);
+    if (await commit()) { state.preset = preset; replace(`#/t/${tid}/r/new`); }
   };
   const saveNow = async () => {
     const wasNew = isNew;

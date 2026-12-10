@@ -2,7 +2,7 @@
 // buildInput(f, value, opts) -> { el, get(): {value}|{error}, set(v) }
 // opts: { readOnly, onChange, suggestions: [..], onListAdd(field, rawText) }
 import { h, icon, modal, toast, switchEl, viewImage } from './ui.js';
-import { parseValue, show, isEmpty, can } from './fields.js';
+import { parseValue, show, isEmpty, can, mapsUrl } from './fields.js';
 import { norm } from './format.js';
 
 let dlCounter = 0;
@@ -400,17 +400,20 @@ function gpsInput(f, value, o) {
   const busy = h('span', { class: 'spinner', hidden: true });
   const fetchLoc = async () => {
     busy.hidden = false;
-    try { inp.value = await locate(); o.onChange?.(); }
+    try { inp.value = await locate(); sync(); o.onChange?.(); }
     catch (e) { toast(e.message, 'err'); }
     finally { busy.hidden = true; }
   };
   if (!o.readOnly) wrap.append(busy, h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Preia locația', onclick: fetchLoc }, icon('pin')));
-  wrap.append(h('button', {
-    type: 'button', class: 'icon-btn', 'aria-label': 'Vezi pe hartă',
-    onclick: () => { const v = inp.value.trim(); if (v) window.open('https://www.google.com/maps?q=' + encodeURIComponent(v), '_blank'); },
-  }, icon('link')));
-  inp.addEventListener('input', () => o.onChange?.());
-  return { el: wrap, get: () => parseValue(f, inp.value), set: v => { inp.value = v ?? ''; }, locate: fetchLoc };
+  // linkul Google Maps al locației: se deschide în aplicația Google Maps (sau în browser)
+  const map = h('a', { class: 'icon-btn maplink', target: '_blank', rel: 'noopener', 'aria-label': 'Deschide în Google Maps', title: 'Deschide în Google Maps' }, icon('map'));
+  const sync = () => { const u = mapsUrl(inp.value); if (u) map.href = u; else map.removeAttribute('href'); map.classList.toggle('off', !u); };
+  map.addEventListener('click', e => { if (!map.href) { e.preventDefault(); toast('Completează întâi locația', 'err'); } });
+  wrap.append(map);
+  sync();
+  inp.addEventListener('input', () => { sync(); o.onChange?.(); });
+  const set = v => { inp.value = v ?? ''; sync(); };
+  return { el: wrap, get: () => parseValue(f, inp.value), set, locate: fetchLoc };
 }
 
 // ---- Cod de bare / QR

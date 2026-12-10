@@ -1,22 +1,52 @@
 // Export și partajare: CSV, Excel (.xlsx), PDF (prin tipărire), text pentru WhatsApp.
 import { h, toast, download, modal, sheet } from './ui.js';
-import { show, getVal, isEmpty, computeTotals, can } from './fields.js';
+import { show, getVal, isEmpty, computeTotals, can, mapsUrl, groupField, groupRows } from './fields.js';
+import { cardLayout, totalRows, isCheckbox } from './layout.js';
 import { fmtDate, fmtDateTime, safeFileName, todayISO, nowTime } from './format.js';
 
 const MEDIA = ['photo', 'signature'];
 const dataFields = t => t.fields.filter(f => !MEDIA.includes(f.type));
 const stamp = () => fmtDate(todayISO()) + ' ' + nowTime();
 
-// Întreabă ce câmpuri intră în export, dacă nu toate sunt „vizibile în listă”.
+// Întreabă ce câmpuri intră (partajare, tipărire, PDF): cele vizibile în listă, toate,
+// sau cele bifate într-un dialog (pornind de la cele vizibile). Rezultatul păstrează ordinea câmpurilor.
 export async function pickFields(t, title) {
   const all = dataFields(t);
   const vis = all.filter(f => f.showInList);
-  if (!vis.length || vis.length === all.length) return all;
   const it = await sheet(title, [
-    { label: `Doar câmpurile vizibile în listă (${vis.length})`, icon: 'table', value: vis },
-    { label: `Toate câmpurile (${all.length})`, icon: 'design', value: all },
-  ]);
-  return it?.value || null;
+    vis.length ? { label: `Câmpurile vizibile în listă (${vis.length})`, icon: 'table', value: 'vis' } : null,
+    { label: `Toate câmpurile (${all.length})`, icon: 'design', value: 'all' },
+    { label: 'Alege câmpurile…', icon: 'check', value: 'pick' },
+  ].filter(Boolean));
+  if (!it) return null;
+  if (it.value === 'vis') return vis;
+  if (it.value === 'all') return all;
+  return chooseFields(all, vis.length ? vis : all, title);
+}
+
+// Dialog cu toate câmpurile, de bifat; cele vizibile în listă sunt bifate de la început.
+async function chooseFields(all, preset, title) {
+  const on = new Set(preset.map(f => f.id));
+  const boxes = all.map(f => h('input', { type: 'checkbox', class: 'cbox', checked: on.has(f.id) }));
+  const setAll = v => boxes.forEach(b => { b.checked = v; });
+  const v = await modal({
+    title,
+    body: h('div', { class: 'stack' },
+      h('div', { class: 'pickall' },
+        h('button', { type: 'button', class: 'btn', onclick: () => setAll(true) }, 'Toate'),
+        h('button', { type: 'button', class: 'btn', onclick: () => setAll(false) }, 'Niciunul')),
+      h('div', { class: 'fieldpick' }, all.map((f, i) => h('label', { class: 'pickrow' }, boxes[i],
+        h('span', { class: 'grow' }, f.name), f.showInList ? h('span', { class: 'muted small' }, 'în listă') : null)))),
+    buttons: [
+      { label: 'Renunță', value: null },
+      {
+        label: 'OK', cls: 'primary',
+        check: () => { if (boxes.some(b => b.checked)) return true; toast('Bifează cel puțin un câmp', 'err'); return false; },
+        value: () => all.filter((f, i) => boxes[i].checked),
+      },
+    ],
+  });
+  return v || null;
 }
 
 // ================= CSV (pentru Excel în română: separator „;”, virgulă zecimală, BOM UTF-8) =================
@@ -328,27 +358,60 @@ export async function deliverFile(blob, name, title) {
 
 // ================= Text pentru WhatsApp =================
 const waLine = (f, v) => {
-  if (f.type === 'gps') return 'https://maps.google.com/?q=' + String(v).replace(/\s/g, '');
+  if (f.type === 'gps') return mapsUrl(v);
   return show(f, v);
 };
+
+// Ca în listă: aceleași rânduri ca în cardurile listei (primul rând îngroșat), valorile de pe un rând
+// în ordinea stânga · centru · dreapta, subtitlurile grupurilor și totalurile așezate ca în subsol.
+// fields: câmpurile alese; cele din listă păstrează așezarea, celelalte urmează câte unul pe rând („Nume: valoare”).
+export function waLayoutText(t, rows, desc, fields = null) {
+  const gf = groupField(t);
+  const want = fields ? new Set(fields.map(f => f.id)) : null;
+  let layout = cardLayout(t);
+  if (want) {
+    layout = layout.map(row => row.filter(it => want.has(it.f.id))).filter(row => row.length);
+    const placed = new Set(layout.flat().map(it => it.f.id));
+    for (const f of fields) {
+      if (placed.has(f.id) || f.id === gf?.id) continue; // câmpul grupat apare în subtitlu
+      layout.push([{ f, align: 'left', label: layout.length > 0 }]);
+    }
+  }
+  const out = [`*${t.name}*`, `_${rows.length} înregistrări${desc ? ' · ' + desc : ''}_`];
+  const cell = (r, it, bold) => {
+    const f = it.f, v = getVal(t, r, f);
+    let s;
+    if (isCheckbox(f)) s = v === true ? '☑' : '☐';
+    else if (isEmpty(v)) return null;
+    else s = waLine(f, v);
+    if (bold && f.type !== 'gps') s = `*${s}*`;
+    return it.label ? `${f.name}: ${s}` : s;
+  };
+  const rec = (r, n) => {
+    const lines = layout.map((row, i) => row.map(it => cell(r, it, i === 0)).filter(Boolean).join('  ·  ')).filter(Boolean);
+    if (!lines.length) lines.push('(gol)');
+    out.push(`${n}. ${lines[0]}` + lines.slice(1).map(l => '\n     ' + l).join(''));
+  };
+  const groups = gf ? groupRows(t, rows, gf) : null;
+  let n = 0;
+  if (groups) for (const g of groups) {
+    out.push('', `*━━ ${g.label || '(fără valoare)'} (${g.rows.length}) ━━*`);
+    g.rows.forEach(r => rec(r, ++n));
+  }
+  else { out.push(''); rows.forEach(r => rec(r, ++n)); }
+  const tot = computeTotals(t, rows).filter(x => !want || want.has(x.field.id));
+  if (tot.length) {
+    out.push('', '*Totaluri*');
+    for (const line of totalRows(tot))
+      out.push(line.map(({ x }) => `${x.field.name}: ${x.items.map(([k, v]) => `${k} *${v}*`).join(', ')}`).join('  ·  '));
+  }
+  return out.join('\n');
+}
 
 export async function shareList(t, rows, desc) {
   const fs = await pickFields(t, 'Câmpuri în mesaj');
   if (!fs) return;
-  const [first, ...rest] = fs;
-  const out = [`*${t.name}*`];
-  out.push(`_${rows.length} înregistrări${desc ? ' · ' + desc : ''}_`, '');
-  rows.forEach((r, i) => {
-    const title = first ? show(first, getVal(t, r, first)) : '';
-    const parts = rest.map(f => { const v = getVal(t, r, f); return isEmpty(v) ? null : `${f.name}: ${waLine(f, v)}`; }).filter(Boolean);
-    out.push(`${i + 1}. *${title || '(gol)'}*` + (parts.length ? '\n    ' + parts.join('\n    ') : ''));
-  });
-  const tot = computeTotals(t, rows).filter(x => fs.includes(x.field));
-  if (tot.length) {
-    out.push('', '*Totaluri*');
-    for (const x of tot) out.push(`${x.field.name}: ${x.items.map(([k, v]) => `${k} *${v}*`).join(' · ')}`);
-  }
-  return shareText(out.join('\n'), t.name);
+  return shareText(waLayoutText(t, rows, desc, fs), t.name);
 }
 
 export function shareRecord(t, rec) {

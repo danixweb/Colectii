@@ -78,6 +78,9 @@ export function newField(type = 'text') {
     listRow: '', listAlign: 'left', listLabel: false, totAlign: 'left', totNewRow: false,
     // Da/Nu: 'switch' (comutator) sau 'checkbox' (casetă de bifare); listEdit: valoarea se poate edita direct din listă
     boolStyle: 'switch', listEdit: false,
+    // group: subtitluri în listă după valoarea câmpului (un singur câmp pe tabel)
+    // rules: evidențiere cu culori [{ op, a, b, bg, fg }] – prima regulă îndeplinită se aplică
+    group: false, rules: [],
     totals: { count: false, sum: false, avg: false, min: false, max: false },
     formula: '',
   };
@@ -98,6 +101,16 @@ export function normField(f) {
 export const isEmpty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
 
 const affix = (f, s) => (f.prefix ? f.prefix + ' ' : '') + s + (f.suffix ? ' ' + f.suffix : '');
+
+// Link Google Maps pentru o locație GPS („lat, long”); pe telefon se deschide în aplicația Google Maps.
+// Textul care nu e o pereche de coordonate se caută ca adresă.
+export function mapsUrl(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  const m = s.match(/^(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)$/);
+  const q = m ? `${m[1].replace(',', '.')},${m[2].replace(',', '.')}` : s;
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+}
 
 // Valoare -> text afișat.
 export function show(f, v) {
@@ -365,3 +378,26 @@ export function remapLookups(tables, idMap) {
     for (const f of t.fields) if (f.lookup?.tid && idMap[f.lookup.tid]) f.lookup.tid = idMap[f.lookup.tid];
   }
 }
+
+// ---- Grupare în listă
+export const groupField = t => t.fields.find(f => f.group && !['photo', 'signature'].includes(f.type)) || null;
+const groupKey = (f, v) => (isEmpty(v) ? '' : norm(show(f, v)));
+
+// Împarte rândurile (deja sortate) pe grupuri: [{ key, label, value, rows }].
+// Grupurile sunt în ordine crescătoare a valorii; cele fără valoare la final. În grup se păstrează ordinea primită.
+export function groupRows(t, rows, gf = groupField(t)) {
+  if (!gf) return null;
+  const map = new Map();
+  for (const r of rows) {
+    const v = getVal(t, r, gf);
+    const k = groupKey(gf, v);
+    if (!map.has(k)) map.set(k, { key: k, label: isEmpty(v) ? '' : show(gf, v), value: isEmpty(v) ? null : v, rows: [] });
+    map.get(k).rows.push(r);
+  }
+  return [...map.values()].sort((a, b) => {
+    if (!a.key || !b.key) return !a.key && !b.key ? 0 : !a.key ? 1 : -1;
+    return compareVals(a.value, b.value) || a.label.localeCompare(b.label, 'ro');
+  });
+}
+// Cheia grupului unei înregistrări (aceeași ca în groupRows).
+export const recordGroupKey = (t, r, gf = groupField(t)) => (gf ? groupKey(gf, getVal(t, r, gf)) : null);

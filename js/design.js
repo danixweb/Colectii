@@ -1,12 +1,13 @@
 // Ecranul de design al tabelului și editorul de câmp (la runtime).
 import * as db from './db.js';
-import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl } from './ui.js';
+import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal } from './ui.js';
 import { go, goBack } from './nav.js';
 import { loadTable, cache } from './state.js';
 import { TYPES, GROUPS, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, evalFormula, show, computeTotals } from './fields.js';
 import { buildInput } from './inputs.js';
 import { norm } from './format.js';
 import { ALIGNS, MAX_ROWS, cardLayout, renderCardRows, renderTotals } from './layout.js';
+import { ruleOps, ruleValueField, ruleLabel, DEFAULT_COLORS } from './rules.js';
 
 export function notFound(ctx, el) {
   ctx.setTitle('Negăsit');
@@ -45,6 +46,8 @@ export async function screenDesign(ctx, el, tid) {
     if (f.unique) flags.push('unic');
     if (f.readOnly) flags.push('doar citire');
     if (f.type === 'bool' && f.boolStyle === 'checkbox') flags.push('bifă');
+    if (f.group) flags.push('grupat');
+    if (f.rules?.length) flags.push('culori');
     if (f.showInList && f.listEdit && can.listEdit(f.type) && !f.readOnly) flags.push('editabil în listă');
     if (Object.values(f.totals || {}).some(Boolean)) flags.push('Σ');
     if (!f.showInList) flags.push('ascuns în listă');
@@ -146,10 +149,61 @@ export async function screenCamp(ctx, el, tid, fid) {
     },
   }, l)));
 
+  // Dialogul unei reguli de evidențiere: condiție (după tipul câmpului), valori, culori.
+  async function ruleDialog(f, existing) {
+    const ops = ruleOps(f);
+    let op = existing && ops.some(o => o[0] === existing.op) ? existing.op : ops[0][0];
+    let bg = existing?.bg || DEFAULT_COLORS.bg, fg = existing?.fg || DEFAULT_COLORS.fg;
+    let ca = null, cb = null;
+    const box = h('div', { class: 'stack' });
+    const draw2 = () => {
+      const n = ops.find(o => o[0] === op)[2];
+      const keep = existing && existing.op === op;
+      const vf = ruleValueField(f, op);
+      ca = n >= 1 ? buildInput(vf, keep ? existing.a : null, {}) : null;
+      cb = n >= 2 ? buildInput(vf, keep ? existing.b : null, {}) : null;
+      const preview = h('span', { class: 'swatch big', style: `background:${bg};color:${fg}` }, 'Exemplu 123');
+      const color = (val, set) => h('input', { type: 'color', class: 'colorpick', value: val, oninput: e => { set(e.target.value); preview.style.background = bg; preview.style.color = fg; } });
+      const noLimits = op === 'range' && (f.min === '' || f.min == null) && (f.max === '' || f.max == null);
+      box.replaceChildren(h('div', { class: 'stack' },
+        h('label', { class: 'flabel' }, 'Când valoarea'),
+        h('select', { onchange: e => { op = e.target.value; draw2(); } }, ops.map(([k, l]) => h('option', { value: k, selected: k === op }, l))),
+        noLimits ? h('p', { class: 'warnbox small' }, 'Câmpul nu are încă minim/maxim. Stabilește-le în secțiunea Validare.') : null,
+        ca ? [h('label', { class: 'flabel' }, n === 2 ? 'De la' : 'Valoarea'), ca.el] : null,
+        cb ? [h('label', { class: 'flabel' }, 'Până la'), cb.el] : null,
+        h('div', { class: 'two' },
+          fieldRow('Culoare fond', color(bg, v => { bg = v; })),
+          fieldRow('Culoare text', color(fg, v => { fg = v; }))),
+        h('div', { class: 'center' }, preview)));
+    };
+    draw2();
+    let result = null;
+    const ok = await modal({
+      title: existing ? 'Modifică regula' : 'Regulă nouă', body: box,
+      buttons: [
+        { label: 'Renunță', value: false, cls: 'ghost' },
+        {
+          label: 'Salvează', value: true, cls: 'primary',
+          check: () => {
+            const a = ca ? ca.get() : { value: null }, b = cb ? cb.get() : { value: null };
+            if (a.error || b.error) { toast(a.error || b.error, 'err'); return false; }
+            if (ca && !cb && isEmpty(a.value)) { toast('Introdu valoarea', 'err'); return false; }
+            if (cb && isEmpty(a.value) && isEmpty(b.value)) { toast('Introdu cel puțin o limită', 'err'); return false; }
+            result = { op, a: a.value ?? null, b: b.value ?? null, bg, fg };
+            return true;
+          },
+        },
+      ],
+    });
+    return ok ? result : null;
+  }
+
   function changeType(nt) {
     fd.type = nt;
     if (!can.list(nt)) fd.list.on = false;
     if (!can.lookup(nt)) fd.lookup.on = false;
+    if (['photo', 'signature'].includes(nt)) fd.group = false;
+    fd.rules = []; // condițiile depind de tip
     if (nt !== 'text') fd.list.multi = false;
     if (!can.suggest(nt)) fd.suggest = false;
     if (!can.require(nt)) fd.required = false;
@@ -326,7 +380,28 @@ export async function screenCamp(ctx, el, tid, fid) {
     }
     if (can.affix(T)) disp.push(h('div', { class: 'two' }, fieldRow('Prefix', txt(fd, 'prefix')), fieldRow('Sufix', txt(fd, 'suffix', { placeholder: 'ex. kg' }))));
     if (T === 'currency') disp.push(fieldRow('Monedă', txt(fd, 'currency', { placeholder: 'lei' })));
+    if (!['photo', 'signature'].includes(T)) {
+      const other = t.fields.find(f => f.group && f.id !== fd.id);
+      disp.push(swRow('Grupat (în listă: subtitlu pentru fiecare valoare, cu buton +)', fd, 'group', draw),
+        fd.group && other ? h('p', { class: 'muted small' }, `Gruparea după „${other.name}” se va înlocui cu aceasta (un singur câmp grupat pe tabel).`) : null);
+    }
     out.push(sec('Afișare', ...disp));
+
+    // --- Evidențiere cu culori
+    const rulesBox = h('div', { class: 'vals' });
+    fd.rules = fd.rules || [];
+    fd.rules.forEach((r, i) => rulesBox.append(h('div', { class: 'valrow rulerow' },
+      h('span', { class: 'swatch', style: `background:${r.bg};color:${r.fg}` }, 'Aa'),
+      h('button', { type: 'button', class: 'grow rulelabel', onclick: async () => { const nr = await ruleDialog(fd, r); if (nr) { fd.rules[i] = nr; draw(); } } }, ruleLabel(fd, r)),
+      h('button', {
+        type: 'button', class: 'icon-btn', 'aria-label': 'Mută sus',
+        onclick: () => { if (i > 0) { [fd.rules[i - 1], fd.rules[i]] = [fd.rules[i], fd.rules[i - 1]]; draw(); } },
+      }, icon('up')),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge regula', onclick: () => { fd.rules.splice(i, 1); draw(); } }, icon('x')))));
+    out.push(sec('Evidențiere cu culori',
+      h('p', { class: 'muted small' }, 'Fondul și textul valorii se colorează în listă și în formular când este îndeplinită o condiție. Dacă sunt mai multe reguli, se aplică prima îndeplinită.'),
+      fd.rules.length ? rulesBox : null,
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const nr = await ruleDialog(fd); if (nr) { fd.rules.push(nr); draw(); } } }, icon('plus'), 'Adaugă regulă')));
 
     // --- Formulă
     if (T === 'formula') {
@@ -459,6 +534,8 @@ export async function screenCamp(ctx, el, tid, fid) {
 
     if (isNewF) t.fields.push(fd);
     else t.fields[t.fields.findIndex(f => f.id === fd.id)] = fd;
+    // un singur câmp grupat pe tabel
+    if (fd.group) t.fields.forEach(f => { if (f.id !== fd.id) f.group = false; });
     await db.saveTabel(t);
     if (changed.size) await db.saveInregMany([...changed]);
     done = true;

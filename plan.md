@@ -3,7 +3,7 @@
 > Legendă: `[ ]` de făcut · `[~]` în lucru · `[x]` gata
 > Bifează punctele pe măsură ce se finalizează.
 >
-> **Stadiu (10.12.2026):** Fazele 0–8 și 7B sunt gata și testate automat în Edge, împreună cu cerințele adăugate 4.11–4.14 (valori din alt tabel, poziție în listă, Da/Nu ca bifă, editare din listă). Excel-ul exportat a fost verificat și în Microsoft Excel. Urmează fazele 9 și 10.
+> **Stadiu (10.12.2026):** Fazele 0–8 și 7B sunt gata și testate automat în Edge, împreună cu cerințele adăugate 4.11–4.17 și 8.7–8.11 (valori din alt tabel, poziție în listă, Da/Nu ca bifă, editare din listă, grupare, culori, Google Maps, partajare ca în listă). Excel-ul exportat a fost verificat și în Microsoft Excel. Urmează fazele 9 și 10.
 
 ## Cerința inițială
 
@@ -96,6 +96,9 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 4.12 **Poziție în listă** (cerință adăugată): pentru fiecare câmp vizibil se alege rândul în card și poziția (stânga / centru / dreapta); pe un rând sunt cel mult 3 valori, iar cele prezente împart lățimea egal; opțional numele câmpului lângă valoare. Totalurile de la final: „Câmp: agregări” formează un bloc pus întreg în poziția aleasă; se așază în ordinea câmpurilor, până la 3 pe rând; opțiunea „Rând nou” începe obligatoriu un rând nou. Eticheta sumei este „Total”. Previzualizare în ecranul Design.
 - [x] 4.13 **Da/Nu ca bifă** (cerință adăugată): la câmpurile Da/Nu se alege afișarea „Comutator” sau „Casetă de bifare”, în listă și în formular
 - [x] 4.14 **Editabil în listă** (cerință adăugată): atingerea valorii în listă deschide un dialog de editare potrivit tipului, cu aceleași reguli (Necesar, min/max, unic, valori din alt tabel); bifa se schimbă direct; câmpurile „Doar citire” nu se editează
+- [x] 4.15 **Grupat** (cerință adăugată): un câmp pe tabel; lista se ordonează întâi după el, valoarea apare ca subtitlu centrat, îngroșat, pe bară colorată, cu numărul de înregistrări; butonul + de pe bară deschide o înregistrare nouă cu valoarea grupului completată; săgeata strânge/desface grupul; valorile multiple formează un singur grup; „(fără valoare)” la final; fond alternant pentru carduri. Un singur panou de totaluri, jos: arată grupul activ (ultimul subtitlu sau element atins), cu × pentru toată lista
+- [x] 4.16 **Evidențiere cu culori** (cerință adăugată): reguli pe câmp (Da/Nu, în afara limitelor min/max, mai mic / mai mare / între / egal, conține, dată trecută / azi / viitoare, gol / completat) cu fond și text alese; se aplică în listă și în formular
+- [x] 4.17 **Locație GPS → Google Maps** (cerință adăugată): în formular butonul hartă și în listă valoarea sunt link Google Maps (pe telefon se deschide aplicația); același link apare în textul partajat
 
 ## Faza 5 – Completare date (formular)
 - [x] 5.1 Formular generat dinamic din structura tabelului
@@ -141,6 +144,8 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 8.7 **Selectarea înregistrărilor** (cerință adăugată): mod selecție din meniu sau prin apăsare lungă pe card; bife pe carduri, „selectează tot”, totaluri pe selecție; doar cele selectate se partajează, se tipăresc, se exportă sau se șterg; Înapoi iese din selecție
 - [x] 8.8 **Export PDF pe telefon**: PDF-ul se generează în aplicație (pagini A4 desenate cu fonturile telefonului, diacritice corecte, antet repetat, totaluri, numerotare pagini), apoi se trimite (WhatsApp, e-mail) sau se salvează. Excel și CSV se pot trimite la fel. „Tipărește” rămâne separat.
 - [x] 8.9 Versiunile noi apar imediat: service worker-ul ia întâi din rețea (limită 4 s) și folosește cache-ul doar offline
+- [x] 8.10 **Partajare WhatsApp ca în listă** (cerință adăugată): rândurile și ordinea valorilor din cardurile listei, primul rând îngroșat, bifele ca ☑/☐, subtitlurile grupurilor, totalurile așezate ca în subsol
+- [x] 8.11 **Alegerea câmpurilor** la partajare, tipărire și PDF: cele vizibile în listă, toate, sau „Alege câmpurile…” (dialog cu bife; cele din afara listei se adaugă câte unul pe rând)
 
 ## Faza 9 – Șabloane
 - [x] 9.1 Duplicare tabel (doar structură sau structură + date)
