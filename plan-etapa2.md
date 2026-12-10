@@ -68,7 +68,7 @@ Scop: toate cerințele noi folosesc aceleași piese, ca să nu revenim pe acelea
   - `exportCollection(cid, { structure, data, files })` și `importCollection(json, mode)` folosite de: Salvare/Deschidere structură și date (`files.js`), Duplicare colecție (`app.js`), Duplicare/Mutare tabel (E7), Google Drive (E8).
   - format **versiunea 2**: include subtabelele, machetele, fișierele (base64 în fișier), valorile criptate (rămân criptate), referințele `tref` cu nume. Versiunea 1 se citește în continuare (trece prin `migrateTable`).
   - fiecare fază ulterioară adaugă doar câmpurile ei aici, nu în 4 locuri.
-- [ ] **E0.5 Fluxul rândurilor listei într-un singur loc** (`records.js`)
+- [x] **E0.5 Fluxul rândurilor listei într-un singur loc** (modul nou `rows.js`) – *făcut: căutare → filtre → taburi (numărare, tab activ `vs.tab`, valori multiple în fiecare tab) → sortare → grupare, într-o funcție `computeView` folosită de listă, formular, partajare și export; testat în `test/rows.html` (inclusiv lista și formularul din aplicație). Taburile sunt calculate, dar bara lor apare în E2.1.*
   - `computeRows` devine o succesiune clară: date → căutare/filtre → **tab activ** → sortare → **grupare** → randare. Tabul (E2) și ștergerea grupului (E2) se conectează aici, iar partajarea / exportul / PDF-ul primesc aceleași rânduri.
 - [~] **E0.6 Teste automate de regresie** – *pornit: `bash test/run-tests.sh` rulează toate paginile `test/*.html` în Edge fără fereastră (server local temporar + protocolul DevTools prin `test/cdp.mjs`) și afișează OK/FAIL. Primul test: `test/db.html`.* De acoperit: migrarea v1→v2 (câmpuri, imagini), serializare dus-întors, `computeRows` cu filtre/sortare/grupare. Se completează la fiecare fază.
 

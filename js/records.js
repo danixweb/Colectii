@@ -15,6 +15,7 @@ import { cardLayout, renderCardRows, renderTotals as renderTotalRows, isCheckbox
 import { recordColors } from './rules.js';
 import { listRelated } from './related.js';
 import { importIntoTable } from './csv.js';
+import { computeView as view } from './rows.js';
 
 // ================= Filtre și sortare =================
 const OPS_TEXT = [['contains', 'conține'], ['eq', 'este egal cu'], ['empty', 'este gol'], ['notempty', 'nu este gol']];
@@ -31,53 +32,9 @@ function opsFor(f) {
   return OPS_TEXT;
 }
 
-function matchFilter(t, r, fl) {
-  const f = t.fields.find(x => x.id === fl.fid);
-  if (!f) return true;
-  const v = getVal(t, r, f);
-  switch (fl.op) {
-    case 'empty': return isEmpty(v);
-    case 'notempty': return !isEmpty(v);
-    case 'true': return v === true;
-    case 'false': return v !== true;
-    case 'contains': return !isEmpty(v) && norm(show(f, v)).includes(norm(toRaw(f, fl.a)));
-    case 'eq':
-      if (isEmpty(v)) return false;
-      if (Array.isArray(v)) return v.some(x => equalVals(x, fl.a));
-      return equalVals(v, fl.a);
-    case 'gte': return !isEmpty(v) && compareVals(v, fl.a) >= 0;
-    case 'lte': return !isEmpty(v) && compareVals(v, fl.a) <= 0;
-    case 'between': return !isEmpty(v) && (isEmpty(fl.a) || compareVals(v, fl.a) >= 0) && (isEmpty(fl.b) || compareVals(v, fl.b) <= 0);
-    default: return true;
-  }
-}
-
-export function computeRows(t, recs, vs) {
-  let rows = recs.slice();
-  const q = norm((vs.q || '').trim());
-  if (q) rows = rows.filter(r => t.fields.some(f => norm(show(f, getVal(t, r, f))).includes(q)));
-  for (const fl of vs.filters) rows = rows.filter(r => matchFilter(t, r, fl));
-  const s = vs.sort;
-  if (!s) rows.sort((a, b) => (b.seq || 0) - (a.seq || 0));
-  else if (s.fid === '_seq') rows.sort((a, b) => (a.seq || 0) - (b.seq || 0));
-  else {
-    const f = findSortField(t, s.fid);
-    if (f) {
-      // md: după lună și zi (MM.DD), fără an — ex. aniversări; la egalitate decide anul / ora
-      const md = s.md && DATE_TYPES.includes(ftype(f));
-      const pairs = rows.map(r => { const v = getVal(t, r, f); return [r, md && !isEmpty(v) ? String(v).slice(5, 10) + '|' + String(v).slice(0, 4) + String(v).slice(10) : v]; });
-      pairs.sort((A, B) => {
-        const ea = isEmpty(A[1]), eb = isEmpty(B[1]);
-        if (ea || eb) return ea && eb ? 0 : ea ? 1 : -1;
-        return compareVals(A[1], B[1]) * s.dir || (A[0].seq || 0) - (B[0].seq || 0);
-      });
-      rows = pairs.map(p => p[0]);
-    }
-  }
-  // grupare: întâi după câmpul grupat, apoi în ordinea de mai sus
-  const groups = groupRows(t, rows);
-  return groups ? groups.flatMap(g => g.rows) : rows;
-}
+// Rândurile listei, în ordinea afișată (căutare → filtre → tab → sortare → grupare; vezi rows.js).
+export const computeView = (t, recs, vs) => view(t, recs, vs, { findField: id => findSortField(t, id) });
+export const computeRows = (t, recs, vs) => computeView(t, recs, vs).rows;
 
 function filterLabel(t, fl) {
   const f = t.fields.find(x => x.id === fl.fid);

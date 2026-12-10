@@ -24,5 +24,5 @@ export async function loadTable(tid, force = false) {
 export const invalidate = () => { cache.tid = null; cache.table = null; cache.records = []; };
 
 export function viewState(tid) {
-  return state.view[tid] || (state.view[tid] = { q: '', filters: [], sort: null, searchOpen: false });
+  return state.view[tid] || (state.view[tid] = { q: '', filters: [], sort: null, searchOpen: false, tab: null });
 }

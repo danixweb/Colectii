@@ -1,0 +1,68 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test rows</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E0.5: rândurile listei (căutare → filtre → tab → sortare → grupare).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  const { normField } = await import('../js/fields.js');
+  const R = await import('../js/rows.js');
+  const F = (o) => normField(o);
+  const t = { id: 'T', fields: [
+    F({ id: 'n', name: 'Nume', type: 'text' }), F({ id: 's', name: 'Suma', type: 'decimal' }),
+    F({ id: 'd', name: 'Data', type: 'date' }), F({ id: 'e', name: 'Etichete', type: 'text', list: { on: true, multi: true, values: ['A', 'B'] } }),
+    F({ id: 'k', name: 'Gata', type: 'bool' })] };
+  const recs = [
+    { id: 'r1', seq: 1, data: { n: 'Ana', s: 10, d: '2020-05-03', e: ['A'], k: true } },
+    { id: 'r2', seq: 2, data: { n: 'Dan', s: 5, d: '1999-01-20', e: ['A', 'B'] } },
+    { id: 'r3', seq: 3, data: { n: 'Ion', d: '2021-05-01', e: [] , k: false } },
+    { id: 'r4', seq: 4, data: { n: 'ana maria', s: 7, e: ['B'] } },
+  ];
+  const ids = rs => rs.map(r => r.id).join(',');
+  ok(ids(R.searchRows(t, recs, 'ANA')) === 'r1,r4', 'căutare fără diferență de majuscule');
+  ok(ids(R.filterRows(t, recs, [{ fid: 's', op: 'gte', a: 7 }])) === 'r1,r4', 'filtru ≥');
+  ok(ids(R.filterRows(t, recs, [{ fid: 'e', op: 'eq', a: 'B' }, { fid: 's', op: 'lte', a: 6 }])) === 'r2', 'filtre combinate (valori multiple)');
+  ok(ids(R.filterRows(t, recs, [{ fid: 'k', op: 'false' }])) === 'r2,r3,r4', 'filtru Da/Nu');
+  ok(ids(R.sortRows(t, recs, null)) === 'r4,r3,r2,r1', 'implicit: cele mai noi primele');
+  ok(ids(R.sortRows(t, recs, { fid: '_seq' })) === 'r1,r2,r3,r4', 'ordinea introducerii');
+  ok(ids(R.sortRows(t, recs, { fid: 's', dir: 1 })) === 'r2,r4,r1,r3', 'sortare crescătoare, golurile la final');
+  ok(ids(R.sortRows(t, recs, { fid: 's', dir: -1 })) === 'r1,r4,r2,r3', 'sortare descrescătoare, golurile tot la final');
+  ok(ids(R.sortRows(t, recs, { fid: 'd', dir: 1, md: true })) === 'r2,r3,r1,r4', 'sortare după lună și zi');
+  // taburi
+  ok(R.tabField(t) === null && R.tabList(t, recs) === null, 'fără câmp tab: fără taburi');
+  const tt = { ...t, fields: t.fields.map(f => f.id === 'e' ? { ...f, tab: true } : f) };
+  const tabs = R.tabList(tt, recs);
+  ok(tabs.map(x => `${x.label || '-'}:${x.count}`).join(' ') === 'A:2 B:2 -:1', 'taburi: o valoare per tab, valorile multiple în fiecare, „fără valoare” la final');
+  ok(ids(R.tabRows(tt, recs, 'b')) === 'r2,r4' && ids(R.tabRows(tt, recs, '')) === 'r3' && ids(R.tabRows(tt, recs, null)) === 'r1,r2,r3,r4', 'rândurile unui tab; null = Toate');
+  let v = R.computeView(tt, recs, { q: '', filters: [{ fid: 's', op: 'gte', a: 6 }], sort: null, tab: 'a' });
+  ok(ids(v.rows) === 'r1' && v.tab === 'a' && v.tabs.map(x => x.count).join() === '1,1', 'computeView: numărul din taburi ține cont de filtre');
+  v = R.computeView(tt, recs, { q: '', filters: [], sort: null, tab: 'inexistent' });
+  ok(v.tab === null && v.rows.length === 4, 'tab inexistent → Toate');
+  // grupare
+  const tg = { ...t, fields: t.fields.map(f => f.id === 'k' ? { ...f, group: true } : f) };
+  v = R.computeView(tg, recs, { q: '', filters: [], sort: { fid: '_seq' } });
+  ok(v.groups.length === 3 && ids(v.rows) === 'r3,r1,r2,r4', 'grupare: Nu, Da, apoi „fără valoare”; ordinea păstrată în grup');
+
+  // lista din aplicație, cu grupare și sortare salvată
+  const db = await import('../js/db.js');
+  await db.saveColectie({ id: 'C', name: 'C', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'T', order: 0, fields: tg.fields });
+  await db.saveInregMany(recs.map(r => ({ ...r, tabelId: 'T' })));
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:800px';
+  document.body.append(fr);
+  fr.src = '../index.html#/t/T';
+  let txt = '';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.lrow'); i++) await wait(150);
+  txt = fr.contentDocument?.getElementById('view')?.innerText || '';
+  ok(txt.includes('Ana') && txt.includes('ana maria') && !txt.includes('A apărut o eroare'), 'lista din aplicație se afișează');
+  const order = [...fr.contentDocument.querySelectorAll('.lrow.ttl')].map(e => e.innerText.trim().split('\n')[0]);
+  ok(order.join('|') === 'Ion|Ana|ana maria|Dan', 'lista: grupurile Nu, Da, fără valoare; cele mai noi primele în grup: ' + order.join('|'));
+  fr.src = '../index.html?x#/t/T/r/r1';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.form'); i++) await wait(150);
+  await wait(300);
+  ok((fr.contentDocument?.getElementById('title')?.innerText || '').includes('2/4'), 'formularul: poziția în listă (2/4) urmează ordinea listei: ' + fr.contentDocument?.getElementById('title')?.innerText);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
