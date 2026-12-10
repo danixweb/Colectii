@@ -159,6 +159,25 @@ function about() {
 }
 
 // ================= Pornire =================
+// La intrarea într-un câmp de scris (formular, dialoguri) tot conținutul se selectează, ca să poți
+// scrie direct peste el. Atingerile următoare, cât timp câmpul e activ, poziționează cursorul normal.
+const SELECT_TYPES = ['text', 'search', 'tel', 'url', 'email', 'number', 'password'];
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  const ok = el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && SELECT_TYPES.includes(el.type));
+  if (!ok || el.readOnly || el.disabled || !el.value) return;
+  const sel = () => {
+    if (document.activeElement !== el) return;
+    try { el.setSelectionRange(0, el.value.length); } catch { el.select(); } // number nu are setSelectionRange
+  };
+  sel();
+  setTimeout(sel, 0);
+  // pe telefon, atingerea care a activat câmpul mută cursorul după focus: selectăm din nou după ea
+  const again = () => { setTimeout(sel, 0); el.removeEventListener('click', again); };
+  el.addEventListener('click', again);
+  setTimeout(() => el.removeEventListener('click', again), 600);
+});
+
 start([
   [/^#?\/?$/, screenColectii],
   [/^#\/c\/([^/]+)$/, screenTabele],

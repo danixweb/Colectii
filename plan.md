@@ -99,6 +99,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 4.15 **Grupat** (cerință adăugată): un câmp pe tabel; lista se ordonează întâi după el, valoarea apare ca subtitlu centrat, îngroșat, pe bară colorată, cu numărul de înregistrări; butonul + de pe bară deschide o înregistrare nouă cu valoarea grupului completată; săgeata strânge/desface grupul; valorile multiple formează un singur grup; „(fără valoare)” la final; fond alternant pentru carduri. Un singur panou de totaluri, jos: arată grupul activ (ultimul subtitlu sau element atins), cu × pentru toată lista
 - [x] 4.16 **Evidențiere cu culori** (cerință adăugată): reguli pe câmp (Da/Nu, în afara limitelor min/max, mai mic / mai mare / între / egal, conține, dată trecută / azi / viitoare, gol / completat) cu fond și text alese; se aplică în listă și în formular
 - [x] 4.17 **Locație GPS → Google Maps** (cerință adăugată): în formular butonul hartă și în listă valoarea sunt link Google Maps (pe telefon se deschide aplicația); același link apare în textul partajat
+- [x] 4.18 La intrarea într-un câmp de scris (formular, dialoguri) tot conținutul se selectează, ca să se poată scrie direct peste el; atingerile următoare poziționează cursorul normal
 
 ## Faza 5 – Completare date (formular)
 - [x] 5.1 Formular generat dinamic din structura tabelului
