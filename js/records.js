@@ -12,6 +12,7 @@ import { notFound } from './design.js';
 import * as ex from './export.js';
 import { cardLayout, renderCardRows, renderTotals as renderTotalRows, isCheckbox, checkMark } from './layout.js';
 import { recordColors } from './rules.js';
+import { listRelated } from './related.js';
 import { importIntoTable } from './csv.js';
 
 // ================= Filtre și sortare =================
@@ -295,6 +296,7 @@ export async function screenLista(ctx, el, tid) {
   const visible = t.fields.filter(f => f.showInList);
   const photoF = (visible.length ? visible : t.fields.slice(0, 3)).find(f => f.type === 'photo');
   const layout = cardLayout(t);
+  const rel = await listRelated(t); // valori asociate din tabelele sursă, afișate sub câmpurile „din alt tabel”
   const gf = groupField(t);
 
   // alt = fond alternant (pentru urmărirea ușoară a rândurilor)
@@ -325,7 +327,7 @@ export async function screenLista(ctx, el, tid) {
     },
     sel ? checkMark(on) : null,
     h('div', { class: 'grow' },
-      renderCardRows(t, r, layout, { onEdit: sel ? null : onEdit }),
+      renderCardRows(t, r, layout, { onEdit: sel ? null : onEdit, rel }),
       isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
     img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
     el._rec = r;

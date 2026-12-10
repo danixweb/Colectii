@@ -100,6 +100,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 4.16 **Evidențiere cu culori** (cerință adăugată): reguli pe câmp (Da/Nu, în afara limitelor min/max, mai mic / mai mare / între / egal, conține, dată trecută / azi / viitoare, gol / completat) cu fond și text alese; se aplică în listă și în formular
 - [x] 4.17 **Locație GPS → Google Maps** (cerință adăugată): în formular butonul hartă și în listă valoarea sunt link Google Maps (pe telefon se deschide aplicația); același link apare în textul partajat
 - [x] 4.18 La intrarea într-un câmp de scris (formular, dialoguri) tot conținutul se selectează, ca să se poată scrie direct peste el; atingerile următoare poziționează cursorul normal
+- [x] 4.19 **Valori asociate** (cerință adăugată): la un câmp „din alt tabel” se pot afișa și alte câmpuri ale înregistrării găsite în tabelul sursă (ex. Client → Telefon, Oraș): în Design se bifează cele afișate în listă (apar sub valoare); la partajare, tipărire, PDF și Excel se aleg în dialogul „Alege câmpurile…”
 
 ## Faza 5 – Completare date (formular)
 - [x] 5.1 Formular generat dinamic din structura tabelului
@@ -147,6 +148,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 8.9 Versiunile noi apar imediat: service worker-ul ia întâi din rețea (limită 4 s) și folosește cache-ul doar offline
 - [x] 8.10 **Partajare WhatsApp ca în listă** (cerință adăugată): rândurile și ordinea valorilor din cardurile listei, primul rând îngroșat, bifele ca ☑/☐, subtitlurile grupurilor, totalurile așezate ca în subsol
 - [x] 8.11 **Alegerea câmpurilor** la partajare, tipărire și PDF: cele vizibile în listă, toate, sau „Alege câmpurile…” (dialog cu bife; cele din afara listei se adaugă câte unul pe rând)
+- [x] 8.12 **Șablonul de partajare**: alegerea din „Alege câmpurile…” (inclusiv valorile asociate) se păstrează în tabel și în fișierul cu structura colecției și apare prima în meniu („Șablonul salvat: …”) până la modificare; se folosește la text, tipărire, PDF și Excel
 
 ## Faza 9 – Șabloane
 - [x] 9.1 Duplicare tabel (doar structură sau structură + date)

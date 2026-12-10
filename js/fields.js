@@ -68,7 +68,8 @@ export function newField(type = 'text') {
     list: { on: false, values: [], allowNew: true, multi: false },
     // valori din alt tabel al colecției: tid = tabelul sursă, fid = câmpul sursă,
     // combo = buton săgeată cu toate valorile, strict = sunt permise doar valorile găsite
-    lookup: { on: false, tid: '', fid: '', combo: false, strict: false },
+    // show = câmpurile tabelului sursă afișate în listă lângă valoare (valori asociate)
+    lookup: { on: false, tid: '', fid: '', combo: false, strict: false, show: [] },
     suggest: false,
     def: { mode: 'none', value: null },
     min: '', max: '', maxLength: '',
@@ -296,6 +297,7 @@ const dayNum = iso => {
 
 // Valoarea unui câmp într-o înregistrare (formulele se calculează pe loc).
 export function getVal(t, rec, f, depth = 0) {
+  if (f.relGet) return f.relGet(rec); // valoare asociată (din tabelul sursă al unui câmp „din alt tabel”)
   if (f.type !== 'formula') return rec.data[f.id];
   if (depth > 8) return null;
   try {

@@ -42,6 +42,7 @@ export async function screenDesign(ctx, el, tid) {
     const flags = [];
     if (f.list?.on) flags.push(f.list.multi ? 'listă multiplă' : 'listă');
     if (f.lookup?.on) flags.push(`din „${tabNames[f.lookup.tid] || 'tabel șters'}”`);
+    if (f.lookup?.on && f.lookup.show?.length) flags.push(`+${f.lookup.show.length} asociate`);
     if (f.def?.mode && f.def.mode !== 'none') flags.push('implicit');
     if (f.unique) flags.push('unic');
     if (f.readOnly) flags.push('doar citire');
@@ -249,7 +250,7 @@ export async function screenCamp(ctx, el, tid, fid) {
         if (src && !srcFields.some(x => x.id === L.fid)) L.fid = (srcFields.find(x => x.type === 'text') || srcFields[0])?.id || '';
         const srcField = srcFields.find(x => x.id === L.fid);
         s.append(
-          fieldRow('Tabelul', h('select', { onchange: e => { L.tid = e.target.value; L.fid = ''; draw(); } },
+          fieldRow('Tabelul', h('select', { onchange: e => { L.tid = e.target.value; L.fid = ''; L.show = []; draw(); } },
             h('option', { value: '', selected: !src }, 'Alege tabelul…'),
             otherTabs.map(x => h('option', { value: x.id, selected: x.id === L.tid }, x.name)))),
           src ? fieldRow('Câmpul', srcFields.length
@@ -260,6 +261,18 @@ export async function screenCamp(ctx, el, tid, fid) {
             h('option', { value: '0', selected: !L.combo }, 'Listă dedesubt după 2 caractere tastate'),
             h('option', { value: '1', selected: L.combo }, 'Combobox: săgeată cu toate valorile + listă la tastare'))),
           swRow('Permite doar valori care există în tabelul ales', L, 'strict'),
+          src && srcField && srcFields.length > 1 ? fieldRow('Afișează în listă și (valori asociate)', h('div', { class: 'fieldpick' },
+            srcFields.filter(x => x.id !== L.fid).map(x => h('label', { class: 'pickrow' },
+              h('input', {
+                type: 'checkbox', class: 'cbox', checked: (L.show || []).includes(x.id),
+                onchange: e => {
+                  const on = new Set(L.show || []);
+                  if (e.target.checked) on.add(x.id); else on.delete(x.id);
+                  L.show = srcFields.filter(y => on.has(y.id)).map(y => y.id);
+                },
+              }),
+              h('span', { class: 'grow' }, x.name))))) : null,
+          src && srcField && srcFields.length > 1 ? h('p', { class: 'muted small' }, 'Valorile bifate se iau din înregistrarea din „' + src.name + '” cu aceeași valoare și apar sub câmp în listă. La partajare, tipărire și PDF le poți alege din „Alege câmpurile…”.') : null,
           src && srcField ? h('p', { class: 'muted small' }, `Valorile se iau din „${src.name} › ${srcField.name}”. Valoarea aleasă se copiază în câmp.`) : null);
       }
       out.push(s);

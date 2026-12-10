@@ -396,3 +396,9 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .fieldpick { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; border: 1px solid var(--border, #2c3440); border-radius: 12px; }
 .pickrow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; cursor: pointer; }
 .pickrow + .pickrow { border-top: 1px solid var(--border, #2c3440); }
+.pickrow.sub { padding-left: 40px; min-height: 42px; font-size: 14px; }
+.pickrow.sub .grow { color: var(--muted); }
+
+/* ---- Valori asociate (din tabelul sursă al unui câmp „din alt tabel”) */
+.lc .relv { font-size: 12.5px; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+.lc.hl .relv { color: inherit; opacity: .85; }

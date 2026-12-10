@@ -47,7 +47,8 @@ export const isCheckbox = f => f.type === 'bool' && f.boolStyle === 'checkbox';
 export const isListEditable = f => !!f.listEdit && can.listEdit(f.type) && !f.readOnly;
 
 // opts.onEdit(f): dacă e dat, valorile câmpurilor „editabile în listă” pot fi atinse
-export function renderCardRows(t, rec, layout, { sample = false, onEdit = null } = {}) {
+// opts.rel: Map(idCâmp -> câmpuri virtuale) cu valorile asociate afișate sub valoarea câmpului „din alt tabel”
+export function renderCardRows(t, rec, layout, { sample = false, onEdit = null, rel = null } = {}) {
   return layout.map((row, i) => {
     const cells = row.map(it => {
       const f = it.f;
@@ -73,7 +74,8 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null }
         onkeydown: edit ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onEdit(f); } } : null,
       },
       it.label && !sample && (!empty || edit) ? h('span', { class: 'k' }, f.name + ': ') : null,
-      content);
+      content,
+      relLine(t, rec, rel?.get(f.id), sample));
     });
     if (cells.every(c => !c)) return null;
     return h('div', { class: 'lrow' + (i === 0 ? ' ttl' : ' line'), style: `grid-template-columns: repeat(${row.length}, minmax(0, 1fr))` }, cells);
@@ -102,4 +104,13 @@ export function renderTotals(tot) {
     row.map(({ x, align }) => h('div', { class: `tcell al-${align}` },
       h('span', { class: 'tname' }, x.field.name + ':'), ' ',
       x.items.map(([k, v], i) => [i ? h('span', { class: 'tsep' }, ' · ') : null, h('span', { class: 'tv' }, h('small', {}, k), h('b', {}, v))])))));
+}
+
+// Rândul mic cu valorile asociate ale unui câmp „din alt tabel” (ex. „Telefon: 0722… · Oraș: Cluj”).
+function relLine(t, rec, list, sample) {
+  if (!list?.length) return null;
+  const parts = sample
+    ? list.map(vf => vf.shortName)
+    : list.map(vf => { const v = getVal(t, rec, vf); return isEmpty(v) ? null : `${vf.shortName}: ${isCheckbox(vf) ? (v === true ? '☑' : '☐') : show(vf, v)}`; }).filter(Boolean);
+  return parts.length ? h('div', { class: 'relv' }, parts.join(' · ')) : null;
 }

@@ -15,7 +15,7 @@ export async function saveStructure(c) {
   const out = {
     format: F_STRUCT, version: VERSION, saved: new Date().toISOString(),
     colectie: { id: c.id, name: c.name },
-    tabele: tabs.map(t => ({ id: t.id, name: t.name, order: t.order, fields: t.fields })),
+    tabele: tabs.map(t => ({ id: t.id, name: t.name, order: t.order, fields: t.fields, ...(t.shareTpl?.length ? { shareTpl: t.shareTpl } : {}) })),
   };
   download(`${safeFileName(c.name)}.structura.json`, JSON.stringify(out, null, 1));
   toast('Structura a fost salvată');
@@ -64,6 +64,8 @@ export async function openStructure() {
       id: uid(), colectieId: c.id, name: t.name || `Tabel ${i + 1}`, order: i,
       fields: (t.fields || []).map(normField), autoNext: {}, created: Date.now(),
     };
+    // șablonul de partajare (id-uri de câmpuri; valorile asociate sunt „idCâmp>idCâmpSursă”)
+    if (Array.isArray(t.shareTpl)) nt.shareTpl = t.shareTpl.filter(x => typeof x === 'string');
     if (t.id) idMap[t.id] = nt.id;
     return nt;
   });

@@ -3,46 +3,92 @@ import { h, toast, download, modal, sheet } from './ui.js';
 import { show, getVal, isEmpty, computeTotals, can, mapsUrl, groupField, groupRows } from './fields.js';
 import { cardLayout, totalRows, isCheckbox } from './layout.js';
 import { fmtDate, fmtDateTime, safeFileName, todayISO, nowTime } from './format.js';
+import * as db from './db.js';
+import { relId, relFields, relSources } from './related.js';
 
 const MEDIA = ['photo', 'signature'];
 const dataFields = t => t.fields.filter(f => !MEDIA.includes(f.type));
 const stamp = () => fmtDate(todayISO()) + ' ' + nowTime();
 
-// Întreabă ce câmpuri intră (partajare, tipărire, PDF): cele vizibile în listă, toate,
-// sau cele bifate într-un dialog (pornind de la cele vizibile). Rezultatul păstrează ordinea câmpurilor.
+// Ce câmpuri intră în partajare, tipărire, PDF și Excel:
+// - șablonul salvat (ultima alegere din „Alege câmpurile…”, păstrată în tabel și în fișierul de structură);
+// - cele vizibile în listă (cu valorile asociate afișate în listă);
+// - toate câmpurile;
+// - „Alege câmpurile…”: dialog cu bife, inclusiv valori asociate din tabelele sursă; alegerea devine șablonul.
+// Rezultatul: câmpurile în ordinea tabelului, fiecare valoare asociată imediat după câmpul ei.
 export async function pickFields(t, title) {
   const all = dataFields(t);
-  const vis = all.filter(f => f.showInList);
+  const visIds = [...all.filter(f => f.showInList).map(f => f.id),
+    ...t.fields.filter(f => f.showInList && f.lookup?.on).flatMap(f => (f.lookup.show || []).map(s => relId(f.id, s)))];
+  const tpl = await templateFields(t);
+  const names = fs => { const s = fs.map(f => f.name).join(', '); return s.length > 70 ? s.slice(0, 68) + '…' : s; };
   const it = await sheet(title, [
-    vis.length ? { label: `Câmpurile vizibile în listă (${vis.length})`, icon: 'table', value: 'vis' } : null,
+    tpl ? { label: `Șablonul salvat: ${names(tpl)}`, icon: 'check', value: 'tpl' } : null,
+    visIds.length ? { label: `Câmpurile vizibile în listă (${visIds.length})`, icon: 'table', value: 'vis' } : null,
     { label: `Toate câmpurile (${all.length})`, icon: 'design', value: 'all' },
-    { label: 'Alege câmpurile…', icon: 'check', value: 'pick' },
-  ].filter(Boolean));
+    { label: tpl ? 'Modifică șablonul…' : 'Alege câmpurile…', icon: 'pen', value: 'pick' },
+  ]);
   if (!it) return null;
-  if (it.value === 'vis') return vis;
+  if (it.value === 'tpl') return tpl;
+  if (it.value === 'vis') return orderedFields(t, visIds);
   if (it.value === 'all') return all;
-  return chooseFields(all, vis.length ? vis : all, title);
+  const ids = await chooseFields(t, tpl ? tpl.map(f => f.id) : visIds.length ? visIds : all.map(f => f.id), title);
+  if (!ids) return null;
+  t.shareTpl = ids;
+  await db.saveTabel(t);
+  toast('Șablonul a fost salvat');
+  return orderedFields(t, ids);
 }
 
-// Dialog cu toate câmpurile, de bifat; cele vizibile în listă sunt bifate de la început.
-async function chooseFields(all, preset, title) {
-  const on = new Set(preset.map(f => f.id));
-  const boxes = all.map(f => h('input', { type: 'checkbox', class: 'cbox', checked: on.has(f.id) }));
-  const setAll = v => boxes.forEach(b => { b.checked = v; });
+// Câmpurile șablonului salvat (fără cele care între timp au dispărut); null dacă nu există șablon.
+async function templateFields(t) {
+  if (!Array.isArray(t.shareTpl) || !t.shareTpl.length) return null;
+  const fs = await orderedFields(t, t.shareTpl);
+  return fs.length ? fs : null;
+}
+
+async function orderedFields(t, ids) {
+  const want = new Set(ids);
+  const rel = await relFields(t, ids);
+  const out = [];
+  for (const f of dataFields(t)) {
+    if (want.has(f.id)) out.push(f);
+    for (const vf of rel.values()) if (vf.rel.fid === f.id) out.push(vf);
+  }
+  return out;
+}
+
+// Dialog cu toate câmpurile de bifat; sub fiecare câmp „din alt tabel”, câmpurile tabelului sursă (valori asociate).
+async function chooseFields(t, presetIds, title) {
+  const on = new Set(presetIds);
+  const sources = await relSources(t);
+  const rows = []; // [{ id, box }]
+  const row = (id, label, extra, sub) => {
+    const box = h('input', { type: 'checkbox', class: 'cbox', checked: on.has(id) });
+    rows.push({ id, box });
+    return h('label', { class: 'pickrow' + (sub ? ' sub' : '') }, box, h('span', { class: 'grow' }, label), extra);
+  };
+  const list = [];
+  for (const f of dataFields(t)) {
+    list.push(row(f.id, f.name, f.showInList ? h('span', { class: 'muted small' }, 'în listă') : null));
+    const src = sources.find(s => s.f.id === f.id);
+    if (src) for (const x of src.fields) list.push(row(relId(f.id, x.id), `↳ ${x.name}`, h('span', { class: 'muted small' }, src.st.name), true));
+  }
+  const setAll = v => rows.forEach(r => { r.box.checked = v; });
   const v = await modal({
     title,
     body: h('div', { class: 'stack' },
       h('div', { class: 'pickall' },
         h('button', { type: 'button', class: 'btn', onclick: () => setAll(true) }, 'Toate'),
         h('button', { type: 'button', class: 'btn', onclick: () => setAll(false) }, 'Niciunul')),
-      h('div', { class: 'fieldpick' }, all.map((f, i) => h('label', { class: 'pickrow' }, boxes[i],
-        h('span', { class: 'grow' }, f.name), f.showInList ? h('span', { class: 'muted small' }, 'în listă') : null)))),
+      h('div', { class: 'fieldpick' }, list),
+      h('p', { class: 'muted small' }, 'Alegerea se păstrează ca șablon pentru partajare, tipărire, PDF și Excel, până o modifici.')),
     buttons: [
       { label: 'Renunță', value: null },
       {
         label: 'OK', cls: 'primary',
-        check: () => { if (boxes.some(b => b.checked)) return true; toast('Bifează cel puțin un câmp', 'err'); return false; },
-        value: () => all.filter((f, i) => boxes[i].checked),
+        check: () => { if (rows.some(r => r.box.checked)) return true; toast('Bifează cel puțin un câmp', 'err'); return false; },
+        value: () => rows.filter(r => r.box.checked).map(r => r.id),
       },
     ],
   });
@@ -138,8 +184,7 @@ const TOTAL_KINDS = [
   ['sum', 'Total', 109], ['avg', 'Medie', 101], ['count', 'Nr.', 103], ['min', 'Min', 105], ['max', 'Max', 104],
 ];
 
-function buildSheet(t, rows) {
-  const fs = dataFields(t);
+function buildSheet(t, rows, fs = dataFields(t)) {
   // stiluri: 0 implicit, 1 antet, 2 total (aldin), apoi câte unul per format numeric
   const fmts = [], fieldStyle = {};
   for (const f of fs) {
@@ -216,8 +261,8 @@ function buildSheet(t, rows) {
 
 const absRef = ref => ref.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2'); // A1:F9 -> $A$1:$F$9
 
-export function toXlsx(t, rows) {
-  const { sheetXml, stylesXml, filterRef } = buildSheet(t, rows);
+export function toXlsx(t, rows, fs) {
+  const { sheetXml, stylesXml, filterRef } = buildSheet(t, rows, fs);
   const sheetName = xmlEsc((t.name.replace(/[[\]:*?/\\]/g, ' ').trim() || 'Tabel').slice(0, 31));
   const files = [
     ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -249,8 +294,10 @@ export function toXlsx(t, rows) {
   return new Blob([zip(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
-export function exportXlsx(t, rows) {
-  return deliverFile(toXlsx(t, rows), safeFileName(t.name) + '.xlsx', t.name);
+export async function exportXlsx(t, rows) {
+  const fs = await pickFields(t, 'Coloane în Excel');
+  if (!fs) return;
+  return deliverFile(toXlsx(t, rows, fs), safeFileName(t.name) + '.xlsx', t.name);
 }
 
 // ---- ZIP minimal (fără compresie)
@@ -374,7 +421,11 @@ export function waLayoutText(t, rows, desc, fields = null) {
     const placed = new Set(layout.flat().map(it => it.f.id));
     for (const f of fields) {
       if (placed.has(f.id) || f.id === gf?.id) continue; // câmpul grupat apare în subtitlu
-      layout.push([{ f, align: 'left', label: layout.length > 0 }]);
+      const item = [{ f, align: 'left', label: layout.length > 0 }];
+      // valoare asociată: rândul ei vine imediat după rândul câmpului „din alt tabel” (sau după asociatele lui deja puse)
+      const at = f.rel ? layout.findLastIndex(row => row.some(it => it.f.id === f.rel.fid || it.f.rel?.fid === f.rel.fid)) : -1;
+      if (at >= 0) layout.splice(at + 1, 0, item); else layout.push(item);
+      placed.add(f.id);
     }
   }
   const out = [`*${t.name}*`, `_${rows.length} înregistrări${desc ? ' · ' + desc : ''}_`];
