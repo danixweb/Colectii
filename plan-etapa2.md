@@ -81,14 +81,14 @@ Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișar
 
 **Alegere (simplă / multiplă)**
 - [x] E1.1 *(pasul A, făcut: tipul „Alegere” în lista de tipuri; grupa „Alegere” cu sursa, tipul valorii, selecția simplă / multiplă, afișarea, orientarea; grupele „Valorile listei” și „Valori din alt tabel” apar doar pentru sursa aleasă; testat în `test/design.html`. Afișările noi – radio, bife, etichete – și orientarea se văd în aplicație după E1.3 / E1.5.)* Tipul `choice` în grupul „Alegere”; în design: sursa (Listă proprie / Din alt tabel → selectorul E0.3), Simplă / Multiplă, Afișare, Orientare, Permite valori noi, Doar valori existente, Tip valoare (text / număr – pentru totaluri).
-- [ ] E1.2 Editor de valori cu **categorii**: adăugare / redenumire / ștergere categorie, mutarea valorilor între categorii, reordonare prin tragere; valori fără categorie primele.
-- [ ] E1.3 Afișări în formular:
+- [x] E1.2 *(făcut: categorie aleasă pentru fiecare valoare, categorii adăugate / redenumite / mutate / șterse; reordonarea valorilor cu săgeata sus, nu prin tragere)* Editor de valori cu **categorii**: adăugare / redenumire / ștergere categorie, mutarea valorilor între categorii, reordonare prin tragere; valori fără categorie primele.
+- [x] E1.3 *(făcut; testat în `test/choice.html`, verificat și vizual cu `bash test/run-tests.sh test/choice.html --shot`)* Afișări în formular:
   - *Listă derulantă* – foaia de alegere actuală, cu subtitluri de categorie;
   - *Căutare* – câmp de scris cu propuneri după 2 caractere (comportamentul actual „din alt tabel”);
   - *Radio* (doar simplă) și *Bife* (multiplă) – toate valorile afișate, orizontal (se rup pe rânduri) sau vertical, cu subtitluri de categorie;
   - *Etichete* – valorile alese ca „chips” cu × și buton +.
 - [ ] E1.4 **Butonul +**: adaugă o valoare nouă la completare – în lista proprie (întreabă categoria) sau, pentru sursa din tabel, ca înregistrare nouă în tabelul sursă (doar dacă e permis în design).
-- [ ] E1.5 Orientarea se aplică și în listă (valorile alese una după alta sau una sub alta), în partajarea WhatsApp și în PDF.
+- [x] E1.5 *(făcut: valorile multiple „vertical” sunt despărțite prin rând nou – listă, text partajat, PDF)* Orientarea se aplică și în listă (valorile alese una după alta sau una sub alta), în partajarea WhatsApp și în PDF.
 - [ ] E1.6 Valorile asociate (4.19) trec la câmpul Alegere cu sursă tabel (inclusiv din altă colecție).
 - [x] E1.7 *(făcut: la citire, câmpurile cu listă sau din alt tabel sunt marcate Alegere; datele nu se modifică; testat în `test/model.html`.)* Migrare: câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin `choice` (valorile rămân neschimbate; numerele păstrează `valType: 'number'`). Filtrele salvate, sortările recente, șablonul de partajare și gruparea continuă să funcționeze.
 

@@ -1,9 +1,11 @@
 // Deschide o pagină de test în Edge (fără fereastră) prin protocolul DevTools
 // și așteaptă până când <pre id="out"> nu mai începe cu „rulează”. Afișează rezultatul.
-// Folosire: node test/cdp.mjs <url> <cale-edge> <dosar-profil>
+// Folosire: node test/cdp.mjs <url> <cale-edge> <dosar-profil> [fișier.png]
+// Cu fișier.png: la final salvează o captură a paginii (lățime 420 px, ca un telefon).
 import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 
-const [url, edge, profile] = process.argv.slice(2);
+const [url, edge, profile, shot] = process.argv.slice(2);
 const PORT = 9333;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const proc = spawn(edge, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, 'about:blank'], { stdio: 'ignore' });
@@ -21,6 +23,7 @@ try {
   const pending = new Map();
   ws.onmessage = e => { const m = JSON.parse(e.data); if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
   const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  if (shot) await send('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: true });
   await send('Page.navigate', { url });
   let text = '';
   for (let i = 0; i < 150; i++) {
@@ -30,6 +33,10 @@ try {
     if (text && !text.startsWith('rulează')) break;
   }
   console.log(text || '(fără rezultat)');
+  if (shot) {
+    const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+    if (r.result?.data) { writeFileSync(shot, Buffer.from(r.result.data, 'base64')); console.log('captură: ' + shot); }
+  }
   code = text && !text.startsWith('rulează') && !text.includes('FAIL') ? 0 : 1;
   ws.close();
 } catch (e) { console.log('FAIL ' + e.message); }

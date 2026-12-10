@@ -129,6 +129,20 @@ export function normField(f) {
 
 // Câmp de alegere (din listă sau din alt tabel).
 export const isChoice = f => !!f?.choice?.on && can.list(f.type);
+// Categoria unei valori a listei ('' = fără categorie).
+export const choiceCat = (f, label) => {
+  const c = f.choice?.catOf?.[norm(label)] || '';
+  return c && (f.choice.cats || []).includes(c) ? c : '';
+};
+// Împarte elementele pe categorii: [{ cat, items }], întâi cele fără categorie, apoi în ordinea categoriilor.
+// labelOf(item) = textul valorii (cheia categoriei).
+export function choiceGroups(f, items, labelOf = x => x) {
+  const cats = f.choice?.cats || [];
+  const by = new Map([['', []], ...cats.map(c => [c, []])]);
+  for (const it of items) by.get(choiceCat(f, labelOf(it))).push(it);
+  return [...by.entries()].filter(([, a]) => a.length).map(([cat, a]) => ({ cat, items: a }));
+}
+
 // Afișările posibile pentru un câmp de alegere: [[cheie, etichetă]]
 export function choiceStyles(f) {
   const multi = !!f.list?.multi && f.list?.on;
@@ -190,7 +204,8 @@ export function show(f, v) {
     case 'bool': return v ? 'Da' : 'Nu';
     case 'photo': return 'Imagine';
     case 'signature': return 'Semnat';
-    default: return Array.isArray(v) ? v.join(', ') : String(v);
+    // valorile multiple ale unui câmp Alegere „vertical” stau una sub alta (listă, partajare, PDF)
+    default: return Array.isArray(v) ? v.join(f.choice?.on && f.choice.orient === 'v' ? '\n' : ', ') : String(v);
   }
 }
 

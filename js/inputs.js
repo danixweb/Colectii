@@ -1,13 +1,15 @@
 // Controale de introducere pentru fiecare tip de câmp.
 // buildInput(f, value, opts) -> { el, get(): {value}|{error}, set(v) }
 // opts: { readOnly, onChange, suggestions: [..], onListAdd(field, rawText) }
-import { h, icon, modal, toast, switchEl, viewImage } from './ui.js';
-import { parseValue, show, isEmpty, can, mapsUrl } from './fields.js';
+import { h, icon, modal, toast, switchEl, viewImage, promptBox, choose } from './ui.js';
+import { parseValue, show, isEmpty, can, mapsUrl, isChoice, choiceGroups } from './fields.js';
 import { norm } from './format.js';
 
 let dlCounter = 0;
 
 export function buildInput(f, value, o = {}) {
+  // câmp Alegere afișat cu toate valorile (radio, bife) sau ca etichete
+  if (isChoice(f) && ['radio', 'checkbox', 'chips'].includes(f.choice.style)) return choiceInput(f, value, o);
   if (f.list?.on && can.list(f.type)) return listInput(f, value, o);
   switch (f.type) {
     case 'textarea': return textareaInput(f, value, o);
@@ -197,7 +199,7 @@ function listInput(f, value, o) {
   let val = multi
     ? (Array.isArray(value) ? value.slice() : isEmpty(value) ? [] : [value])
     : (Array.isArray(value) ? value[0] ?? null : value ?? null);
-  const btn = h('button', { type: 'button', class: 'picker', disabled: !!o.readOnly });
+  const btn = h('button', { type: 'button', class: 'picker' + (f.choice?.orient === 'v' ? ' vlist' : ''), disabled: !!o.readOnly });
   const draw = () => {
     const txt = isEmpty(val) ? '' : show(f, val);
     btn.replaceChildren(h('span', { class: 'grow' + (txt ? '' : ' muted') }, txt || 'Alege…'), o.readOnly ? null : icon('down'));
@@ -236,7 +238,11 @@ function pickFromList(f, current, multi, o) {
         const s = norm(q.value.trim());
         ul.replaceChildren();
         const shown = opts.filter(v => !s || norm(show(base, v)).includes(s));
-        for (const v of shown) {
+        // subtitluri de categorie (doar fără căutare)
+        const groups = s ? [{ cat: '', items: shown }] : choiceGroups(f, shown, v => show(base, v));
+        for (const { cat, items } of groups) {
+          if (cat) ul.append(h('div', { class: 'opt-cat' }, cat));
+          for (const v of items) {
           const on = multi ? [...sel].some(x => same(x, v)) : !isEmpty(current) && same(current, v);
           ul.append(h('button', {
             type: 'button', class: 'opt' + (on ? ' on' : ''),
@@ -247,6 +253,7 @@ function pickFromList(f, current, multi, o) {
               draw();
             },
           }, multi ? h('span', { class: 'chk' + (on ? ' on' : '') }, on ? icon('check') : null) : null, h('span', { class: 'grow' }, show(base, v)), !multi && on ? icon('check') : null));
+          }
         }
         const raw = q.value.trim();
         if (raw && f.list.allowNew && !opts.some(v => norm(show(base, v)) === norm(raw))) {
@@ -256,7 +263,7 @@ function pickFromList(f, current, multi, o) {
               const p = parseValue(base, raw);
               if (p.error) return toast(p.error, 'err');
               addOpt(p.value);
-              await o.onListAdd?.(f, raw);
+              await o.onListAdd?.(f, raw, await askCat(f));
               if (!multi) return close(p.value);
               sel.add(p.value);
               q.value = '';
@@ -281,6 +288,95 @@ function pickFromList(f, current, multi, o) {
       ? [{ label: 'Golește', value: () => [], cls: 'ghost' }, { label: 'OK', value: () => opts.filter(v => [...sel].some(x => same(x, v))), cls: 'primary' }]
       : [{ label: 'Golește', value: null, cls: 'ghost' }],
   });
+}
+
+// Categoria unei valori noi (doar dacă lista are categorii).
+async function askCat(f) {
+  const cats = f.choice?.cats || [];
+  if (!cats.length) return '';
+  const c = await choose('În ce categorie?', [{ label: '(fără categorie)', value: '' }, ...cats.map(x => ({ label: x, value: x }))]);
+  return c || '';
+}
+
+// ---- Alegere afișată în formular: butoane radio (o valoare), casete de bifare sau etichete (mai multe valori)
+// Valorile vin din lista proprie sau, pentru sursa „alt tabel”, din o.lookup.values.
+function choiceInput(f, value, o) {
+  const style = f.choice.style;
+  const multi = style !== 'radio' && !!f.list.on && !!f.list.multi;
+  const base = { ...f, list: { ...f.list, on: false } };
+  const label = v => show(base, v);
+  const same = (a, b) => norm(label(a)) === norm(label(b));
+  let val = multi ? (Array.isArray(value) ? value.slice() : isEmpty(value) ? [] : [value]) : (Array.isArray(value) ? value[0] ?? null : value ?? null);
+  const opts = [];
+  const addOpt = v => { if (v != null && v !== '' && !opts.some(x => same(x, v))) opts.push(v); };
+  const src = f.lookup?.on ? (o.lookup?.values || []) : (f.list.values || []);
+  src.forEach(x => addOpt(parseValue(base, x).value));
+  (multi ? val : [val]).forEach(v => { if (!isEmpty(v)) addOpt(v); });
+  const isOn = v => (multi ? val.some(x => same(x, v)) : !isEmpty(val) && same(val, v));
+  const allowNew = !o.readOnly && !!f.list.on && !!f.list.allowNew;
+  const wrap = h('div', { class: 'ctl choice' });
+  const changed = () => { draw(); o.onChange?.(); };
+
+  const toggle = v => {
+    if (o.readOnly) return;
+    if (multi) val = isOn(v) ? val.filter(x => !same(x, v)) : opts.filter(x => isOn(x) || same(x, v));
+    else val = isOn(v) ? null : v; // atingerea valorii alese o șterge
+    changed();
+  };
+  const addNew = async () => {
+    const raw = (await promptBox('Valoare nouă', '', { placeholder: f.name, okLabel: 'Adaugă' }))?.trim();
+    if (!raw) return;
+    const p = parseValue(base, raw);
+    if (p.error) return toast(p.error, 'err');
+    const known = opts.find(x => same(x, p.value));
+    if (!known) { addOpt(p.value); await o.onListAdd?.(f, raw, await askCat(f)); }
+    const v = known ?? p.value;
+    if (multi) { if (!isOn(v)) val = opts.filter(x => isOn(x) || same(x, v)); } else val = v;
+    changed();
+  };
+  const plus = () => h('button', { type: 'button', class: 'btn ghost sm ch-add', onclick: addNew, 'aria-label': 'Adaugă o valoare nouă' }, icon('plus'), 'Nouă');
+
+  function draw() {
+    const box = h('div', { class: 'choices ' + (f.choice.orient === 'v' ? 'v' : 'h') });
+    if (style === 'chips') {
+      // etichete: doar valorile alese, cu × ; + deschide lista cu toate valorile
+      for (const v of opts.filter(isOn)) {
+        box.append(h('span', { class: 'chip on' }, label(v),
+          o.readOnly ? null : h('button', { type: 'button', class: 'chip-x', 'aria-label': `Scoate ${label(v)}`, onclick: () => toggle(v) }, icon('x'))));
+      }
+      if (!o.readOnly) {
+        box.append(h('button', {
+          type: 'button', class: 'btn ghost sm ch-add', 'aria-label': 'Alege valori',
+          onclick: async () => {
+            const r = await pickFromList(f, val, true, { ...o, onListAdd: async (ff, raw, cat) => { addOpt(parseValue(base, raw).value); await o.onListAdd?.(ff, raw, cat); } });
+            if (r === undefined) return;
+            val = r;
+            changed();
+          },
+        }, icon('plus'), 'Alege'));
+      } else if (!val.length) box.append(h('span', { class: 'muted' }, '—'));
+    } else {
+      for (const { cat, items } of choiceGroups(f, opts, label)) {
+        if (cat) box.append(h('div', { class: 'ch-cat' }, cat));
+        for (const v of items) {
+          const on = isOn(v);
+          box.append(h('button', {
+            type: 'button', class: 'ch-opt' + (on ? ' on' : ''), role: multi ? 'checkbox' : 'radio', 'aria-checked': String(on),
+            disabled: !!o.readOnly, onclick: () => toggle(v),
+          }, multi ? h('span', { class: 'chk' + (on ? ' on' : '') }, on ? icon('check') : null) : h('span', { class: 'rad' + (on ? ' on' : '') }), h('span', {}, label(v))));
+        }
+      }
+      if (!opts.length) box.append(h('span', { class: 'muted' }, f.lookup?.on ? 'Tabelul sursă nu are valori.' : 'Lista este goală.'));
+      if (allowNew) box.append(plus());
+    }
+    wrap.replaceChildren(box);
+  }
+  draw();
+  return {
+    el: wrap,
+    get: () => ({ value: multi ? (val.length ? val : null) : val }),
+    set: v => { val = multi ? (Array.isArray(v) ? v.slice() : isEmpty(v) ? [] : [v]) : (Array.isArray(v) ? v[0] ?? null : v ?? null); (multi ? val : [val]).forEach(x => { if (!isEmpty(x)) addOpt(x); }); draw(); },
+  };
 }
 
 // ---- Imagine

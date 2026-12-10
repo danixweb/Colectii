@@ -537,8 +537,8 @@ async function quickEdit(t, rec, f) {
     lookup: lk,
     suggestions: f.suggest && can.suggest(f.type) && !f.list?.on ? suggestionsFor(f, cache.records) : null,
     onChange: () => { err.textContent = ''; },
-    onListAdd: async (ff, raw) => {
-      if (!ff.list.values.some(v => norm(v) === norm(raw))) { ff.list.values.push(raw); await db.saveTabel(t); }
+    onListAdd: async (ff, raw, cat) => {
+      if (!ff.list.values.some(v => norm(v) === norm(raw))) { ff.list.values.push(raw); if (cat) ff.choice.catOf[norm(raw)] = cat; await db.saveTabel(t); }
     },
   });
   const err = h('div', { class: 'err-msg' });
@@ -652,8 +652,8 @@ export async function screenForm(ctx, el, tid, rid) {
       onChange: () => { touched = true; row.classList.remove('err'); err.textContent = ''; refreshFormulas(); },
       suggestions: f.suggest && can.suggest(f.type) && !f.list?.on ? suggestionsFor(f, recs) : null,
       lookup: lookups[f.id] || null,
-      onListAdd: async (ff, raw) => {
-        if (!ff.list.values.some(v => norm(v) === norm(raw))) { ff.list.values.push(raw); await db.saveTabel(t); }
+      onListAdd: async (ff, raw, cat) => {
+        if (!ff.list.values.some(v => norm(v) === norm(raw))) { ff.list.values.push(raw); if (cat) ff.choice.catOf[norm(raw)] = cat; await db.saveTabel(t); }
       },
     });
     const err = h('div', { class: 'err-msg' });

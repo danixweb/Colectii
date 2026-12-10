@@ -1,7 +1,7 @@
 // Service worker: aplicația funcționează offline.
 // Strategie: întâi rețeaua (ca versiunile noi să apară imediat), cu limită de timp;
 // fără rețea sau dacă răspunsul întârzie, se folosește copia din cache.
-const CACHE = 'colectii-v14';
+const CACHE = 'colectii-v15';
 const NET_TIMEOUT = 4000;
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/app.css',

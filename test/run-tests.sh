@@ -11,9 +11,15 @@ SERVER=$!
 trap 'kill $SERVER 2>/dev/null; rm -rf "$PROFILE"' EXIT
 sleep 1
 FAIL=0
-for page in ${1:-test/*.html}; do
+# --shot: salvează și o captură a fiecărei pagini în test/shots/ (dosar ignorat de git)
+SHOT=0; PAGES=()
+for a in "$@"; do if [ "$a" = "--shot" ]; then SHOT=1; else PAGES+=($a); fi; done
+[ ${#PAGES[@]} -eq 0 ] && PAGES=(test/*.html)
+[ $SHOT -eq 1 ] && mkdir -p test/shots
+for page in "${PAGES[@]}"; do
   echo "== $page"
-  OUT=$(node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE")")
+  PNG=""; [ $SHOT -eq 1 ] && PNG="test/shots/$(basename "$page" .html).png"
+  OUT=$(node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE")" $PNG)
   echo "$OUT"
   if [ -z "$OUT" ] || echo "$OUT" | grep -qE "FAIL|rulează|fără rezultat"; then FAIL=1; fi
 done

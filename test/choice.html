@@ -1,0 +1,137 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test Alegere</title><pre id="out">rulează…</pre><div id="overlays"></div><div id="tmp"></div>
+<script type="module">
+// Test E1.2 / E1.3 / E1.5: câmpul Alegere – radio, bife, etichete, categorii, orientare.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  const { normField, show, choiceGroups, choiceCat } = await import('../js/fields.js');
+  const { buildInput } = await import('../js/inputs.js');
+  const F = o => normField(o);
+  const culoare = F({ id: 'c', name: 'Culoare', type: 'text', list: { on: true, values: ['Verde', 'Roșu', 'Galben'] },
+    choice: { on: true, style: 'radio', orient: 'h', cats: ['Calde'], catOf: { 'rosu': 'Calde', 'galben': 'Calde' } } });
+  const fructe = F({ id: 'f', name: 'Fructe', type: 'text', list: { on: true, multi: true, values: ['Măr', 'Pară', 'Prună'] }, choice: { on: true, style: 'checkbox', orient: 'v' } });
+  // ---- funcții
+  ok(show(fructe, ['Măr', 'Pară']) === 'Măr\nPară' && show({ ...fructe, choice: { ...fructe.choice, orient: 'h' } }, ['Măr', 'Pară']) === 'Măr, Pară', 'show: vertical = rând nou, orizontal = virgulă');
+  ok(choiceCat(culoare, 'ROȘU') === 'Calde' && choiceCat(culoare, 'Verde') === '' && choiceCat({ choice: { cats: [], catOf: { x: 'Y' } } }, 'x') === '', 'categoria valorii (categoriile șterse nu contează)');
+  ok(choiceGroups(culoare, ['Roșu', 'Verde', 'Galben']).map(g => `${g.cat || '-'}:${g.items.join('+')}`).join(' ') === '-:Verde Calde:Roșu+Galben', 'grupare pe categorii: fără categorie primele');
+  // ---- radio
+  let changes = 0;
+  const tmp = document.getElementById('tmp');
+  let c = buildInput(culoare, null, { onChange: () => changes++ });
+  tmp.replaceChildren(c.el);
+  let opts = [...c.el.querySelectorAll('.ch-opt')];
+  ok(opts.map(o => o.textContent).join() === 'Verde,Roșu,Galben' && c.el.querySelector('.ch-cat')?.textContent === 'Calde', 'radio: toate valorile, cu subtitlul categoriei');
+  ok(c.el.querySelector('.choices.h') && opts.every(o => o.getAttribute('role') === 'radio'), 'radio: orizontal, rol radio');
+  opts[1].click();
+  ok(c.get().value === 'Roșu' && changes === 1 && c.el.querySelectorAll('.ch-opt[aria-checked=true]').length === 1, 'radio: alegere');
+  c.el.querySelectorAll('.ch-opt')[0].click();
+  ok(c.get().value === 'Verde', 'radio: altă alegere o înlocuiește');
+  c.el.querySelectorAll('.ch-opt')[0].click();
+  ok(c.get().value === null, 'radio: atingerea valorii alese o șterge');
+  ok(!c.el.querySelector('.ch-add') === false, 'radio: buton „Nouă” (valori noi permise)');
+  c = buildInput(culoare, 'Roșu', { readOnly: true });
+  ok(c.el.querySelectorAll('.ch-opt:disabled').length === 3 && !c.el.querySelector('.ch-add') && c.get().value === 'Roșu', 'radio: doar citire');
+  // ---- bife verticale
+  c = buildInput(fructe, ['Pară'], {});
+  tmp.replaceChildren(c.el);
+  ok(c.el.querySelector('.choices.v') && c.el.querySelectorAll('.ch-opt[role=checkbox]').length === 3, 'bife: verticale, rol checkbox');
+  c.el.querySelectorAll('.ch-opt')[2].click();
+  c.el.querySelectorAll('.ch-opt')[0].click();
+  ok(JSON.stringify(c.get().value) === '["Măr","Pară","Prună"]', 'bife: ordinea din listă: ' + JSON.stringify(c.get().value));
+  for (const b of c.el.querySelectorAll('.ch-opt[aria-checked=true]')) b.click();
+  ok(c.get().value === null, 'bife: nimic bifat = gol');
+  // valoare care nu mai e în listă: rămâne afișată
+  c = buildInput(fructe, ['Kiwi'], {});
+  ok([...c.el.querySelectorAll('.ch-opt')].some(o => o.textContent === 'Kiwi' && o.getAttribute('aria-checked') === 'true'), 'bife: valoarea veche care nu e în listă rămâne');
+  // ---- etichete
+  const chips = { ...fructe, choice: { ...fructe.choice, style: 'chips', orient: 'h' } };
+  c = buildInput(chips, ['Măr', 'Prună'], {});
+  tmp.replaceChildren(c.el);
+  ok([...c.el.querySelectorAll('.chip')].map(x => x.textContent).join() === 'Măr,Prună' && c.el.querySelector('.ch-add'), 'etichete: doar valorile alese + buton Alege');
+  c.el.querySelector('.chip .chip-x').click();
+  ok(JSON.stringify(c.get().value) === '["Prună"]', 'etichete: × scoate valoarea');
+  c.el.querySelector('.ch-add').click();
+  await wait(100);
+  const optBtns = [...document.querySelectorAll('#overlays .opt')];
+  ok(optBtns.length === 3, 'etichete: Alege deschide lista cu toate valorile');
+  optBtns[0].click();
+  [...document.querySelectorAll('#overlays .modal-btns button')].find(b => b.textContent === 'OK').click();
+  await wait(300);
+  ok(JSON.stringify(c.get().value) === '["Măr","Prună"]', 'etichete: valoarea aleasă din listă se adaugă');
+  // ---- sursă din alt tabel, radio
+  const client = F({ id: 'k', name: 'Client', type: 'text', lookup: { on: true, tid: 'X', fid: 'y' }, choice: { on: true, style: 'radio' } });
+  c = buildInput(client, null, { lookup: { values: ['Ana', 'Dan'] } });
+  ok([...c.el.querySelectorAll('.ch-opt')].map(o => o.textContent).join() === 'Ana,Dan' && !c.el.querySelector('.ch-add'), 'radio din alt tabel: valorile tabelului, fără „Nouă”');
+  // număr
+  const nr = F({ id: 'n', name: 'Nr', type: 'int', list: { on: true, values: ['1', '2'] }, choice: { on: true, style: 'radio' } });
+  c = buildInput(nr, 2, {});
+  ok(c.el.querySelector('.ch-opt[aria-checked=true]')?.textContent === '2' && c.get().value === 2, 'radio cu valori numerice');
+  // picker cu categorii
+  const dd = { ...culoare, choice: { ...culoare.choice, style: 'dropdown' } };
+  c = buildInput(dd, null, {});
+  tmp.replaceChildren(c.el);
+  c.el.querySelector('.picker').click();
+  await wait(100);
+  ok([...document.querySelectorAll('#overlays .opt-cat')].map(x => x.textContent).join() === 'Calde', 'lista de alegere arată categoriile');
+  document.querySelectorAll('#overlays .opt')[1].click();
+  await wait(300);
+  ok(c.get().value === 'Roșu', 'lista de alegere: alegerea funcționează cu categorii');
+
+  // ---- aplicația: design (categorii) și listă (verticală)
+  const db = await import('../js/db.js');
+  await db.saveColectie({ id: 'C', name: 'C', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'T', order: 0, fields: [F({ id: 'n0', name: 'Nume', type: 'text' }), fructe, culoare] });
+  await db.saveInregMany([{ id: 'r1', tabelId: 'T', seq: 1, data: { n0: 'X', f: ['Măr', 'Pară'], c: 'Roșu' } }]);
+  localStorage.setItem('colectii.secOpen', JSON.stringify({ 'Valorile listei': true }));
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(200);
+    return fr.contentDocument;
+  };
+  let d = await go('#/t/T', '.lrow');
+  const vl = d.querySelector('.lc .vlist');
+  ok(vl && vl.textContent === 'Măr\nPară' && getComputedStyle(vl).whiteSpace === 'pre-line', 'lista: valorile verticale una sub alta');
+  d = await go('#/t/T/r/r1', '.form');
+  ok(d.querySelectorAll('.form .ch-opt').length === 6 && !d.body.innerText.includes('A apărut o eroare'), 'formularul arată bifele și butoanele radio');
+  ok(d.querySelector('.form .ch-opt[aria-checked=true]')?.textContent === 'Măr', 'formularul: valorile salvate sunt bifate');
+  d = await go('#/t/T/camp/f', '.catlist');
+  const prompt = async (btn, text) => {
+    btn.click(); await wait(150);
+    const inp = d.querySelector('#overlays .modal input');
+    inp.value = text;
+    [...d.querySelectorAll('#overlays .modal-btns button')].pop().click();
+    await wait(400);
+  };
+  const catBtn = () => [...d.querySelectorAll('.catlist button')].find(b => b.textContent.includes('Categorie'));
+  await prompt(catBtn(), 'Sâmburoase');
+  await prompt(catBtn(), 'Semințoase');
+  ok([...d.querySelectorAll('.catlist .chip-t')].map(b => b.textContent).join() === 'Sâmburoase,Semințoase', 'design: categorii adăugate');
+  const sels = [...d.querySelectorAll('.valrow .valcat')];
+  ok(sels.length === 3, 'design: fiecare valoare are alegerea categoriei');
+  sels[0].value = 'Semințoase'; sels[0].dispatchEvent(new Event('change'));
+  sels[1].value = 'Semințoase'; sels[1].dispatchEvent(new Event('change'));
+  sels[2].value = 'Sâmburoase'; sels[2].dispatchEvent(new Event('change'));
+  d.querySelector('.savebar button').click();
+  await wait(600);
+  let tf = (await db.getTabel('T')).fields.find(x => x.id === 'f');
+  ok(tf.choice.cats.join() === 'Sâmburoase,Semințoase' && tf.choice.catOf['mar'] === 'Semințoase' && tf.choice.catOf['pruna'] === 'Sâmburoase', 'design: categoriile se salvează: ' + JSON.stringify(tf.choice.catOf));
+  d = await go('#/t/T/camp/f', '.catlist');
+  await prompt(d.querySelector('.catlist .chip-t'), 'Cu sâmbure');
+  const sortBtn = [...d.querySelectorAll('button')].find(b => b.textContent === 'Sortează A–Z');
+  sortBtn.click();
+  await wait(50);
+  d.querySelector('.savebar button').click();
+  await wait(600);
+  tf = (await db.getTabel('T')).fields.find(x => x.id === 'f');
+  ok(tf.choice.cats[0] === 'Cu sâmbure' && tf.choice.catOf['pruna'] === 'Cu sâmbure' && tf.list.values.join() === 'Măr,Pară,Prună', 'design: redenumire + sortare păstrează categoriile');
+  d = await go('#/t/T/r/r1', '.form');
+  ok([...d.querySelectorAll('.form .ch-cat')].map(x => x.textContent).join() === 'Cu sâmbure,Semințoase,Calde', 'formularul arată categoriile (ordinea categoriilor)');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

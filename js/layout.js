@@ -64,6 +64,8 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null, 
       else if (box) content = checkMark(v === true);
       else if (empty) content = edit || colors ? h('span', { class: colors ? '' : 'muted' }, '—') : i === 0 ? h('span', { class: 'muted' }, '(gol)') : '';
       else if (f.type === 'gps' && onEdit && !edit) content = h('a', { class: 'maplink', href: mapsUrl(v), target: '_blank', rel: 'noopener', title: 'Deschide în Google Maps', onclick: e => e.stopPropagation() }, icon('pin'), show(f, v));
+      // Alegere cu mai multe valori „vertical”: una sub alta
+      else if (Array.isArray(v) && f.choice?.on && f.choice.orient === 'v') content = h('span', { class: 'vlist' }, show(f, v));
       else content = show(f, v);
       return h('div', {
         class: `lc al-${it.align}` + (edit ? ' editable' : '') + (colors ? ' hl' : ''),

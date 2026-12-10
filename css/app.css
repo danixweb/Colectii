@@ -266,6 +266,23 @@ option { color: var(--text); background: var(--surface2); }
 .chk { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--muted); display: grid; place-items: center; flex: none; }
 .chk.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chk svg.i { width: 16px; height: 16px; stroke-width: 3; }
+/* câmp Alegere: butoane radio, bife, etichete; orientare orizontală (h) / verticală (v) */
+.choices { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.choices.v { flex-direction: column; align-items: flex-start; gap: 2px; }
+.ch-opt { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 2px 2px; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.ch-opt:disabled { cursor: default; opacity: .85; }
+.ch-cat, .opt-cat { flex-basis: 100%; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 6px; }
+.opt-cat { padding: 8px 12px 2px; }
+.rad { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); flex: none; display: grid; place-items: center; }
+.rad.on { border-color: var(--accent); }
+.rad.on::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); }
+.choices .chip { display: inline-flex; align-items: center; gap: 2px; }
+.choices.v .chip { align-self: flex-start; }
+.ch-add { min-height: 36px; }
+.vlist, .lc .vlist { white-space: pre-line; }
+.valrow .valcat { flex: 0 1 38%; min-width: 0; }
+.chip-t { background: none; border: 0; color: inherit; font: inherit; padding: 4px 2px; cursor: pointer; }
+.catlist { margin: 4px 0 10px; }
 
 .image-view .modal { padding: 0; background: none; border: 0; width: auto; max-width: 100%; }
 .image-view img { display: block; max-width: 100%; max-height: 86vh; border-radius: 12px; background: #fff; }

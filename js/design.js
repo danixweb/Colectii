@@ -1,6 +1,6 @@
 // Ecranul de design al tabelului și editorul de câmp (la runtime).
 import * as db from './db.js';
-import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal } from './ui.js';
+import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal, promptBox } from './ui.js';
 import { go, goBack } from './nav.js';
 import { loadTable, cache } from './state.js';
 import { TYPES, GROUPS, isChoice, choiceStyles, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
@@ -126,7 +126,10 @@ export async function screenCamp(ctx, el, tid, fid) {
     ? { ...newField('text'), showInList: t.fields.filter(f => f.showInList).length < 4 }
     : structuredClone(orig);
   if (!fd.lookup) fd.lookup = newField().lookup;
+  // categoria fiecărei valori a listei, ținută în paralel cu fd.list.values cât timp se editează (vezi save)
+  let vcat = fd.list.values.map(v => fd.choice.catOf?.[norm(v)] || '');
   const start = JSON.stringify(fd);
+  const startCat = JSON.stringify(vcat);
   // tabelele din care se pot lua valori: din toate colecțiile, fără tabelul însuși
   const all = await allTables();
   const otherTabs = all.flatMap(x => x.tabs).filter(x => x.id !== t.id);
@@ -141,7 +144,7 @@ export async function screenCamp(ctx, el, tid, fid) {
   ctx.setTitle(isNewF ? 'Câmp nou' : 'Câmp · ' + orig.name);
   ctx.back = `#/t/${tid}/design`;
   ctx.setActions([{ icon: 'check', label: 'Salvează', run: save }]);
-  ctx.canLeave = async () => done || JSON.stringify(fd) === start
+  ctx.canLeave = async () => done || (JSON.stringify(fd) === start && JSON.stringify(vcat) === startCat)
     || confirmBox('Ai modificări nesalvate. Ieși fără să le salvezi?', 'Ieși fără salvare', true);
 
   const box = h('div', { class: 'editor' });
@@ -373,15 +376,46 @@ export async function screenCamp(ctx, el, tid, fid) {
       const s = sec('Valorile listei');
       if (fd.list.on) {
         const vals = h('div', { class: 'vals' });
+        const C = fd.choice;
+        const cats = h('div', { class: 'chips catlist' });
+        const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
         const drawVals = () => {
           vals.replaceChildren(...fd.list.values.map((v, i) => h('div', { class: 'valrow' },
             h('input', { type: 'text', value: v, oninput: e => { fd.list.values[i] = e.target.value; } }),
+            C.cats.length ? h('select', { class: 'valcat', 'aria-label': 'Categoria', onchange: e => { vcat[i] = e.target.value; } },
+              h('option', { value: '', selected: !vcat[i] }, '—'),
+              C.cats.map(c => h('option', { value: c, selected: vcat[i] === c }, c))) : null,
             h('button', {
               type: 'button', class: 'icon-btn', 'aria-label': 'Mută sus',
-              onclick: () => { if (i > 0) { const a = fd.list.values; [a[i - 1], a[i]] = [a[i], a[i - 1]]; drawVals(); } },
+              onclick: () => { if (i > 0) { swap(fd.list.values, i - 1, i); swap(vcat, i - 1, i); drawVals(); } },
             }, icon('up')),
-            h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge', onclick: () => { fd.list.values.splice(i, 1); drawVals(); } }, icon('x')))));
+            h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge', onclick: () => { fd.list.values.splice(i, 1); vcat.splice(i, 1); drawVals(); } }, icon('x')))));
           if (!fd.list.values.length) vals.append(h('p', { class: 'muted small' }, 'Nicio valoare încă.'));
+          // categoriile: atingere = redenumire, ‹ = mută înainte, × = șterge (valorile ei rămân fără categorie)
+          cats.replaceChildren(...C.cats.map((c, i) => h('span', { class: 'chip' },
+            i > 0 ? h('button', { type: 'button', class: 'chip-x', 'aria-label': `Mută „${c}” înainte`, onclick: () => { swap(C.cats, i - 1, i); drawVals(); } }, '‹') : null,
+            h('button', {
+              type: 'button', class: 'chip-t', 'aria-label': `Redenumește „${c}”`,
+              onclick: async () => {
+                const n = (await promptBox('Redenumește categoria', c))?.trim();
+                if (!n || n === c) return;
+                if (C.cats.includes(n)) return toast('Categoria există deja');
+                C.cats[i] = n;
+                vcat = vcat.map(x => (x === c ? n : x));
+                drawVals();
+              },
+            }, c),
+            h('button', { type: 'button', class: 'chip-x', 'aria-label': `Șterge categoria „${c}”`, onclick: () => { C.cats.splice(i, 1); vcat = vcat.map(x => (x === c ? '' : x)); drawVals(); } }, icon('x')))),
+          h('button', {
+            type: 'button', class: 'btn ghost sm',
+            onclick: async () => {
+              const n = (await promptBox('Categorie nouă', '', { placeholder: 'ex. Fructe' }))?.trim();
+              if (!n) return;
+              if (C.cats.includes(n)) return toast('Categoria există deja');
+              C.cats.push(n);
+              drawVals();
+            },
+          }, icon('plus'), 'Categorie'));
         };
         drawVals();
         const add = h('input', { type: 'text', placeholder: 'Valoare nouă', enterkeyhint: 'done' });
@@ -392,6 +426,7 @@ export async function screenCamp(ctx, el, tid, fid) {
           const p = parseValue({ ...fd, list: { on: false } }, v);
           if (p.error) return toast(p.error, 'err');
           fd.list.values.push(v);
+          vcat.push('');
           add.value = '';
           drawVals();
           add.focus();
@@ -405,14 +440,21 @@ export async function screenCamp(ctx, el, tid, fid) {
             for (const x of Array.isArray(v) ? v : [v]) {
               if (isEmpty(x)) continue;
               const s2 = toRaw(fd, x);
-              if (!found.has(norm(s2))) { found.add(norm(s2)); fd.list.values.push(s2); n++; }
+              if (!found.has(norm(s2))) { found.add(norm(s2)); fd.list.values.push(s2); vcat.push(''); n++; }
             }
           }
           drawVals();
           toast(n ? `Au fost adăugate ${n} valori` : 'Nu s-au găsit valori noi');
         };
-        const sortVals = () => { fd.list.values.sort((a, b) => a.localeCompare(b, 'ro', { numeric: true })); drawVals(); };
+        const sortVals = () => {
+          const pairs = fd.list.values.map((v, i) => [v, vcat[i]]).sort((a, b) => a[0].localeCompare(b[0], 'ro', { numeric: true }));
+          fd.list.values = pairs.map(p => p[0]);
+          vcat = pairs.map(p => p[1]);
+          drawVals();
+        };
         s.append(
+          h('div', { class: 'muted small' }, 'Categorii (opțional – valorile apar grupate sub subtitluri):'),
+          cats,
           h('div', { class: 'muted small' }, 'Valorile listei:'),
           vals,
           h('div', { class: 'addrow' }, add, h('button', { type: 'button', class: 'btn', onclick: addIt }, icon('plus'))),
@@ -440,7 +482,7 @@ export async function screenCamp(ctx, el, tid, fid) {
         const df = { ...fd, required: false, readOnly: false, def: { mode: 'none' } };
         defCtl = buildInput(df, fd.def.value, {
           onChange: () => { const r = defCtl.get(); if (!r.error) fd.def.value = r.value; },
-          onListAdd: (ff, raw) => { fd.list.values.push(raw); setTimeout(draw, 300); },
+          onListAdd: (ff, raw, cat) => { fd.list.values.push(raw); vcat.push(cat || ''); setTimeout(draw, 300); },
         });
         s.append(defCtl.el);
       }
@@ -559,7 +601,9 @@ export async function screenCamp(ctx, el, tid, fid) {
     } else fd.lookup.on = false;
     if (fd.list.on) {
       const seen = new Set();
-      fd.list.values = fd.list.values.map(v => String(v).trim()).filter(v => v && !seen.has(norm(v)) && seen.add(norm(v)));
+      const pairs = fd.list.values.map((v, i) => [String(v).trim(), vcat[i] || '']).filter(([v]) => v && !seen.has(norm(v)) && seen.add(norm(v)));
+      fd.list.values = pairs.map(p => p[0]);
+      fd.choice.catOf = Object.fromEntries(pairs.filter(([, c]) => c && fd.choice.cats.includes(c)).map(([v, c]) => [norm(v), c]));
       const base = { ...fd, list: { on: false } };
       for (const v of fd.list.values) {
         if (parseValue(base, v).error) return toast(`Valoare invalidă în listă: „${v}”`, 'err');

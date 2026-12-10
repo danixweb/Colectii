@@ -1,3 +1,4 @@
 # Fișiere cu date reale – nu se publică pe GitHub Pages
 *.csv
 *.date.*.json
+test/shots/
