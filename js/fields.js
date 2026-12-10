@@ -90,6 +90,20 @@ export function newField(type = 'text') {
     totals: { count: false, sum: false, avg: false, min: false, max: false },
     // fres: tipul rezultatului formulei (number | text | date | bool)
     formula: '', fres: 'number',
+    // ---- Etapa 2 (proprietăți definite dinainte, folosite pe măsură ce apar tipurile noi)
+    // tab: înregistrările se împart pe taburi după valoarea câmpului (un singur câmp pe tabel)
+    // rulesRow: culorile regulilor se aplică întregii înregistrări (un singur câmp pe tabel)
+    tab: false, rulesRow: false,
+    // Alegere: src = list (valori proprii, cu categorii) | table (câmp din orice tabel, din orice colecție)
+    // style = dropdown | search | radio | checkbox | chips; orient = h (una după alta) | v (una sub alta)
+    // tref = { cid, tid, fid, names: { col, tab, field } }; show = valori asociate cu poziția lor în listă
+    choice: {
+      src: 'list', values: [], cats: [], tref: null, multi: false, style: 'dropdown', orient: 'h',
+      allowNew: true, strict: false, valType: 'text', show: [],
+    },
+    password: { reveal: 'tap' },
+    // Imagini: max = 0 înseamnă nelimitat; pdf = mărimea în PDF (presetare sau personalizată, în mm)
+    images: { max: 0, pdf: { preset: 'small', w: 40, h: 30, fit: 'contain', perRow: 0 } },
   };
 }
 
@@ -102,8 +116,30 @@ export function normField(f) {
     lookup: { ...d.lookup, ...(f.lookup || {}) },
     def: { ...d.def, ...(f.def || {}) },
     totals: { ...d.totals, ...(f.totals || {}) },
+    choice: { ...d.choice, ...(f.choice || {}) },
+    password: { ...d.password, ...(f.password || {}) },
+    images: { ...d.images, ...(f.images || {}), pdf: { ...d.images.pdf, ...(f.images?.pdf || {}) } },
   };
 }
+
+// Completează un tabel (din baza de date sau din fișier) cu proprietățile lipsă.
+// parentTid: tabelul master (subtabel intern); link: [{ pf, cf }] câmpurile de legătură master → copil
+// forms: formularele create pentru tabel [{ id, name, kind: 'screen' | 'print', ... }]; defForm: implicit ('' = automat)
+export function normTable(t) {
+  if (!t) return t;
+  return {
+    ...t,
+    fields: (t.fields || []).map(normField),
+    autoNext: t.autoNext || {},
+    parentTid: t.parentTid || '',
+    link: Array.isArray(t.link) ? t.link : [],
+    forms: Array.isArray(t.forms) ? t.forms : [],
+    defForm: t.defForm || '',
+  };
+}
+
+// Colecție: crypto = { salt, check } după setarea parolei principale (câmpurile Parolă), altfel null.
+export const normColectie = c => (c ? { ...c, crypto: c.crypto || null } : c);
 
 export const isEmpty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
 

@@ -1,0 +1,32 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test model</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test model câmp / tabel (E0.2): datele vechi se completează cu proprietățile noi fără să-și piardă valorile.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+try {
+  const { normField, normTable, normColectie, newField } = await import('../js/fields.js');
+  const old = { id: 'a', name: 'Stare', type: 'text', list: { on: true, values: ['Nou', 'Gata'] }, lookup: { on: false }, showInList: true, listRow: 2 };
+  const f = normField(old);
+  ok(f.list.on && f.list.values.length === 2 && f.listRow === 2 && f.name === 'Stare', 'câmpul vechi își păstrează valorile');
+  ok(f.choice.src === 'list' && f.choice.orient === 'h' && f.tab === false && f.rulesRow === false, 'câmpul primește proprietățile noi implicite');
+  const g = normField({ ...old, images: { max: 3, pdf: { preset: 'custom', w: 100 } } });
+  ok(g.images.max === 3 && g.images.pdf.w === 100 && g.images.pdf.h === 30 && g.images.pdf.fit === 'contain', 'proprietățile imbricate se completează parțial');
+  ok(normField({ type: 'necunoscut' }).type === 'text', 'tip necunoscut devine text');
+  const t = normTable({ id: 't', name: 'T', fields: [old] });
+  ok(t.parentTid === '' && Array.isArray(t.link) && Array.isArray(t.forms) && t.defForm === '' && t.autoNext, 'tabelul vechi primește parentTid, link, forms, defForm');
+  ok(t.fields[0].choice && t.fields[0].list.values[1] === 'Gata', 'câmpurile tabelului sunt normalizate');
+  const t2 = normTable({ id: 't', fields: [], forms: [{ id: 'x', name: 'F', kind: 'screen' }], defForm: 'x', parentTid: 'p' });
+  ok(t2.forms.length === 1 && t2.defForm === 'x' && t2.parentTid === 'p', 'valorile existente ale tabelului se păstrează');
+  ok(normColectie({ id: 'c', name: 'C' }).crypto === null, 'colecția primește crypto = null');
+  ok(JSON.stringify(newField()).length > 0 && newField('int').type === 'int', 'newField funcționează');
+  // citirea din baza de date normalizează
+  const db = await import('../js/db.js');
+  await db.saveTabel({ id: 'tt', colectieId: 'cc', name: 'Vechi', fields: [old] });
+  const r = await db.getTabel('tt');
+  ok(r.forms && r.fields[0].choice && r.fields[0].list.on, 'getTabel întoarce tabelul normalizat');
+  ok((await db.listTabele('cc'))[0].defForm === '', 'listTabele întoarce tabele normalizate');
+  ok((await db.getTabel('nu-exista')) === undefined, 'tabel inexistent → undefined');
+  await db.deleteTabel('tt');
+} catch (e) { ok(false, 'eroare: ' + e.message); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

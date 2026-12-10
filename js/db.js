@@ -4,6 +4,8 @@
 //         inregistrari {id, tabelId, data{fieldId: valoare}, seq, created, updated}
 //         fisiere {id, tabelId, recId, fid, blob, mime, w, h, thumb, created}  (imagini; versiunea 2)
 
+import { normTable, normColectie } from './fields.js';
+
 const DB_NAME = 'colectii-app';
 const DB_VER = 2;
 let dbp = null;
@@ -63,8 +65,9 @@ function deleteByIndex(store, index, key, after) {
 }
 
 // ---- Colecții
-export const listColectii = () => ro('colectii', s => s.getAll());
-export const getColectie = id => ro('colectii', s => s.get(id));
+// La citire, colecțiile și tabelele se completează cu proprietățile lipsă (date create de versiuni mai vechi).
+export const listColectii = () => ro('colectii', s => s.getAll()).then(a => a.map(normColectie));
+export const getColectie = id => ro('colectii', s => s.get(id)).then(normColectie);
 export const saveColectie = c => wtx(['colectii'], t => { t.objectStore('colectii').put(c); return c; });
 export async function deleteColectie(id) {
   const tabs = await listTabele(id);
@@ -80,8 +83,8 @@ export async function deleteColectie(id) {
 
 // ---- Tabele
 export const listTabele = cid =>
-  ro('tabele', s => s.index('colectie').getAll(cid)).then(a => a.sort((x, y) => (x.order ?? 0) - (y.order ?? 0)));
-export const getTabel = id => ro('tabele', s => s.get(id));
+  ro('tabele', s => s.index('colectie').getAll(cid)).then(a => a.map(normTable).sort((x, y) => (x.order ?? 0) - (y.order ?? 0)));
+export const getTabel = id => ro('tabele', s => s.get(id)).then(normTable);
 export const saveTabel = x => wtx(['tabele'], t => { t.objectStore('tabele').put(x); return x; });
 export const deleteTabel = id => wtx(['tabele', 'inregistrari', 'fisiere'], t => {
   t.objectStore('tabele').delete(id);

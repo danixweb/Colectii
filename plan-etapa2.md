@@ -32,6 +32,7 @@
 | Taburi | **Un singur câmp pe tabel**; primul tab „Toate”, apoi un tab per valoare, la final „(fără valoare)”. Cu valori multiple, înregistrarea apare în fiecare tab. Căutarea, filtrele, gruparea, totalurile, partajarea și exportul lucrează în tabul activ. |
 | Subtabel | **Tabel intern**: creat în interiorul tabelului master, nu apare în lista de tabele a colecției; se șterge / duplică / mută împreună cu master-ul. Legătura se face prin perechi de câmpuri master = copil alese în design. |
 | Editor de formular | **Două machete**: una pentru ecranul telefonului (completare) și una pentru tipărire pe A4 (fișa înregistrării, PDF). |
+| Mod de lucru cu datele | Datele se pot opera **ca acum** (lista + formularul automat) **sau în formularele create** pentru tabel. Un tabel poate avea **mai multe formulare** cu nume (ex. „Completare rapidă”, „Fișă completă”); în design se alege formularul implicit („Automat” = cel de acum), iar în listă și în formular se poate schimba din meniu („Deschide cu…”). Toate formularele lucrează pe aceleași înregistrări, cu aceleași reguli (Necesar, validări, culori, formule). |
 | Imagini în PDF | **În ambele**: în PDF-ul listei (celula se mărește) și în PDF-ul fișei înregistrării. |
 | Google Drive | **Integrare directă** (Google Drive API, OAuth din browser, permisiunea `drive.file`: aplicația vede doar fișierele create de ea). Necesită un Client ID creat o dată în Google Cloud Console (ghid în E8.1). |
 | Ștergere grup (cerința 7) | Se șterg **înregistrările afișate în grup** (respectând căutarea, filtrele și tabul activ); confirmarea arată numărul; se șterg și subtabelele și imaginile lor. |
@@ -47,13 +48,13 @@ Scop: toate cerințele noi folosesc aceleași piese, ca să nu revenim pe acelea
   - store nou `fisiere` `{ id, tabelId, recId, fid, blob, mime, w, h, thumb (blob mic), created }`, indexuri `tabel`, `rec`. Imaginile nu mai stau ca text base64 în înregistrare (listă mai rapidă, spațiu ~25% mai mic).
   - migrare la deschidere: valorile `photo` / `signature` existente (`data:image…`) se mută în `fisiere`, iar în înregistrare rămâne `[idFișier]` (imagine) sau `idFișier` (semnătură).
   - funcții: `saveFile`, `getFile`, `listFilesRec`, `deleteFilesRec`, `deleteFilesTable`; ștergerea înregistrării / tabelului / colecției șterge și fișierele (în aceeași tranzacție).
-- [ ] **E0.2 Modelul extins al câmpului și al tabelului** (`fields.js` – `newField`, `normField`) – toate proprietățile noi definite acum, cu valori implicite, ca fișierele vechi să se deschidă fără modificări:
+- [x] **E0.2 Modelul extins al câmpului și al tabelului** (`fields.js` – `newField`, `normField`, `normTable`, `normColectie`) – *făcut: proprietățile noi au valori implicite; tabelele și colecțiile se completează la citirea din baza de date (`db.js`); testat în `test/model.html`. Conversia câmpurilor vechi cu listă / din alt tabel în `choice` se face în E1.7, odată cu controalele noi.* Toate proprietățile noi definite acum, cu valori implicite, ca fișierele vechi să se deschidă fără modificări:
   - `choice: { src: 'list'|'table', values: [{ v, cat }], cats: [], tref: { cid, tid, fid, names }, multi, style: 'dropdown'|'search'|'radio'|'checkbox'|'chips', orient: 'h'|'v', allowNew, strict, valType: 'text'|'number', show: [...] }`
   - `password: { reveal: 'tap' }`
   - `images: { max: 0 (nelimitat), pdf: { preset, w, h, fit: 'contain'|'cover', perRow } }`
   - `tab: false` (Afișare ca taburi), `rulesRow: false` (Se aplică înregistrării)
   - valori asociate cu poziție: `choice.show: [{ sid, inList, listRow, listAlign, listLabel }]` (înlocuiește `lookup.show: [sid]`)
-  - tabel: `parentTid`, `link: [{ pf, cf }]` (subtabel), `forms: { screen, print }` (machete), `shareTpl` (există)
+  - tabel: `parentTid`, `link: [{ pf, cf }]` (subtabel), `forms: [{ id, name, kind: 'screen'|'print', ... }]` (formulare create), `defForm` (formularul implicit; gol = automat), `shareTpl` (există)
   - colecție: `crypto: { salt, check }` (parola principală)
   - funcție unică `migrateTable(t)` apelată la citirea din baza de date și din fișiere: convertește `list` / `lookup` vechi în `choice`, `lookup.show` în noua formă etc.
 - [ ] **E0.3 Referință la orice tabel din orice colecție** (modul nou `tableref.js`)
@@ -119,16 +120,17 @@ Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca 
 
 ## Faza E4 – Editor de formular: macheta pentru ecran (cerința 10)
 
-- [ ] E4.1 Model `forms.screen = { cols, rowH, snap, gap, items: [{ id, kind: 'field'|'subform'|'text'|'line', fid, x, y, w, h, showLabel, labelPos: 'top'|'left', labelStyle, valueStyle }] }`. Coordonate în unități de grilă pe o lățime de referință de 360 pt, scalate la ecranul telefonului.
+- [ ] E4.0 **Lista formularelor tabelului** (din Design): Formular nou / Redenumește / Duplică / Șterge, alegerea formularului implicit („Automat” rămâne mereu disponibil). În listă: meniul „Deschide cu…” și, opțional, ultimul formular folosit se reține per tabel. În formular: comutare rapidă între formulare fără a pierde modificările nesalvate.
+- [ ] E4.1 Model formular de ecran `{ id, name, kind: 'screen', cols, rowH, snap, gap, items: [{ id, kind: 'field'|'subform'|'text'|'line', fid, x, y, w, h, showLabel, labelPos: 'top'|'left', labelStyle, valueStyle }] }`. Coordonate în unități de grilă pe o lățime de referință de 360 pt, scalate la ecranul telefonului.
 - [ ] E4.2 Ecranul **Editor formular** (din Design): suprafață cu grilă vizibilă; mutare și redimensionare prin atingere/tragere (mânere în colțuri); **Aliniere la grilă** pornit/oprit; **mărimea grilei** personalizată; zoom; anulare / refacere.
 - [ ] E4.3 Panou de proprietăți pentru elementul ales: afișare nume câmp da/nu, poziția numelui (deasupra / stânga), stiluri separate pentru **nume** și **valoare**: font, mărime, îngroșat / cursiv, culoare text, fond, aliniere (stânga / centru / dreapta, sus / mijloc / jos), chenar. „Copiază stilul la…” alte elemente.
 - [ ] E4.4 Elemente suplimentare: text fix (titlu, notă), linie de separare, **subformular** pentru fiecare subtabel (coloane alese, înălțime).
 - [ ] E4.5 „Generează automat” (o coloană / două coloane) și „Revino la formularul automat”; câmpurile noi adăugate în design apar la finalul machetei.
-- [ ] E4.6 Formularul de completare folosește macheta dacă există; validările, culorile, formulele, swipe-ul rămân la fel (controalele din `inputs.js` se refolosesc, doar așezarea diferă).
+- [ ] E4.6 Formularul de completare folosește formularul ales (implicit sau din „Deschide cu…”), iar fără formular creat – formularul automat de acum; validările, culorile, formulele, swipe-ul rămân la fel (controalele din `inputs.js` se refolosesc, doar așezarea diferă).
 
 ## Faza E5 – Macheta pentru tipărire A4 (cerința 10)
 
-- [ ] E5.1 Model `forms.print = { page: 'A4P'|'A4L', margins, grid, items }` în milimetri; același editor ca în E4, cu pagina A4 desenată și riglă în mm.
+- [ ] E5.1 Formular de tipărire (pot fi mai multe, ca la ecran) `{ id, name, kind: 'print', page: 'A4P'|'A4L', margins, grid, items }` în milimetri; același editor ca în E4, cu pagina A4 desenată și riglă în mm.
 - [ ] E5.2 Pornire rapidă: „Copiază macheta ecranului” sau „Generează automat”.
 - [ ] E5.3 Subformularul pe pagină = tabel cu înregistrările copil; continuă pe pagina următoare dacă nu încape.
 
