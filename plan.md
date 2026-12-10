@@ -101,6 +101,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 4.17 **Locație GPS → Google Maps** (cerință adăugată): în formular butonul hartă și în listă valoarea sunt link Google Maps (pe telefon se deschide aplicația); același link apare în textul partajat
 - [x] 4.18 La intrarea într-un câmp de scris (formular, dialoguri) tot conținutul se selectează, ca să se poată scrie direct peste el; atingerile următoare poziționează cursorul normal
 - [x] 4.19 **Valori asociate** (cerință adăugată): la un câmp „din alt tabel” se pot afișa și alte câmpuri ale înregistrării găsite în tabelul sursă (ex. Client → Telefon, Oraș): în Design se bifează cele afișate în listă (apar sub valoare); la partajare, tipărire, PDF și Excel se aleg în dialogul „Alege câmpurile…”
+- [x] 4.20 **Sortare după lună și zi** (cerință adăugată): la câmpurile de tip dată (și dată + oră), în meniul Sortare apare și „– după lună și zi”: ordonare după LL.ZZ fără an (ex. aniversări); la egalitate decide anul; atingerea din nou inversează sensul
 
 ## Faza 5 – Completare date (formular)
 - [x] 5.1 Formular generat dinamic din structura tabelului

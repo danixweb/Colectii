@@ -61,7 +61,9 @@ export function computeRows(t, recs, vs) {
   else {
     const f = t.fields.find(x => x.id === s.fid);
     if (f) {
-      const pairs = rows.map(r => [r, getVal(t, r, f)]);
+      // md: după lună și zi (MM.DD), fără an — ex. aniversări; la egalitate decide anul / ora
+      const md = s.md && DATE_TYPES.includes(f.type);
+      const pairs = rows.map(r => { const v = getVal(t, r, f); return [r, md && !isEmpty(v) ? String(v).slice(5, 10) + '|' + String(v).slice(0, 4) + String(v).slice(10) : v]; });
       pairs.sort((A, B) => {
         const ea = isEmpty(A[1]), eb = isEmpty(B[1]);
         if (ea || eb) return ea && eb ? 0 : ea ? 1 : -1;
@@ -144,6 +146,9 @@ async function filterDialog(t, existing) {
   return ok ? result : null;
 }
 
+const DATE_TYPES = ['date', 'datetime'];
+const sortLabel = (f, s) => `${f.name}${s.md ? ' (lună, zi)' : ''}`;
+
 function sortSheet(t, vs, after) {
   const items = [
     { label: 'Cele mai noi primele', on: !vs.sort, run: () => { vs.sort = null; after(); } },
@@ -151,11 +156,14 @@ function sortSheet(t, vs, after) {
   ];
   for (const f of t.fields) {
     if (['photo', 'signature'].includes(f.type)) continue;
-    const on = vs.sort?.fid === f.id;
-    items.push({
-      label: f.name + (on ? (vs.sort.dir > 0 ? '  ↑ crescător' : '  ↓ descrescător') : ''), on,
-      run: () => { vs.sort = { fid: f.id, dir: on ? -vs.sort.dir : 1 }; after(); },
-    });
+    const variants = DATE_TYPES.includes(f.type) ? [false, true] : [false];
+    for (const md of variants) {
+      const on = vs.sort?.fid === f.id && !!vs.sort.md === md;
+      items.push({
+        label: (md ? `${f.name} – după lună și zi` : f.name) + (on ? (vs.sort.dir > 0 ? '  ↑ crescător' : '  ↓ descrescător') : ''), on,
+        run: () => { vs.sort = { fid: f.id, dir: on ? -vs.sort.dir : 1, ...(md ? { md: true } : {}) }; after(); },
+      });
+    }
   }
   return sheet('Sortează după', items);
 }
@@ -459,7 +467,7 @@ export async function screenLista(ctx, el, tid) {
       h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Elimină filtrul', onclick: () => { vs.filters.splice(i, 1); refresh(); } }, icon('x')))));
     if (vs.sort) {
       const f = t.fields.find(x => x.id === vs.sort.fid);
-      const label = vs.sort.fid === '_seq' ? 'Ordinea adăugării' : f ? `${f.name} ${vs.sort.dir > 0 ? '↑' : '↓'}` : null;
+      const label = vs.sort.fid === '_seq' ? 'Ordinea adăugării' : f ? `${sortLabel(f, vs.sort)} ${vs.sort.dir > 0 ? '↑' : '↓'}` : null;
       if (label) chips.append(h('span', { class: 'chip' }, icon('sort'), h('span', { class: 'tap', onclick: () => sortSheet(t, vs, refresh) }, label),
         h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Sortare implicită', onclick: () => { vs.sort = null; refresh(); } }, icon('x'))));
     }
