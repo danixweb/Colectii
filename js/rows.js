@@ -58,8 +58,13 @@ export function tabList(t, rows, f = tabField(t)) {
       map.get(key).count++;
     }
   }
+  // valorile dintr-o listă: în ordinea listei (cele care nu sunt în listă, după ele)
+  const listed = f.list?.on || f.choice?.on ? (f.list?.values || []).map(x => norm(show({ ...f, list: { on: false } }, x))) : [];
+  const pos = k => { const i = listed.indexOf(k); return i < 0 ? Infinity : i; };
   return [...map.values()].sort((a, b) => {
     if (!a.key || !b.key) return !a.key && !b.key ? 0 : !a.key ? 1 : -1;
+    const pa = pos(a.key), pb = pos(b.key);
+    if (pa !== pb) return pa < pb ? -1 : 1;
     return compareVals(a.value, b.value) || a.label.localeCompare(b.label, 'ro');
   });
 }

@@ -26,10 +26,12 @@ function group(items) {
 }
 
 // Rândurile cardului unui tabel: [[{ f, align, label, title }]]
-export function cardLayout(t) {
+// extra: valorile asociate (câmpuri virtuale); cele cu rând ales intră în grila cardului, celelalte rămân sub câmpul lor
+export function cardLayout(t, extra = []) {
   // câmpul grupat apare în subtitlul grupului, nu și în carduri
   const vis = t.fields.filter(f => f.showInList && !MEDIA.includes(f.type) && !f.group);
-  const fs = vis.length || t.fields.some(f => f.showInList && !f.group) ? vis : t.fields.filter(f => !MEDIA.includes(f.type) && !f.group).slice(0, 3);
+  let fs = vis.length || t.fields.some(f => f.showInList && !f.group) ? vis : t.fields.filter(f => !MEDIA.includes(f.type) && !f.group).slice(0, 3);
+  fs = fs.concat(extra.filter(isPlaced));
   const anyFixed = fs.some(f => rowOf(f.listRow));
   const items = fs.map((f, k) => ({
     f, k, row: rowOf(f.listRow), align: ALIGN_ORDER[f.listAlign] != null ? f.listAlign : 'left',
@@ -40,6 +42,9 @@ export function cardLayout(t) {
   if (rows[0]) rows[0].forEach(it => { it.title = true; });
   return rows;
 }
+
+// Valoare asociată cu poziție proprie în card (rând ales în design)
+export const isPlaced = vf => !!vf?.rel && rowOf(vf.listRow) > 0;
 
 // Bifă pentru Da/Nu afișat „ca casetă de bifare”.
 export const checkMark = on => h('span', { class: 'chk' + (on ? ' on' : ''), role: 'img', 'aria-label': on ? 'Da' : 'Nu' }, on ? icon('check') : null);
@@ -57,7 +62,8 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null, 
       // Da/Nu ca bifă: „Nu” e o bifă goală, deci nu e valoare lipsă
       const box = isCheckbox(f);
       const empty = !sample && !box && isEmpty(v);
-      const colors = sample ? null : recordColors(t, rec, f);
+      // câmpul cu „Se aplică înregistrării” colorează tot cardul, nu doar celula lui
+      const colors = sample || f.rulesRow ? null : recordColors(t, rec, f);
       if (empty && !edit && !colors && row.length === 1 && i > 0) return null; // rând gol: nu ocupă loc
       let content;
       if (sample) content = f.name;
@@ -68,16 +74,16 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null, 
       else if (Array.isArray(v) && f.choice?.on && f.choice.orient === 'v') content = h('span', { class: 'vlist' }, show(f, v));
       else content = show(f, v);
       return h('div', {
-        class: `lc al-${it.align}` + (edit ? ' editable' : '') + (colors ? ' hl' : ''),
+        class: `lc al-${it.align}` + (edit ? ' editable' : '') + (colors ? ' hl' : '') + (f.rel ? ' relcell' : ''),
         style: colors ? `--hl-bg: ${colors.bg}; --hl-fg: ${colors.fg}` : null,
         role: edit ? 'button' : null, tabindex: edit ? '0' : null,
         'aria-label': edit ? `Editează ${f.name}` : null,
         onclick: edit ? e => { e.stopPropagation(); onEdit(f); } : null,
         onkeydown: edit ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onEdit(f); } } : null,
       },
-      it.label && !sample && (!empty || edit) ? h('span', { class: 'k' }, f.name + ': ') : null,
+      it.label && !sample && (!empty || edit) ? h('span', { class: 'k' }, (f.rel ? f.shortName : f.name) + ': ') : null,
       content,
-      relLine(t, rec, rel?.get(f.id), sample));
+      relLine(t, rec, rel?.get(f.id)?.filter(vf => !isPlaced(vf)), sample));
     });
     if (cells.every(c => !c)) return null;
     return h('div', { class: 'lrow' + (i === 0 ? ' ttl' : ' line'), style: `grid-template-columns: repeat(${row.length}, minmax(0, 1fr))` }, cells);

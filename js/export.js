@@ -415,7 +415,7 @@ const waLine = (f, v) => {
 export function waLayoutText(t, rows, desc, fields = null) {
   const gf = groupField(t);
   const want = fields ? new Set(fields.map(f => f.id)) : null;
-  let layout = cardLayout(t);
+  let layout = cardLayout(t, (fields || []).filter(f => f.rel)); // valorile asociate cu rând ales: la locul lor
   if (want) {
     layout = layout.map(row => row.filter(it => want.has(it.f.id))).filter(row => row.length);
     const placed = new Set(layout.flat().map(it => it.f.id));

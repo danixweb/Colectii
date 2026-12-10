@@ -52,16 +52,22 @@ export async function relFields(t, ids) {
       out.set(relId(src.f.id, x.id), multi ? {
         ...x, type: 'text', list: { on: false }, choice: { on: false }, id: relId(src.f.id, x.id), name: `${src.f.name} › ${x.name}`, shortName: x.name,
         rel: { fid: src.f.id, sid: x.id }, showInList: false, group: false, listEdit: false, readOnly: true,
-        totals: {}, rules: [], listRow: '', lookup: { on: false }, relGet: multiGet(x),
+        totals: {}, rules: [], lookup: { on: false }, ...relPos(src.f, x.id), relGet: multiGet(x),
       } : {
         ...x, id: relId(src.f.id, x.id), name: `${src.f.name} › ${x.name}`, shortName: x.name,
         rel: { fid: src.f.id, sid: x.id }, showInList: false, group: false, listEdit: false, readOnly: true,
-        totals: {}, rules: [], listRow: '', lookup: { on: false },
+        totals: {}, rules: [], lookup: { on: false }, ...relPos(src.f, x.id),
         relGet: rec => { const m = find(rec); return m ? getVal(src.st, m, x) : null; },
       });
     }
   }
   return out;
+}
+
+// Poziția în card a unei valori asociate (setată în design): fără rând = sub valoarea câmpului, text mai mic.
+function relPos(f, sid) {
+  const p = f.lookup?.showPos?.[sid] || {};
+  return { listRow: p.listRow || '', listAlign: p.listAlign || 'left', listLabel: p.listLabel ?? true };
 }
 
 // Valorile asociate afișate în listă (setate în Design la câmpul „din alt tabel”): Map(idCâmp -> [câmpuri virtuale])

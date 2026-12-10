@@ -476,3 +476,21 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .iv-nav.prev { left: 6px; top: 50%; transform: translateY(-50%); }
 .iv-nav.next { right: 6px; top: 50%; transform: translateY(-50%); }
 .iv-close { right: 6px; top: 6px; }
+
+/* valori asociate cu poziție proprie în card: tot mai discrete decât câmpurile tabelului */
+.lc.relcell { font-size: .88em; color: var(--muted); }
+.lc.relcell .k { color: var(--muted); }
+.relpick + .relpick { border-top: 1px solid var(--border); }
+.relpos { padding: 4px 0 8px 30px; }
+
+/* taburi după valoarea unui câmp */
+.tabbar { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabbar::-webkit-scrollbar { display: none; }
+.tab { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.tab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.tabn { font-size: 12px; opacity: .75; }
+/* culoarea pe toată înregistrarea */
+.card.rec.hlrow { background: var(--hl-bg); color: var(--hl-fg); border-color: var(--hl-bg); }
+.card.rec.hlrow .muted, .card.rec.hlrow .k, .card.rec.hlrow .relv, .card.rec.hlrow .lc.relcell { color: inherit; opacity: .8; }
+.form.hlform { border-top: 6px solid var(--hl-bg); background: color-mix(in srgb, var(--hl-bg) 18%, transparent); border-radius: var(--radius); padding-top: 8px; }
+.gbar .gtrash { color: var(--muted); }

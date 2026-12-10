@@ -5,7 +5,7 @@ import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState } from './ui.
 import { go, replace, goBack, render as rerender, setHashSilently } from './nav.js';
 import { state, cache, loadTable, viewState } from './state.js';
 import {
-  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts, groupRows, groupField, recordGroupKey, ftype,
+  can, show, toRaw, isEmpty, getVal, isMulti, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts, groupRows, groupField, recordGroupKey, ftype,
 } from './fields.js';
 import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
@@ -15,7 +15,7 @@ import { cardLayout, renderCardRows, renderTotals as renderTotalRows, isCheckbox
 import { recordColors } from './rules.js';
 import { listRelated } from './related.js';
 import { importIntoTable } from './csv.js';
-import { computeView as view } from './rows.js';
+import { computeView as view, tabField } from './rows.js';
 import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
 import { encryptPending, rowsForExport } from './crypto.js';
 
@@ -172,21 +172,30 @@ export async function screenLista(ctx, el, tid) {
   let deb;
   searchInp.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(() => { vs.q = searchInp.value; refresh(); }, 200); });
 
+  const tabsEl = h('div', { class: 'tabbar', role: 'tablist', hidden: true });
   const chips = h('div', { class: 'chips' });
   const countEl = h('div', { class: 'count muted small' });
   const listEl = h('div', { class: 'rlist' });
   const foot = h('div', { class: 'totals', hidden: true });
-  const fabEl = fab(() => go(`#/t/${tid}/r/new`), 'plus', 'Înregistrare nouă');
-  el.append(searchBar, chips, countEl, listEl, foot, fabEl);
+  const tf = tabField(t);
+  // valoarea tabului activ se completează la înregistrarea nouă (ca + de pe bara unui grup)
+  const tabPreset = () => {
+    const tb = tf && vs.tab ? lastTabs?.find(x => x.key === vs.tab) : null;
+    return tb ? { [tf.id]: isMulti(tf) ? [structuredClone(tb.value)] : structuredClone(tb.value) } : null;
+  };
+  const fabEl = fab(() => { state.preset = tabPreset(); go(`#/t/${tid}/r/new`); }, 'plus', 'Înregistrare nouă');
+  el.append(searchBar, tabsEl, chips, countEl, listEl, foot, fabEl);
+  let lastTabs = null;
 
   const addFilter = async () => { const r = await filterDialog(t); if (r) { vs.filters.push(r); refresh(); } };
   // ce se exportă: lista așa cum se vede (căutare + filtre + sortare) sau, în modul selecție, doar cele bifate
   const current = () => computeRows(t, cache.records, vs);
-  const desc = () => [vs.q.trim() ? `căutare „${vs.q.trim()}”` : null, ...vs.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ');
+  const tabName = () => { const tb = tf && vs.tab != null ? lastTabs?.find(x => x.key === vs.tab) : null; return tb ? `${tf.name}: ${tb.label || '(fără valoare)'}` : null; };
+  const desc = () => [tabName(), vs.q.trim() ? `căutare „${vs.q.trim()}”` : null, ...vs.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ');
   // exporturile: parolele rămân „•••••”, sau – la cerere, cu colecția deblocată – apar decriptate
   const askPw = () => confirmBox('Tabelul are câmpuri Parolă. Le incluzi decriptate (în clar) în ce exporți? Altfel apar ca „•••••”.', 'Include parolele');
   const needRows = fn => async () => { const rows = current(); if (!rows.length) return toast('Lista este goală'); return fn(await rowsForExport(t, rows, askPw)); };
-  const filtered = () => (vs.filters.length || vs.q.trim() ? ' (lista filtrată)' : '');
+  const filtered = () => (vs.filters.length || vs.q.trim() || (tf && vs.tab != null) ? ' (lista filtrată)' : '');
 
   // ---- Selecție: înregistrările bifate se partajează / tipăresc / exportă / șterg
   let sel = null; // Set cu id-urile bifate; null = mod normal
@@ -288,10 +297,11 @@ export async function screenLista(ctx, el, tid) {
   ctx.destroy = () => io?.disconnect();
   const visible = t.fields.filter(f => f.showInList);
   const photoF = (visible.length ? visible : t.fields.slice(0, 3)).find(f => f.type === 'photo');
-  const layout = cardLayout(t);
-  const rel = await listRelated(t); // valori asociate din tabelele sursă, afișate sub câmpurile „din alt tabel”
+  const rel = await listRelated(t); // valori asociate din tabelele sursă: sub câmpul lor sau pe rândul ales în design
+  const layout = cardLayout(t, [...rel.values()].flat());
   REL.set(t, [...rel.values()].flat());
   const gf = groupField(t);
+  const rowF = t.fields.find(f => f.rulesRow && f.rules?.length) || null;
 
   // alt = fond alternant (pentru urmărirea ușoară a rândurilor)
   function card(r, alt = false) {
@@ -311,8 +321,10 @@ export async function screenLista(ctx, el, tid) {
       renderTotals();
     };
     const on = !!sel && sel.has(r.id);
+    const rc = rowF ? recordColors(t, r, rowF) : null; // culoarea pe toată înregistrarea
     const el = h('div', {
-      class: 'card rec tap' + (on ? ' sel' : '') + (alt ? ' alt' : ''),
+      class: 'card rec tap' + (on ? ' sel' : '') + (alt ? ' alt' : '') + (rc ? ' hlrow' : ''),
+      style: rc ? `--hl-bg: ${rc.bg}; --hl-fg: ${rc.fg}` : null,
       'aria-pressed': sel ? String(on) : null,
       onclick: () => {
         if (Date.now() - pressEnd < 500) return; // clicul de după apăsarea lungă
@@ -383,14 +395,47 @@ export async function screenLista(ctx, el, tid) {
       onclick: e => {
         e.stopPropagation();
         vs.activeGroup = g.key;
-        state.preset = g.key ? { [gf.id]: structuredClone(g.value) } : null;
+        const p = { ...(tabPreset() || {}), ...(g.key ? { [gf.id]: structuredClone(g.value) } : {}) };
+        state.preset = Object.keys(p).length ? p : null;
         go(`#/t/${tid}/r/new`);
       },
-    }, icon('plus')));
+    }, icon('plus')),
+    // coșul: șterge înregistrările afișate în grup (cu filtrele, căutarea și tabul actual)
+    sel ? null : h('button', {
+      type: 'button', class: 'icon-btn gtrash', 'aria-label': `Șterge înregistrările din „${label}”`, title: `Șterge înregistrările din „${label}”`,
+      onclick: e => { e.stopPropagation(); deleteGroup(g, label); },
+    }, icon('trash')));
     bar._g = g;
     bar._closed = closed;
     return bar;
   }
+
+  async function deleteGroup(g, label) {
+    const n = g.rows.length;
+    const extra = vs.filters.length || vs.q.trim() || (tf && vs.tab != null) ? ' (doar cele afișate acum, cu filtrele actuale)' : '';
+    if (!(await confirmBox(`Ștergi ${n === 1 ? 'înregistrarea' : `cele ${n} înregistrări`} din grupul „${label}”${extra}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+    const ids = new Set(g.rows.map(r => r.id));
+    await db.deleteInregMany([...ids]);
+    cache.records = cache.records.filter(r => !ids.has(r.id));
+    if (vs.activeGroup === g.key) vs.activeGroup = null;
+    toast(n === 1 ? 'O înregistrare ștearsă' : `${n} înregistrări șterse`);
+    refresh();
+  }
+
+  function renderTabs(v) {
+    lastTabs = v.tabs;
+    tabsEl.hidden = !v.tabs;
+    if (!v.tabs) return;
+    const all = searchAndFilterCount;
+    const btn = (key, label, n) => h('button', {
+      type: 'button', role: 'tab', class: 'tab' + (v.tab === key ? ' on' : ''), 'aria-selected': String(v.tab === key),
+      onclick: () => { vs.tab = key; vs.activeGroup = null; refresh(); },
+    }, label, h('span', { class: 'tabn' }, String(n)));
+    tabsEl.replaceChildren(btn(null, 'Toate', all()), ...v.tabs.map(x => btn(x.key, x.label || '(fără valoare)', x.count)));
+    requestAnimationFrame(() => tabsEl.querySelector('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }));
+  }
+  // numărul de înregistrări din „Toate” (căutare + filtre, fără tab)
+  const searchAndFilterCount = () => computeView(t, cache.records, { ...vs, tab: null }).rows.length;
 
   function setActiveGroup(key) {
     vs.activeGroup = key;
@@ -467,7 +512,10 @@ export async function screenLista(ctx, el, tid) {
   }
 
   function refresh() {
-    const rows = computeRows(t, cache.records, vs);
+    const v = computeView(t, cache.records, vs);
+    if (vs.tab != null && v.tab == null) vs.tab = null; // tabul ales nu mai există
+    const rows = v.rows;
+    renderTabs(v);
     state.order[tid] = rows.map(r => r.id);
     renderChips();
     const total = cache.records.length;
@@ -681,6 +729,12 @@ export async function screenForm(ctx, el, tid, rid) {
     for (const c of ctrls) {
       if (!c.f.rules?.length) continue;
       const col = recordColors(t, tmp, c.f);
+      // „Se aplică înregistrării”: culoarea marchează tot formularul (bandă sus + fond discret)
+      if (c.f.rulesRow) {
+        form.classList.toggle('hlform', !!col);
+        if (col) { form.style.setProperty('--hl-bg', col.bg); form.style.setProperty('--hl-fg', col.fg); }
+        continue;
+      }
       c.row.classList.toggle('hl', !!col);
       if (col) { c.row.style.setProperty('--hl-bg', col.bg); c.row.style.setProperty('--hl-fg', col.fg); }
     }

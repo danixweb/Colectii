@@ -2,6 +2,7 @@
 // Paginile A4 se desenează pe canvas cu fonturile sistemului (diacriticele ies corect)
 // și se pun ca imagini JPEG într-un fișier PDF scris aici, fără bibliotecă.
 import { show, getVal, computeTotals, ftype } from './fields.js';
+import { recordColors } from './rules.js';
 
 const PX = 5;                       // pixeli pe milimetru (~127 dpi)
 const PT = 0.3528 * PX;             // pixeli pe punct tipografic
@@ -115,13 +116,15 @@ export async function renderPdfPages({ title, meta, footer, fields, rows, t, tot
 
   // --- desenare, pagină cu pagină (fiecare devine imediat JPEG, ca să nu țină multă memorie)
   const xs = widths.reduce((a, w, k) => { a.push(a[k] + w); return a; }, [M]);
-  const drawCells = (lines, yy, hh, bold) => {
+  // culoarea pe toată înregistrarea (regulile câmpului cu „Se aplică înregistrării”)
+  const rowF = t?.fields.find(f => f.rulesRow && f.rules?.length);
+  const drawCells = (lines, yy, hh, bold, fg = null) => {
     font(fs, bold);
     lines.forEach((ls, k) => {
       const num = cols[k].num;
       g.textAlign = num ? 'right' : 'left';
       const x = num ? xs[k + 1] - padX : xs[k] + padX;
-      g.fillStyle = k === 0 && !bold ? '#777' : '#111';
+      g.fillStyle = fg || (k === 0 && !bold ? '#777' : '#111');
       ls.forEach((l, n) => g.fillText(l, x, yy + padY + n * LH));
     });
     g.textAlign = 'left';
@@ -142,8 +145,9 @@ export async function renderPdfPages({ title, meta, footer, fields, rows, t, tot
         g.fillStyle = '#e6ecf4'; g.fillRect(M, it.y, cw, headH);
         drawCells(headLines, it.y, headH, true);
       } else if (it.kind === 'row') {
-        if (it.i % 2) { g.fillStyle = '#f6f8fb'; g.fillRect(M, it.y, cw, it.h); }
-        drawCells(it.lines, it.y, it.h, false);
+        const rc = rowF ? recordColors(t, rows[it.i], rowF) : null;
+        if (rc) { g.fillStyle = rc.bg; g.fillRect(M, it.y, cw, it.h); } else if (it.i % 2) { g.fillStyle = '#f6f8fb'; g.fillRect(M, it.y, cw, it.h); }
+        drawCells(it.lines, it.y, it.h, false, rc?.fg);
       } else if (it.kind === 'tothead') {
         g.fillStyle = '#111'; font(fs * 1.15, true); g.fillText('Totaluri', M, it.y);
       } else if (it.kind === 'tot') {

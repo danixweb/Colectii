@@ -11,6 +11,7 @@ import { ALIGNS, MAX_ROWS, cardLayout, renderCardRows, renderTotals } from './la
 import { ruleOps, ruleValueField, ruleLabel, DEFAULT_COLORS } from './rules.js';
 import { allTables, findTable, fillRefNames, tableLabel, tableSelect } from './tableref.js';
 import { PDF_PRESETS, pdfSize } from './media.js';
+import { listRelated } from './related.js';
 
 export function notFound(ctx, el) {
   ctx.setTitle('Negăsit');
@@ -32,9 +33,10 @@ export async function screenDesign(ctx, el, tid) {
     // previzualizare: cum arată un card din listă și totalurile (după pozițiile stabilite)
     const last = cache.records.reduce((m, r) => (!m || (r.seq || 0) > (m.seq || 0) ? r : m), null);
     const tot = computeTotals(t, cache.records);
+    const pvRel = await listRelated(t); // valorile asociate (sub câmp sau pe rândul lor)
     el.append(h('div', { class: 'preview' },
       h('div', { class: 'muted small' }, last ? 'Cum arată în listă (ultima înregistrare):' : 'Cum arată în listă:'),
-      h('div', { class: 'card rec' }, h('div', { class: 'grow' }, renderCardRows(t, last || { data: {} }, cardLayout(t), { sample: !last }))),
+      h('div', { class: 'card rec' }, h('div', { class: 'grow' }, renderCardRows(t, last || { data: {} }, cardLayout(t, [...pvRel.values()].flat()), { sample: !last, rel: pvRel }))),
       tot.length ? h('div', { class: 'totals-pv' }, renderTotals(tot)) : null));
   }
   const list = h('div', { class: 'flist' });
@@ -178,8 +180,8 @@ export async function screenCamp(ctx, el, tid, fid) {
     'Valori existente': () => (fd.suggest ? 'sugerează' : ''),
     'Valoare implicită (la înregistrare nouă)': () => (fd.def.mode !== 'none' ? (DEF_LABELS[fd.def.mode] || '').toLowerCase() : ''),
     'Validare': () => yes(fd.min !== '' && `min ${fd.min}`, fd.max !== '' && `max ${fd.max}`, fd.maxLength !== '' && `max. ${fd.maxLength} caractere`),
-    'Afișare': () => yes(fd.showInList ? 'în listă' : 'ascuns în listă', +fd.listRow >= 1 && `rândul ${fd.listRow}`, fd.group && 'grupat', fd.listEdit && 'editabil în listă'),
-    'Evidențiere cu culori': () => (fd.rules?.length ? `${fd.rules.length} ${fd.rules.length === 1 ? 'regulă' : 'reguli'}` : ''),
+    'Afișare': () => yes(fd.showInList ? 'în listă' : 'ascuns în listă', +fd.listRow >= 1 && `rândul ${fd.listRow}`, fd.group && 'grupat', fd.tab && 'taburi', fd.listEdit && 'editabil în listă'),
+    'Evidențiere cu culori': () => (fd.rules?.length ? `${fd.rules.length} ${fd.rules.length === 1 ? 'regulă' : 'reguli'}` + (fd.rulesRow ? ', pe înregistrare' : '') : ''),
     'Imagini': () => yes(+fd.images.max > 0 ? `max. ${fd.images.max}` : 'oricâte', (PDF_PRESETS.find(p => p[0] === fd.images.pdf.preset)?.[1] || '').split(' (')[0].replace(/ \d.*$/, '') + (fd.images.pdf.preset === 'custom' ? ` ${pdfSize(fd).w} × ${pdfSize(fd).h} mm` : '')),
     'Totaluri la finalul listei': () => yes(...Object.entries(fd.totals).filter(([, v]) => v).map(([k]) => ({ count: 'Count', sum: 'Sum', avg: 'AVG', min: 'Min', max: 'Max' })[k])),
   };
@@ -359,17 +361,29 @@ export async function screenCamp(ctx, el, tid, fid) {
           srcField && !['autonumber', 'formula'].includes(srcField.type)
             ? swRow(`Permite adăugarea unei valori noi în „${src.name}” la completare (buton +)`, L, 'allowAdd') : null,
           src && srcField && srcFields.length > 1 ? fieldRow('Afișează în listă și (valori asociate)', h('div', { class: 'fieldpick' },
-            srcFields.filter(x => x.id !== L.fid).map(x => h('label', { class: 'pickrow' },
-              h('input', {
-                type: 'checkbox', class: 'cbox', checked: (L.show || []).includes(x.id),
-                onchange: e => {
-                  const on = new Set(L.show || []);
-                  if (e.target.checked) on.add(x.id); else on.delete(x.id);
-                  L.show = srcFields.filter(y => on.has(y.id)).map(y => y.id);
-                },
-              }),
-              h('span', { class: 'grow' }, x.name))))) : null,
-          src && srcField && srcFields.length > 1 ? h('p', { class: 'muted small' }, 'Valorile bifate se iau din înregistrarea din „' + src.name + '” cu aceeași valoare și apar sub câmp în listă. La partajare, tipărire și PDF le poți alege din „Alege câmpurile…”.') : null,
+            srcFields.filter(x => x.id !== L.fid).map(x => {
+              const on = (L.show || []).includes(x.id);
+              L.showPos = L.showPos || {};
+              // poziția în card: fără rând = sub valoarea câmpului, text mai mic (ca înainte)
+              const pos = on ? (L.showPos[x.id] = { listRow: '', listAlign: 'left', listLabel: true, ...(L.showPos[x.id] || {}) }) : null;
+              return h('div', { class: 'relpick' },
+                h('label', { class: 'pickrow' },
+                  h('input', {
+                    type: 'checkbox', class: 'cbox', checked: on,
+                    onchange: e => {
+                      const set = new Set(L.show || []);
+                      if (e.target.checked) set.add(x.id); else set.delete(x.id);
+                      L.show = srcFields.filter(y => set.has(y.id)).map(y => y.id);
+                      draw();
+                    },
+                  }),
+                  h('span', { class: 'grow' }, x.name)),
+                pos ? h('div', { class: 'relpos' },
+                  fieldRow('Rândul în card', rowSelect(pos, 'listRow', 'listAlign', f => f.showInList)),
+                  fieldRow('Poziția pe rând', segAlign(pos, 'listAlign')),
+                  swRow('Arată numele lângă valoare', pos, 'listLabel')) : null);
+            }))) : null,
+          src && srcField && srcFields.length > 1 ? h('p', { class: 'muted small' }, 'Valorile bifate se iau din înregistrarea din „' + src.name + '” cu aceeași valoare. Fără rând ales apar sub câmp, cu text mai mic; cu rând ales se așază în card ca orice câmp (tot mai discret). La partajare, tipărire și PDF le poți alege din „Alege câmpurile…”.') : null,
           src && srcField ? h('p', { class: 'muted small' }, `Valorile se iau din „${tableLabel(src, t.colectieId, all)} › ${srcField.name}”. Valoarea aleasă se copiază în câmp.`) : null);
       }
       out.push(s);
@@ -550,6 +564,10 @@ export async function screenCamp(ctx, el, tid, fid) {
       const other = t.fields.find(f => f.group && f.id !== fd.id);
       disp.push(swRow('Grupat (în listă: subtitlu pentru fiecare valoare, cu buton +)', fd, 'group', draw),
         fd.group && other ? h('p', { class: 'muted small' }, `Gruparea după „${other.name}” se va înlocui cu aceasta (un singur câmp grupat pe tabel).`) : null);
+      // taburi: o filă pentru fiecare valoare a câmpului (un singur câmp pe tabel)
+      const otherTab = t.fields.find(f => f.tab && f.id !== fd.id);
+      disp.push(swRow('Afișare ca taburi (în listă: o filă pentru fiecare valoare)', fd, 'tab', draw),
+        fd.tab && otherTab ? h('p', { class: 'muted small' }, `Taburile după „${otherTab.name}” se vor înlocui cu acestea (un singur câmp cu taburi pe tabel).`) : null);
     }
     out.push(sec('Afișare', ...disp));
 
@@ -567,7 +585,11 @@ export async function screenCamp(ctx, el, tid, fid) {
     out.push(sec('Evidențiere cu culori',
       h('p', { class: 'muted small' }, 'Fondul și textul valorii se colorează în listă și în formular când este îndeplinită o condiție. Dacă sunt mai multe reguli, se aplică prima îndeplinită.'),
       fd.rules.length ? rulesBox : null,
-      h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const nr = await ruleDialog(fd); if (nr) { fd.rules.push(nr); draw(); } } }, icon('plus'), 'Adaugă regulă')));
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const nr = await ruleDialog(fd); if (nr) { fd.rules.push(nr); draw(); } } }, icon('plus'), 'Adaugă regulă'),
+      // culoarea se aplică întregii înregistrări (card, PDF, formular) – un singur câmp pe tabel
+      fd.rules.length ? swRow('Se aplică înregistrării (tot rândul primește culoarea)', fd, 'rulesRow', draw) : null,
+      fd.rules.length && fd.rulesRow && t.fields.some(f => f.rulesRow && f.id !== fd.id)
+        ? h('p', { class: 'muted small' }, `Culoarea pe înregistrare de la „${t.fields.find(f => f.rulesRow && f.id !== fd.id).name}” se va înlocui cu aceasta (un singur câmp pe tabel).`) : null));
 
     if (T === 'autonumber') {
       out.push(sec('Auto-număr', h('p', { class: 'muted small' }, 'Fiecare înregistrare nouă primește automat următorul număr (1, 2, 3…). Înregistrările existente vor fi numerotate în ordinea adăugării.')));
@@ -690,6 +712,10 @@ export async function screenCamp(ctx, el, tid, fid) {
     else t.fields[t.fields.findIndex(f => f.id === fd.id)] = fd;
     // un singur câmp grupat pe tabel
     if (fd.group) t.fields.forEach(f => { if (f.id !== fd.id) f.group = false; });
+    if (['photo', 'signature', 'password'].includes(fd.type)) fd.tab = false;
+    if (fd.tab) t.fields.forEach(f => { if (f.id !== fd.id) f.tab = false; });
+    if (!fd.rules?.length) fd.rulesRow = false;
+    if (fd.rulesRow) t.fields.forEach(f => { if (f.id !== fd.id) f.rulesRow = false; });
     await db.saveTabel(t);
     if (changed.size) await db.saveInregMany([...changed]);
     done = true;
