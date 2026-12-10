@@ -138,6 +138,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 8.4 Export PDF (listă filtrată + totaluri; prin ecran de tipărire optimizat „Salvează ca PDF”)
 - [x] 8.5 Partajare ca text adaptat pentru WhatsApp (*bold*, liste, totaluri) prin Web Share; fallback copiere în clipboard
 - [x] 8.6 Partajare o singură înregistrare ca text
+- [x] 8.7 **Selectarea înregistrărilor** (cerință adăugată): mod selecție din meniu sau prin apăsare lungă pe card; bife pe carduri, „selectează tot”, totaluri pe selecție; doar cele selectate se partajează, se tipăresc, se exportă sau se șterg; Înapoi iese din selecție
 
 ## Faza 9 – Șabloane
 - [x] 9.1 Duplicare tabel (doar structură sau structură + date)

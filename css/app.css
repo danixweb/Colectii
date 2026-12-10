@@ -337,3 +337,9 @@ input.cbox { width: 26px; height: 26px; min-height: 0; padding: 0; margin: 0; fl
 .lc.editable:active, .lc.editable:focus-visible { background: var(--surface3); outline: none; }
 .lc.editable .chk { text-decoration: none; }
 .lrow .lc.editable .chk { min-width: 22px; min-height: 22px; }
+
+/* ---- Selecție în listă */
+.rec { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.selecting .rec { gap: 12px; }
+.selecting .rec > .chk { margin-top: 2px; }
+.rec.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }

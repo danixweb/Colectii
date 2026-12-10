@@ -10,7 +10,7 @@ import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
 import { notFound } from './design.js';
 import * as ex from './export.js';
-import { cardLayout, renderCardRows, renderTotals as renderTotalRows, isCheckbox } from './layout.js';
+import { cardLayout, renderCardRows, renderTotals as renderTotalRows, isCheckbox, checkMark } from './layout.js';
 import { importIntoTable } from './csv.js';
 
 // ================= Filtre și sortare =================
@@ -182,30 +182,108 @@ export async function screenLista(ctx, el, tid) {
   const countEl = h('div', { class: 'count muted small' });
   const listEl = h('div', { class: 'rlist' });
   const foot = h('div', { class: 'totals', hidden: true });
-  el.append(searchBar, chips, countEl, listEl, foot, fab(() => go(`#/t/${tid}/r/new`), 'plus', 'Înregistrare nouă'));
+  const fabEl = fab(() => go(`#/t/${tid}/r/new`), 'plus', 'Înregistrare nouă');
+  el.append(searchBar, chips, countEl, listEl, foot, fabEl);
 
   const addFilter = async () => { const r = await filterDialog(t); if (r) { vs.filters.push(r); refresh(); } };
-  // ce se exportă: lista așa cum se vede (căutare + filtre + sortare)
+  // ce se exportă: lista așa cum se vede (căutare + filtre + sortare) sau, în modul selecție, doar cele bifate
   const current = () => computeRows(t, cache.records, vs);
   const desc = () => [vs.q.trim() ? `căutare „${vs.q.trim()}”` : null, ...vs.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ');
   const needRows = fn => () => { const rows = current(); if (!rows.length) return toast('Lista este goală'); return fn(rows); };
   const filtered = () => (vs.filters.length || vs.q.trim() ? ' (lista filtrată)' : '');
-  ctx.setActions([
-    { icon: 'search', label: 'Caută', run: () => { vs.searchOpen = true; searchBar.hidden = false; searchInp.focus(); } },
-    { icon: 'filter', label: 'Filtru', run: addFilter },
-    { icon: 'sort', label: 'Sortare', run: () => sortSheet(t, vs, refresh) },
-    {
-      icon: 'more', label: 'Meniu', run: () => sheet(t.name, [
-        { label: 'Partajează ca text (WhatsApp)' + filtered(), icon: 'share', run: needRows(rows => ex.shareList(t, rows, desc())) },
-        { label: 'Export Excel (.xlsx)' + filtered(), icon: 'download', run: needRows(rows => ex.exportXlsx(t, rows)) },
-        { label: 'Export CSV' + filtered(), icon: 'download', run: needRows(rows => ex.exportCsv(t, rows)) },
-        { label: 'Tipărește / PDF' + filtered(), icon: 'save', run: needRows(rows => ex.printList(t, rows, desc())) },
-        { label: 'Importă CSV în acest tabel…', icon: 'upload', run: async () => { if (await importIntoTable(t, cache.records)) rerender(); } },
-        { label: 'Design tabel', icon: 'design', run: design },
-        vs.filters.length || vs.q ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
-      ]),
-    },
-  ]);
+
+  // ---- Selecție: înregistrările bifate se partajează / tipăresc / exportă / șterg
+  let sel = null; // Set cu id-urile bifate; null = mod normal
+  let pressEnd = 0;
+  const selRows = () => current().filter(r => sel.has(r.id));
+  const needSel = fn => () => { const rows = selRows(); if (!rows.length) return toast('Selectează cel puțin o înregistrare'); return fn(rows); };
+  const selDesc = () => 'selecție';
+
+  function normalActions() {
+    ctx.setTitle(t.name);
+    ctx.setActions([
+      { icon: 'search', label: 'Caută', run: () => { vs.searchOpen = true; searchBar.hidden = false; searchInp.focus(); } },
+      { icon: 'filter', label: 'Filtru', run: addFilter },
+      { icon: 'sort', label: 'Sortare', run: () => sortSheet(t, vs, refresh) },
+      {
+        icon: 'more', label: 'Meniu', run: () => sheet(t.name, [
+          { label: 'Selectează înregistrări (partajare, tipărire)…', icon: 'check', run: () => enterSel() },
+          { label: 'Partajează ca text (WhatsApp)' + filtered(), icon: 'share', run: needRows(rows => ex.shareList(t, rows, desc())) },
+          { label: 'Export Excel (.xlsx)' + filtered(), icon: 'download', run: needRows(rows => ex.exportXlsx(t, rows)) },
+          { label: 'Export CSV' + filtered(), icon: 'download', run: needRows(rows => ex.exportCsv(t, rows)) },
+          { label: 'Tipărește / PDF' + filtered(), icon: 'save', run: needRows(rows => ex.printList(t, rows, desc())) },
+          { label: 'Importă CSV în acest tabel…', icon: 'upload', run: async () => { if (await importIntoTable(t, cache.records)) rerender(); } },
+          { label: 'Design tabel', icon: 'design', run: design },
+          vs.filters.length || vs.q ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
+        ]),
+      },
+    ]);
+  }
+
+  function selActions() {
+    const n = sel.size;
+    ctx.setTitle(n === 1 ? '1 selectată' : `${n} selectate`);
+    ctx.setActions([
+      { icon: 'check', label: 'Selectează tot / nimic', run: toggleAll },
+      { icon: 'share', label: 'Partajează selecția', run: needSel(rows => ex.shareList(t, rows, selDesc())) },
+      {
+        icon: 'more', label: 'Meniu selecție', run: () => sheet(n === 1 ? '1 înregistrare selectată' : `${n} înregistrări selectate`, [
+          { label: 'Partajează ca text (WhatsApp)', icon: 'share', run: needSel(rows => ex.shareList(t, rows, selDesc())) },
+          { label: 'Tipărește / PDF', icon: 'save', run: needSel(rows => ex.printList(t, rows, selDesc())) },
+          { label: 'Export Excel (.xlsx)', icon: 'download', run: needSel(rows => ex.exportXlsx(t, rows)) },
+          { label: 'Export CSV', icon: 'download', run: needSel(rows => ex.exportCsv(t, rows)) },
+          { label: allSelected() ? 'Deselectează tot' : 'Selectează tot', icon: 'check', run: toggleAll },
+          { label: 'Șterge înregistrările selectate', icon: 'trash', danger: true, run: needSel(deleteSel) },
+          { label: 'Ieși din selecție', icon: 'x', run: exitSel },
+        ]),
+      },
+    ]);
+  }
+
+  const allSelected = () => { const rows = current(); return rows.length > 0 && rows.every(r => sel.has(r.id)); };
+  // redesenează cardurile deja afișate, fără a pierde poziția în listă
+  const redrawCards = () => listEl.querySelectorAll('.card.rec').forEach(c => c.replaceWith(card(c._rec)));
+  function selChanged() {
+    selActions();
+    const rows = current();
+    countEl.textContent = `${sel.size} selectate din ${rows.length} înregistrări`;
+    renderTotals(sel.size ? selRows() : rows);
+  }
+  function enterSel(firstId) {
+    sel = new Set(firstId ? [firstId] : []);
+    fabEl.hidden = true;
+    el.classList.add('selecting');
+    redrawCards();
+    selChanged();
+  }
+  function exitSel() {
+    sel = null;
+    fabEl.hidden = false;
+    el.classList.remove('selecting');
+    normalActions();
+    redrawCards();
+    const rows = current();
+    countEl.textContent = rows.length === cache.records.length ? `${rows.length} înregistrări` : `${rows.length} din ${cache.records.length} înregistrări`;
+    renderTotals(rows);
+  }
+  function toggleAll() {
+    if (allSelected()) sel.clear(); else current().forEach(r => sel.add(r.id));
+    redrawCards();
+    selChanged();
+  }
+  async function deleteSel(rows) {
+    if (!(await confirmBox(`Ștergi ${rows.length === 1 ? 'înregistrarea selectată' : `cele ${rows.length} înregistrări selectate`}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+    for (const r of rows) await db.deleteInreg(r.id);
+    const ids = new Set(rows.map(r => r.id));
+    cache.records = cache.records.filter(r => !ids.has(r.id));
+    toast(rows.length === 1 ? 'Înregistrare ștearsă' : `${rows.length} înregistrări șterse`);
+    sel = null; fabEl.hidden = false; el.classList.remove('selecting');
+    normalActions();
+    refresh();
+  }
+  // Înapoi (bara de sus sau telefonul) iese întâi din selecție
+  ctx.canLeave = () => { if (sel) { exitSel(); return false; } return true; };
+  normalActions();
 
   let io = null;
   ctx.destroy = () => io?.disconnect();
@@ -221,11 +299,44 @@ export async function screenLista(ctx, el, tid) {
       el.replaceWith(card(r));
       renderTotals(computeRows(t, cache.records, vs));
     };
-    const el = h('div', { class: 'card rec tap', onclick: () => go(`#/t/${tid}/r/${r.id}`) },
-      h('div', { class: 'grow' },
-        renderCardRows(t, r, layout, { onEdit }),
-        isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
-      img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
+    const on = !!sel && sel.has(r.id);
+    const el = h('div', {
+      class: 'card rec tap' + (on ? ' sel' : ''),
+      'aria-pressed': sel ? String(on) : null,
+      onclick: () => {
+        if (Date.now() - pressEnd < 500) return; // clicul de după apăsarea lungă
+        if (!sel) return go(`#/t/${tid}/r/${r.id}`);
+        if (on) sel.delete(r.id); else sel.add(r.id);
+        el.replaceWith(card(r));
+        selChanged();
+      },
+    },
+    sel ? checkMark(on) : null,
+    h('div', { class: 'grow' },
+      renderCardRows(t, r, layout, { onEdit: sel ? null : onEdit }),
+      isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
+    img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
+    el._rec = r;
+    // apăsare lungă pe un card: intră în modul selecție cu acel card bifat
+    if (!sel) {
+      let timer = null, sx = 0, sy = 0;
+      const cancel = () => { clearTimeout(timer); timer = null; };
+      el.addEventListener('pointerdown', e => {
+        sx = e.clientX; sy = e.clientY;
+        timer = setTimeout(() => {
+          timer = null;
+          pressEnd = Date.now() + 10000;
+          // cardul se înlocuiește; ridicarea degetului se prinde la nivelul documentului
+          document.addEventListener('pointerup', () => { pressEnd = Date.now(); }, { once: true });
+          navigator.vibrate?.(30);
+          enterSel(r.id);
+        }, 550);
+      });
+      el.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); });
+      el.addEventListener('pointerup', cancel);
+      el.addEventListener('pointercancel', cancel);
+      el.addEventListener('contextmenu', e => e.preventDefault());
+    }
     return el;
   }
 
@@ -282,6 +393,7 @@ export async function screenLista(ctx, el, tid) {
     countEl.textContent = rows.length === total ? `${total} înregistrări` : `${rows.length} din ${total} înregistrări`;
     renderRows(rows);
     renderTotals(rows);
+    if (sel) selChanged();
   }
   refresh();
 }
