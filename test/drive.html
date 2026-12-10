@@ -174,7 +174,7 @@ try {
   await wait(400);
   const d = fr.contentDocument;
   const subs = [...d.querySelectorAll('#view .colcard .cc-sub')].map(x => x.textContent);
-  ok(subs.some(x => /Drive: \d\d\.\d\d\.\d{4}/.test(x)), 'cardul colecției arată data copiei din Drive');
+  ok(subs.some(x => /salvată azi \d\d:\d\d/.test(x)), 'cardul colecției arată data copiei din Drive: ' + subs.join(' | '));
   d.querySelector('#topActions button')?.click(); await wait(300);
   ok([...d.querySelectorAll('.sheet-item')].some(b => b.textContent === 'Google Drive…'), 'meniul Colecții: Google Drive…');
   [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Google Drive…')?.click(); await wait(400);

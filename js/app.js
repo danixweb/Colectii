@@ -10,7 +10,8 @@ import { screenFormEdit } from './formeditor.js';
 import { screenImport, startCsvImport } from './csv.js';
 import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
-import { duplicateCollection, duplicateTable, moveTable } from './serialize.js';
+import { duplicateCollection, duplicateTable, moveTable, importTable } from './serialize.js';
+import { PREDEFINED, myTemplates, saveAsTemplate, deleteTemplate, templateJson } from './templates.js';
 import { migrateImages } from './media.js';
 import { isUnlocked, lock } from './crypto.js';
 import { bioDisable } from './biometric.js';
@@ -51,7 +52,7 @@ async function screenColectii(ctx, el) {
       h('button', { type: 'button', class: 'icon-btn cc-menu', 'aria-label': 'Opțiuni', onclick: e => { e.stopPropagation(); colMenu(c); } }, icon('more'))),
     h('div', { class: 'cc-ttl' }, c.name),
     h('div', { class: 'cc-sub' }, plural(n, 'tabel', 'tabele')),
-    lb ? h('div', { class: 'cc-sub cc-drive' }, 'Drive: ' + backup.fmtWhen(lb)) : null));
+    lb ? h('div', { class: 'cc-sub cc-drive', title: 'Ultima copie în Google Drive: ' + backup.fmtWhen(lb) }, icon('cloud'), 'salvată ' + backup.fmtShort(lb)) : null));
   }
   if (cols.length) el.append(grid);
   el.append(fab(async () => {
@@ -124,6 +125,7 @@ async function screenTabele(ctx, el, cid) {
         { label: 'Duplică cu date', icon: 'copy', run: () => duplicateTabel(t, true) },
         { label: 'Duplică în altă colecție…', icon: 'copy', run: () => copyToCollection(t) },
         { label: 'Salvează tabelul (fișier)…', icon: 'save', run: () => files.saveTable(t) },
+        { label: 'Salvează ca șablon…', icon: 'save', run: () => saveTemplate(t) },
         { label: 'Mută în altă colecție…', icon: 'folder', run: () => moveToCollection(t, n) },
         { label: 'Șterge tabelul', icon: 'trash', danger: true, run: () => deleteTabel(t, n) },
       ]),
@@ -133,13 +135,45 @@ async function screenTabele(ctx, el, cid) {
     const tot = n ? await cardTotalsEl(t).catch(() => null) : null;
     if (tot) card.querySelector('.grow').append(tot);
   }
-  el.append(fab(async () => {
-    const name = await promptBox('Tabel nou', '', { placeholder: 'Nume tabel', okLabel: 'Creează' });
-    if (!name) return;
+  el.append(fab(() => newTable(cid, all, tabs), 'plus', 'Tabel nou'));
+}
+
+// Tabel nou: gol (se deschide designul) sau dintr-un șablon (predefinit ori din șabloanele mele).
+async function newTable(cid, all, tabs) {
+  const mine = myTemplates();
+  const it = await sheet('Tabel nou', [
+    { label: 'Tabel gol (aleg eu câmpurile)', icon: 'design', value: 'empty' },
+    ...PREDEFINED.map(p => ({ label: p.name, sub: p.desc, icon: p.icon, value: p })),
+    ...mine.map(m => ({
+      label: m.name, sub: 'Șablonul meu', icon: 'save', value: m,
+      aside: { icon: 'trash', label: `Șterge șablonul „${m.name}”`, run: async () => {
+        if (await confirmBox(`Ștergi șablonul „${m.name}”? Tabelele create din el rămân.`, 'Șterge', true)) { deleteTemplate(m.id); toast('Șablonul a fost șters'); }
+        return newTable(cid, all, tabs);
+      } },
+    })),
+  ]);
+  if (!it) return;
+  const tpl = it.value;
+  const name = await promptBox('Tabel nou', tpl === 'empty' ? '' : tpl.name, { placeholder: 'Nume tabel', okLabel: 'Creează' });
+  if (!name) return;
+  if (tpl === 'empty') {
     const t = { id: uid(), colectieId: cid, name: uniqueName(name, all.map(x => x.name)), order: tabs.length, fields: [], autoNext: {}, created: Date.now() };
     await db.saveTabel(t);
-    go(`#/t/${t.id}/design`);
-  }, 'plus', 'Tabel nou'));
+    return go(`#/t/${t.id}/design`);
+  }
+  const r = await importTable(templateJson(tpl, name), cid);
+  if (!r) return;
+  invalidate();
+  toast(`Tabelul „${r.t.name}” a fost creat din șablon`);
+  go('#/t/' + r.t.id);
+}
+
+async function saveTemplate(t) {
+  const name = await promptBox('Salvează ca șablon', t.name, { placeholder: 'Numele șablonului', okLabel: 'Salvează' });
+  if (!name) return;
+  if (myTemplates().some(x => x.name === name) && !(await confirmBox(`Există deja șablonul „${name}”. Îl înlocuiești?`, 'Înlocuiește'))) return;
+  await saveAsTemplate(t, name);
+  toast(`Șablonul „${name}” a fost salvat: îl găsești la + (Tabel nou), în orice colecție`);
 }
 
 async function duplicateTabel(t, withData) {

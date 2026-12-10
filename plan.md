@@ -158,8 +158,8 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 
 ## Faza 9 – Șabloane
 - [x] 9.1 Duplicare tabel (doar structură sau structură + date)
-- [ ] 9.2 Șabloane predefinite (ex. Cheltuieli, Inventar, Contacte, Jurnal ore) – *după etapa 2 (P9): includ tipurile noi, taburile, subtabelele și machetele*
-- [ ] 9.3 Salvare tabel propriu ca șablon – *după etapa 2 (P9); fișierul unui tabel (`Nume.tabel.json`, E9.4) este baza*
+- [x] 9.2 *(făcut: Cheltuieli, Inventar, Contacte, Jurnal ore, Facturi cu linii în subtabel, Parole, Cărți – la + „Tabel nou”; folosesc culori pe valori, taburi, grupuri, formule și totaluri pe card)* Șabloane predefinite (ex. Cheltuieli, Inventar, Contacte, Jurnal ore) – *după etapa 2 (P9): includ tipurile noi, taburile, subtabelele și machetele*
+- [x] 9.3 *(făcut: meniul tabelului → „Salvează ca șablon…”; șabloanele mele apar la + „Tabel nou” în orice colecție și se pot șterge)* Salvare tabel propriu ca șablon – *după etapa 2 (P9); fișierul unui tabel (`Nume.tabel.json`, E9.4) este baza*
 
 ## Faza 10 – Finalizare
 - [ ] 10.1 Testare pe Android (Chrome) și iPhone (Safari)

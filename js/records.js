@@ -421,6 +421,7 @@ export async function screenLista(ctx, el, tid) {
   // Bara de subtitlu a unui grup: valoarea centrată și numărul de înregistrări; săgeata din stânga
   // strânge/desface grupul, atingerea barei îl face grup activ (panoul de totaluri de jos îi arată
   // totalurile), iar butonul + deschide o înregistrare nouă cu valoarea grupului deja completată.
+  const gColor = g => (gf && g.label ? choiceColor(gf, g.label) : '');
   function groupBar(g, closed) {
     const label = g.label || '(fără valoare)';
     const pick = () => setActiveGroup(vs.activeGroup === g.key ? null : g.key);
@@ -440,7 +441,7 @@ export async function screenLista(ctx, el, tid) {
       },
     }, icon(closed ? 'right' : 'down')),
     h('div', { class: 'gmid' },
-      h('div', { class: 'gtitle' }, label, h('span', { class: 'gcount' }, ` (${g.rows.length})`))),
+      h('div', { class: 'gtitle' }, gColor(g) ? h('span', { class: 'vdot', style: `--pc: ${gColor(g)}` }) : null, label, h('span', { class: 'gcount' }, ` (${g.rows.length})`))),
     sel || isSub ? h('span', {}) : h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': `Adaugă în „${label}”`, title: `Adaugă în „${label}”`,
       onclick: e => {

@@ -21,6 +21,17 @@ export const fmtWhen = t => {
   const d = new Date(t);
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+// Scurt, pentru carduri: „azi 22:03”, „ieri 08:15”, „5 dec.”, „5 dec. 2025”.
+const LUNI_S = ['ian.', 'feb.', 'mar.', 'apr.', 'mai', 'iun.', 'iul.', 'aug.', 'sep.', 'oct.', 'nov.', 'dec.'];
+export function fmtShort(t, now = new Date()) {
+  const d = new Date(t);
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (diff === 0) return 'azi ' + hm;
+  if (diff === 1) return 'ieri ' + hm;
+  return `${d.getDate()} ${LUNI_S[d.getMonth()]}` + (d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : '');
+}
 export const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 
 async function sha(s) {
