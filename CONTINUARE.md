@@ -7,13 +7,13 @@
   - 9.2: 7 șabloane predefinite.
   - 9.3: „Salvează ca șablon…”.
   - 10.4: înlocuit de copia automată în Google Drive.
-- **Ultimul commit:** `8642f18`.
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (31 de pagini).
+- **Ultimul commit de cod:** `8642f18`.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (26 de pagini).
 - **`sw.js` CACHE:** `colectii-v31`.
 
 ## De făcut întâi mâine
 
-1. **Urcarea pe GitHub.** Ultimele 2 commit-uri (`cc6f19e`, `8642f18`) **nu sunt încă urcate**: `git push` a fost blocat de permisiuni. Ai două variante:
+1. **Urcarea pe GitHub.** Ultimele 3 commit-uri (`cc6f19e`, `8642f18` și acest fișier) **nu sunt încă urcate**: `git push` a fost blocat de permisiuni. Ai două variante:
    - rulezi `git push` în terminal;
    - adaugi o regulă de permisiune, ca să-l pot rula eu.
 
