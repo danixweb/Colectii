@@ -92,6 +92,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 4.8 Validări: min/max (numere, date), lungime maximă (text), valoare unică
 - [x] 4.9 Afișare: vizibil în listă da/nu, număr zecimale, prefix/sufix, text ajutător (hint)
 - [x] 4.10 **Doar citire** după salvare
+- [x] 4.11 **Valori din alt tabel** (cerință adăugată): în design se alege tabelul și câmpul sursă; la completare, după 2 caractere apare dedesubt lista valorilor găsite (varianta 1) sau, opțional, câmpul are săgeată de combobox cu toate valorile (varianta 2); opțiune „doar valori existente”
 
 ## Faza 5 – Completare date (formular)
 - [x] 5.1 Formular generat dinamic din structura tabelului

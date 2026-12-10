@@ -38,7 +38,9 @@ function textInput(f, value, o) {
   wrap.append(inp);
   if (f.suffix && ['int', 'decimal'].includes(f.type)) wrap.append(h('span', { class: 'affix' }, f.suffix));
   if (f.type === 'currency') wrap.append(h('span', { class: 'affix' }, f.currency || 'lei'));
-  if (o.suggestions?.length) {
+  if (o.lookup && !o.readOnly) {
+    attachLookup(wrap, inp, o.lookup, () => o.onChange?.());
+  } else if (o.suggestions?.length) {
     const id = 'dl' + (++dlCounter);
     wrap.append(h('datalist', { id }, o.suggestions.map(s => h('option', { value: s }))));
     inp.setAttribute('list', id);
@@ -65,6 +67,82 @@ function textInput(f, value, o) {
   }
   inp.addEventListener('input', () => o.onChange?.());
   return { el: wrap, input: inp, get: () => parseValue(f, inp.value), set: v => { inp.value = numStr(v); } };
+}
+
+// ---- Valori din alt tabel: listă sub căsuță (după MIN caractere) și, opțional, săgeată de combobox.
+// lk: { values: [text], combo: bool, source: 'Tabel › Câmp' }
+const LOOKUP_MIN = 2;
+const LOOKUP_MAX = 80;
+
+function attachLookup(wrap, inp, lk, changed) {
+  const box = h('div', { class: 'ac', role: 'listbox', hidden: true });
+  const holder = h('div', { class: 'ac-holder' });
+  let items = [], active = -1;
+
+  const close = () => { box.hidden = true; active = -1; inp.setAttribute('aria-expanded', 'false'); };
+  const pick = v => { inp.value = v; close(); changed(); };
+  const mark = (txt, q) => {
+    if (!q) return txt;
+    const k = norm(txt).indexOf(q);
+    // norm() păstrează lungimea literelor, deci pozițiile coincid cu textul original
+    return k < 0 ? txt : [txt.slice(0, k), h('b', {}, txt.slice(k, k + q.length)), txt.slice(k + q.length)];
+  };
+  function open(all) {
+    const raw = inp.value.trim();
+    const q = norm(raw);
+    if (!all && q.length < LOOKUP_MIN) return close();
+    let found = q && !all ? lk.values.filter(v => norm(v).includes(q)) : lk.values.slice();
+    if (q && !all) {
+      const starts = found.filter(v => norm(v).startsWith(q));
+      found = starts.concat(found.filter(v => !norm(v).startsWith(q)));
+    }
+    const more = found.length - LOOKUP_MAX;
+    items = found.slice(0, LOOKUP_MAX);
+    active = -1;
+    box.replaceChildren(
+      ...items.map((v, i) => h('div', {
+        class: 'ac-item' + (norm(v) === q ? ' on' : ''), role: 'option',
+        onpointerdown: e => e.preventDefault(), // păstrează focusul în căsuță
+        onclick: () => pick(v),
+        'data-i': i,
+      }, mark(v, all ? '' : q))),
+      !items.length ? h('div', { class: 'ac-empty' }, lk.values.length ? 'Nicio valoare găsită' : `Tabelul „${lk.source}” nu are valori`) : null,
+      more > 0 ? h('div', { class: 'ac-empty' }, `încă ${more} valori – scrie mai mult pentru a restrânge`) : null,
+    );
+    box.hidden = false;
+    inp.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+  const setActive = k => {
+    const els = box.querySelectorAll('.ac-item');
+    if (!els.length) return;
+    active = (k + els.length) % els.length;
+    els.forEach((e, i) => e.classList.toggle('act', i === active));
+    els[active].scrollIntoView({ block: 'nearest' });
+  };
+
+  inp.setAttribute('aria-autocomplete', 'list');
+  inp.setAttribute('aria-expanded', 'false');
+  inp.addEventListener('input', () => open(false));
+  inp.addEventListener('focus', () => { if (inp.value.trim().length >= LOOKUP_MIN) open(false); });
+  inp.addEventListener('blur', () => setTimeout(close, 150));
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (box.hidden) open(true); else setActive(active + 1); }
+    else if (e.key === 'ArrowUp' && !box.hidden) { e.preventDefault(); setActive(active - 1); }
+    else if (e.key === 'Enter' && !box.hidden && active >= 0) { e.preventDefault(); pick(items[active]); }
+    else if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); close(); }
+  });
+  if (lk.combo) {
+    wrap.append(h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': 'Arată toate valorile',
+      onpointerdown: e => e.preventDefault(),
+      onclick: () => { if (box.hidden) { inp.focus(); open(true); } else close(); },
+    }, icon('down')));
+  }
+  // lista se așază sub rândul căsuței
+  wrap.classList.add('has-ac');
+  holder.append(box);
+  wrap.append(holder);
 }
 
 function textareaInput(f, value, o) {

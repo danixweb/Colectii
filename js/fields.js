@@ -31,6 +31,7 @@ const DATES = ['date', 'time', 'datetime'];
 // Ce proprietăți are sens pentru fiecare tip.
 export const can = {
   list: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
+  lookup: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
   suggest: has(['text', 'textarea', 'email', 'phone', 'url', 'barcode']),
   require: t => !['bool', 'autonumber', 'formula'].includes(t),
   readOnly: t => !['autonumber', 'formula'].includes(t),
@@ -64,6 +65,9 @@ export function newField(type = 'text') {
     id: uid(), name: '', type, hint: '',
     required: false, readOnly: false, unique: false,
     list: { on: false, values: [], allowNew: true, multi: false },
+    // valori din alt tabel al colecției: tid = tabelul sursă, fid = câmpul sursă,
+    // combo = buton săgeată cu toate valorile, strict = sunt permise doar valorile găsite
+    lookup: { on: false, tid: '', fid: '', combo: false, strict: false },
     suggest: false,
     def: { mode: 'none', value: null },
     min: '', max: '', maxLength: '',
@@ -79,6 +83,7 @@ export function normField(f) {
   return {
     ...d, ...f, type: d.type,
     list: { ...d.list, ...(f.list || {}) },
+    lookup: { ...d.lookup, ...(f.lookup || {}) },
     def: { ...d.def, ...(f.def || {}) },
     totals: { ...d.totals, ...(f.totals || {}) },
   };
@@ -335,4 +340,22 @@ export function computeTotals(t, rows) {
     if (items.length) out.push({ field: f, items });
   }
   return out;
+}
+
+// ---- Valori din alt tabel
+// Valoarea din tabelul sursă -> textele propuse (numerele fără unități, ca să poată fi preluate de orice tip).
+export function lookupTexts(srcF, v) {
+  if (isEmpty(v)) return [];
+  if (Array.isArray(v)) return v.flatMap(x => lookupTexts(srcF, x));
+  if (typeof v === 'number') return [String(v).replace('.', ',')];
+  if (typeof v === 'boolean') return [v ? 'Da' : 'Nu'];
+  if (['photo', 'signature'].includes(srcF.type)) return [];
+  return [show(srcF, v)];
+}
+
+// După copierea unor tabele cu id-uri noi: legăturile „valori din alt tabel” trec pe noile id-uri.
+export function remapLookups(tables, idMap) {
+  for (const t of tables) {
+    for (const f of t.fields) if (f.lookup?.tid && idMap[f.lookup.tid]) f.lookup.tid = idMap[f.lookup.tid];
+  }
 }

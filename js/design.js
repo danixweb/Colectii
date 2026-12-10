@@ -26,9 +26,11 @@ export async function screenDesign(ctx, el, tid) {
   const list = h('div', { class: 'flist' });
   el.append(list);
 
+  const tabNames = Object.fromEntries((await db.listTabele(t.colectieId)).map(x => [x.id, x.name]));
   for (const f of t.fields) {
     const flags = [];
     if (f.list?.on) flags.push(f.list.multi ? 'listă multiplă' : 'listă');
+    if (f.lookup?.on) flags.push(`din „${tabNames[f.lookup.tid] || 'tabel șters'}”`);
     if (f.def?.mode && f.def.mode !== 'none') flags.push('implicit');
     if (f.unique) flags.push('unic');
     if (f.readOnly) flags.push('doar citire');
@@ -94,7 +96,9 @@ export async function screenCamp(ctx, el, tid, fid) {
   const fd = isNewF
     ? { ...newField('text'), showInList: t.fields.filter(f => f.showInList).length < 4 }
     : structuredClone(orig);
+  if (!fd.lookup) fd.lookup = newField().lookup;
   const start = JSON.stringify(fd);
+  const otherTabs = (await db.listTabele(t.colectieId)).filter(x => x.id !== t.id);
   let done = false;
   let defCtl = null;
 
@@ -114,6 +118,7 @@ export async function screenCamp(ctx, el, tid, fid) {
   function changeType(nt) {
     fd.type = nt;
     if (!can.list(nt)) fd.list.on = false;
+    if (!can.lookup(nt)) fd.lookup.on = false;
     if (nt !== 'text') fd.list.multi = false;
     if (!can.suggest(nt)) fd.suggest = false;
     if (!can.require(nt)) fd.required = false;
@@ -147,8 +152,36 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (can.unique(T) && !fd.list.multi) rules.push(swRow('Valoare unică (fără duplicate)', fd, 'unique'));
     if (rules.length) out.push(sec('Reguli', ...rules));
 
+    // --- Valori din alt tabel
+    const L = fd.lookup;
+    if (can.lookup(T) && !fd.list.on) {
+      const s = sec('Valori din alt tabel', swRow('Ia valorile dintr-un câmp al altui tabel', L, 'on', v => { if (v) fd.suggest = false; draw(); }));
+      if (L.on && !otherTabs.length) {
+        s.append(h('p', { class: 'muted small' }, 'Colecția nu are alt tabel. Creează întâi tabelul cu valorile (ex. „Persoane”) și completează-l.'));
+      } else if (L.on) {
+        const src = otherTabs.find(x => x.id === L.tid);
+        const srcFields = src ? src.fields.filter(x => !['photo', 'signature'].includes(x.type)) : [];
+        if (src && !srcFields.some(x => x.id === L.fid)) L.fid = (srcFields.find(x => x.type === 'text') || srcFields[0])?.id || '';
+        const srcField = srcFields.find(x => x.id === L.fid);
+        s.append(
+          fieldRow('Tabelul', h('select', { onchange: e => { L.tid = e.target.value; L.fid = ''; draw(); } },
+            h('option', { value: '', selected: !src }, 'Alege tabelul…'),
+            otherTabs.map(x => h('option', { value: x.id, selected: x.id === L.tid }, x.name)))),
+          src ? fieldRow('Câmpul', srcFields.length
+            ? h('select', { onchange: e => { L.fid = e.target.value; draw(); } },
+              srcFields.map(x => h('option', { value: x.id, selected: x.id === L.fid }, `${x.name} (${TYPES[x.type].label})`)))
+            : h('p', { class: 'muted small' }, 'Tabelul ales nu are câmpuri potrivite.')) : null,
+          fieldRow('La completare', h('select', { onchange: e => { L.combo = e.target.value === '1'; } },
+            h('option', { value: '0', selected: !L.combo }, 'Listă dedesubt după 2 caractere tastate'),
+            h('option', { value: '1', selected: L.combo }, 'Combobox: săgeată cu toate valorile + listă la tastare'))),
+          swRow('Permite doar valori care există în tabelul ales', L, 'strict'),
+          src && srcField ? h('p', { class: 'muted small' }, `Valorile se iau din „${src.name} › ${srcField.name}”. Valoarea aleasă se copiază în câmp.`) : null);
+      }
+      out.push(s);
+    }
+
     // --- Alege din listă
-    if (can.list(T)) {
+    if (can.list(T) && !L.on) {
       const s = sec('Alege din listă', swRow('Alege din listă', fd.list, 'on', draw));
       if (fd.list.on) {
         const vals = h('div', { class: 'vals' });
@@ -205,7 +238,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     }
 
     // --- Sugestii
-    if (can.suggest(T) && !fd.list.on) {
+    if (can.suggest(T) && !fd.list.on && !L.on) {
       out.push(sec('Valori existente', swRow('La completare, sugerează valorile deja introduse', fd, 'suggest')));
     }
 
@@ -301,6 +334,12 @@ export async function screenCamp(ctx, el, tid, fid) {
       if (r.error) return toast('Valoare implicită: ' + r.error, 'err');
       fd.def.value = r.value;
     }
+    if (fd.lookup.on && can.lookup(fd.type)) {
+      if (!fd.lookup.tid || !otherTabs.some(x => x.id === fd.lookup.tid)) return toast('Alege tabelul din care se iau valorile', 'err');
+      if (!fd.lookup.fid) return toast('Alege câmpul din care se iau valorile', 'err');
+      fd.list.on = false;
+      fd.suggest = false;
+    } else fd.lookup.on = false;
     if (fd.list.on) {
       const seen = new Set();
       fd.list.values = fd.list.values.map(v => String(v).trim()).filter(v => v && !seen.has(norm(v)) && seen.add(norm(v)));

@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { toast, alertBox, confirmBox, choose, download, pickFile } from './ui.js';
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
-import { normField } from './fields.js';
+import { normField, remapLookups } from './fields.js';
 import { uid, norm, safeFileName, todayISO, uniqueName } from './format.js';
 
 const F_STRUCT = 'colectii-structura';
@@ -58,12 +58,17 @@ export async function openStructure() {
   const existing = await db.listColectii();
   const c = { id: uid(), name: uniqueName(j.colectie?.name || 'Colecție', existing.map(x => x.name)), created: Date.now() };
   await db.saveColectie(c);
-  for (const [i, t] of (j.tabele || []).entries()) {
-    await db.saveTabel({
+  const idMap = {};
+  const tabs = (j.tabele || []).map((t, i) => {
+    const nt = {
       id: uid(), colectieId: c.id, name: t.name || `Tabel ${i + 1}`, order: i,
       fields: (t.fields || []).map(normField), autoNext: {}, created: Date.now(),
-    });
-  }
+    };
+    if (t.id) idMap[t.id] = nt.id;
+    return nt;
+  });
+  remapLookups(tabs, idMap);
+  for (const t of tabs) await db.saveTabel(t);
   toast('Structura a fost deschisă');
   go('#/c/' + c.id);
 }

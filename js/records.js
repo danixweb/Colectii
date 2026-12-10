@@ -4,7 +4,7 @@ import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState } from './ui.
 import { go, replace, goBack, render as rerender, setHashSilently } from './nav.js';
 import { state, cache, loadTable, viewState } from './state.js';
 import {
-  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue,
+  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts,
 } from './fields.js';
 import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
@@ -317,6 +317,33 @@ function suggestionsFor(f, recs) {
   return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300).map(e => e[0]);
 }
 
+// Valorile pentru câmpurile „din alt tabel”: fid -> { values, combo, strict, source }
+async function loadLookups(t) {
+  const out = {};
+  const tables = {};
+  for (const f of t.fields) {
+    const L = f.lookup;
+    if (!L?.on || !L.tid || !can.lookup(f.type)) continue;
+    if (!tables[L.tid]) {
+      const st = await db.getTabel(L.tid);
+      tables[L.tid] = st ? { t: st, recs: st.id === t.id ? cache.records : await db.listInreg(st.id) } : null;
+    }
+    const src = tables[L.tid];
+    const sf = src?.t.fields.find(x => x.id === L.fid);
+    const source = src ? `${src.t.name} › ${sf?.name || '?'}` : 'tabel șters';
+    const seen = new Map();
+    if (sf) {
+      for (const r of src.recs) {
+        for (const s of lookupTexts(sf, getVal(src.t, r, sf))) if (!seen.has(norm(s))) seen.set(norm(s), s);
+      }
+    }
+    const values = [...seen.values()].sort((a, b) => a.localeCompare(b, 'ro', { numeric: true }));
+    // regula „doar valori existente” nu se aplică dacă sursa a dispărut
+    out[f.id] = { values, combo: !!L.combo, strict: !!L.strict && !!sf, source };
+  }
+  return out;
+}
+
 export async function screenForm(ctx, el, tid, rid) {
   const t = await loadTable(tid);
   if (!t) return notFound(ctx, el);
@@ -345,6 +372,8 @@ export async function screenForm(ctx, el, tid, rid) {
   };
   updateTitle();
 
+  const lookups = await loadLookups(t);
+
   // --- câmpuri
   const form = h('div', { class: 'form' });
   const ctrls = [];
@@ -358,6 +387,7 @@ export async function screenForm(ctx, el, tid, rid) {
       readOnly: ro,
       onChange: () => { touched = true; row.classList.remove('err'); err.textContent = ''; refreshFormulas(); },
       suggestions: f.suggest && can.suggest(f.type) && !f.list?.on ? suggestionsFor(f, recs) : null,
+      lookup: lookups[f.id] || null,
       onListAdd: async (ff, raw) => {
         if (!ff.list.values.some(v => norm(v) === norm(raw))) { ff.list.values.push(raw); await db.saveTabel(t); }
       },
@@ -403,6 +433,13 @@ export async function screenForm(ctx, el, tid, rid) {
       if (can.maxLength(f.type) && +f.maxLength > 0 && String(v).length > +f.maxLength) {
         errors.push([f, `Maxim ${f.maxLength} caractere (acum ${String(v).length})`]);
         continue;
+      }
+      const lk = lookups[f.id];
+      if (lk) {
+        const hit = lk.values.find(x => norm(x) === norm(toRaw(f, v)) || equalVals(parseValue(base, x).value, v));
+        if (hit == null && lk.strict) { errors.push([f, `Valoarea nu există în „${lk.source}”`]); continue; }
+        // scrierea se aliniază la forma din tabelul sursă (majuscule, diacritice)
+        if (hit != null && typeof v === 'string' && hit !== v) data[f.id] = hit;
       }
       if (f.unique && can.unique(f.type) && recs.some(r => r.id !== rec.id && !isEmpty(r.data[f.id]) && equalVals(r.data[f.id], v))) {
         errors.push([f, 'Valoarea există deja în altă înregistrare']);
