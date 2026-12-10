@@ -4,6 +4,8 @@
 > Bifează punctele pe măsură ce se finalizează.
 >
 > **Stadiu (10.12.2026):** Fazele 0–8 și 7B sunt gata și testate automat în Edge, împreună cu cerințele adăugate 4.11–4.17 și 8.7–8.11 (valori din alt tabel, poziție în listă, Da/Nu ca bifă, editare din listă, grupare, culori, Google Maps, partajare ca în listă). Excel-ul exportat a fost verificat și în Microsoft Excel. Urmează fazele 9 și 10.
+>
+> **Etapa 2** (cerințele din 10.12.2026: câmpuri Alegere / Parolă / imagini multiple, taburi, subtabele, editor de formular, PDF cu imagini, Google Drive): vezi [plan-etapa2.md](plan-etapa2.md).
 
 ## Cerința inițială
 

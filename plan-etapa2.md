@@ -1,0 +1,183 @@
+# Plan – Etapa 2 (cerințele 1–11 din 10.12.2026)
+
+> Legendă: `[ ]` de făcut · `[~]` în lucru · `[x]` gata
+> Continuă `plan.md` (Fazele 0–10). Fazele de aici sunt numerotate **E1–E9** și sunt ordonate astfel încât
+> fiecare modul să fie modificat o singură dată pentru o temă: întâi fundația comună (model, stocare, surse de date,
+> fișiere), apoi tipurile de câmpuri, lista, subtabelele, formularele, PDF-ul, operațiile pe tabele și la final Google Drive,
+> care salvează formatul complet.
+
+## Cerințele (rezumat) → faza în care se fac
+
+| # | Cerință | Faza |
+|---|---|---|
+| 1 | Câmpuri noi: Parolă criptată; Alegere simplă / multiplă / bife / radio, din listă sau din alt tabel (orice colecție), categorii, orientare orizontală / verticală, + pentru valori noi | E0 (sursa „orice tabel”), E1 |
+| 2 | Afișare ca taburi după valoarea unui câmp | E2 |
+| 3 | Mai multe imagini la un câmp imagine | E0 (stocare), E1 |
+| 4 | Poziție în listă pentru valorile asociate | E2 |
+| 5 | Culoarea unui câmp aplicată întregii înregistrări | E2 |
+| 6 | Duplicare / mutare tabel în altă colecție | E7 |
+| 7 | Coș de gunoi pe bara grupului (șterge înregistrările grupului) | E2 |
+| 8 | Imagini în PDF cu mărime din setările câmpului | E6 |
+| 9 | Subtabel legat de înregistrarea master | E3 |
+| 10 | Editor de formular tip grilă (ecran + tipărire) | E4, E5 |
+| 11 | Salvare colecții în Google Drive | E8 |
+
+## Decizii luate (10.12.2026)
+
+| Subiect | Decizie |
+|---|---|
+| Parolă | **Criptare reală**: AES-GCM 256, cheie derivată (PBKDF2-SHA256, 310.000 iterații, salt per colecție) din **parola principală a colecției**, cerută o dată pe sesiune. Valoarea nu se poate citi fără ea, nici din backup. Parola principală uitată = valorile de tip Parolă sunt pierdute (se spune clar la setare). |
+| Câmpuri de alegere | **Un tip nou unificat „Alegere”**: sursă (listă proprie / câmp din orice tabel din orice colecție), simplă sau multiplă, afișare (listă derulantă, căutare, radio, bife, etichete), orientare orizontală / verticală. Câmpurile vechi cu „Alege din listă” / „Valori din alt tabel” se convertesc automat. |
+| „Opțiune de grup” | **Categorii de valori**: valorile listei se împart pe categorii cu subtitlu (ex. Fructe: măr, pară · Legume: morcov). |
+| Taburi | **Un singur câmp pe tabel**; primul tab „Toate”, apoi un tab per valoare, la final „(fără valoare)”. Cu valori multiple, înregistrarea apare în fiecare tab. Căutarea, filtrele, gruparea, totalurile, partajarea și exportul lucrează în tabul activ. |
+| Subtabel | **Tabel intern**: creat în interiorul tabelului master, nu apare în lista de tabele a colecției; se șterge / duplică / mută împreună cu master-ul. Legătura se face prin perechi de câmpuri master = copil alese în design. |
+| Editor de formular | **Două machete**: una pentru ecranul telefonului (completare) și una pentru tipărire pe A4 (fișa înregistrării, PDF). |
+| Imagini în PDF | **În ambele**: în PDF-ul listei (celula se mărește) și în PDF-ul fișei înregistrării. |
+| Google Drive | **Integrare directă** (Google Drive API, OAuth din browser, permisiunea `drive.file`: aplicația vede doar fișierele create de ea). Necesită un Client ID creat o dată în Google Cloud Console (ghid în E8.1). |
+| Ștergere grup (cerința 7) | Se șterg **înregistrările afișate în grup** (respectând căutarea, filtrele și tabul activ); confirmarea arată numărul; se șterg și subtabelele și imaginile lor. |
+| Culoare pe înregistrare (cerința 5) | Bifa „Se aplică înregistrării” la regulile de culoare ale unui câmp; **un singur câmp pe tabel** (bifarea la alt câmp o scoate de la cel vechi). Culoarea se aplică întregului card în listă, rândului în PDF-ul listei și antetului formularului. |
+
+---
+
+## Faza E0 – Fundație comună (o singură dată, înainte de toate)
+
+Scop: toate cerințele noi folosesc aceleași piese, ca să nu revenim pe aceleași fișiere.
+
+- [~] **E0.1 Versiunea bazei de date 2** (`db.js`) – *făcut: store `fisiere`, funcțiile, ștergerea în cascadă, ștergerea selecției într-o singură tranzacție. Mutarea imaginilor existente în `fisiere` se face în E1.8, odată cu noul control de imagini, ca aplicația să nu fie stricată între faze. Upgrade-ul v1 → v2 și ștergerea în cascadă verificate automat (`test/db.html`).*
+  - store nou `fisiere` `{ id, tabelId, recId, fid, blob, mime, w, h, thumb (blob mic), created }`, indexuri `tabel`, `rec`. Imaginile nu mai stau ca text base64 în înregistrare (listă mai rapidă, spațiu ~25% mai mic).
+  - migrare la deschidere: valorile `photo` / `signature` existente (`data:image…`) se mută în `fisiere`, iar în înregistrare rămâne `[idFișier]` (imagine) sau `idFișier` (semnătură).
+  - funcții: `saveFile`, `getFile`, `listFilesRec`, `deleteFilesRec`, `deleteFilesTable`; ștergerea înregistrării / tabelului / colecției șterge și fișierele (în aceeași tranzacție).
+- [ ] **E0.2 Modelul extins al câmpului și al tabelului** (`fields.js` – `newField`, `normField`) – toate proprietățile noi definite acum, cu valori implicite, ca fișierele vechi să se deschidă fără modificări:
+  - `choice: { src: 'list'|'table', values: [{ v, cat }], cats: [], tref: { cid, tid, fid, names }, multi, style: 'dropdown'|'search'|'radio'|'checkbox'|'chips', orient: 'h'|'v', allowNew, strict, valType: 'text'|'number', show: [...] }`
+  - `password: { reveal: 'tap' }`
+  - `images: { max: 0 (nelimitat), pdf: { preset, w, h, fit: 'contain'|'cover', perRow } }`
+  - `tab: false` (Afișare ca taburi), `rulesRow: false` (Se aplică înregistrării)
+  - valori asociate cu poziție: `choice.show: [{ sid, inList, listRow, listAlign, listLabel }]` (înlocuiește `lookup.show: [sid]`)
+  - tabel: `parentTid`, `link: [{ pf, cf }]` (subtabel), `forms: { screen, print }` (machete), `shareTpl` (există)
+  - colecție: `crypto: { salt, check }` (parola principală)
+  - funcție unică `migrateTable(t)` apelată la citirea din baza de date și din fișiere: convertește `list` / `lookup` vechi în `choice`, `lookup.show` în noua formă etc.
+- [ ] **E0.3 Referință la orice tabel din orice colecție** (modul nou `tableref.js`)
+  - `tref = { cid, tid, fid }` + numele (`names: { col, tab, field }`) pentru refacerea legăturii după deschiderea unui fișier, când id-urile se schimbă.
+  - selector comun „Colecție › Tabel › Câmp” (dialog cu căutare), folosit peste tot unde se alege un tabel extern: sursa câmpurilor Alegere, valorile asociate, (mai târziu) sursa subformularului.
+  - `resolveTref`, `loadSourceValues(tref)` cu cache pe sesiune; înlocuiește `otherTabs` din `design.js`, `loadLookups` din `records.js` și `relSources` din `related.js`.
+  - tabel / câmp sursă șters → mesaj „sursă lipsă” în design și valorile rămân ca text.
+- [ ] **E0.4 Serializare centralizată** (modul nou `serialize.js`)
+  - `exportCollection(cid, { structure, data, files })` și `importCollection(json, mode)` folosite de: Salvare/Deschidere structură și date (`files.js`), Duplicare colecție (`app.js`), Duplicare/Mutare tabel (E7), Google Drive (E8).
+  - format **versiunea 2**: include subtabelele, machetele, fișierele (base64 în fișier), valorile criptate (rămân criptate), referințele `tref` cu nume. Versiunea 1 se citește în continuare (trece prin `migrateTable`).
+  - fiecare fază ulterioară adaugă doar câmpurile ei aici, nu în 4 locuri.
+- [ ] **E0.5 Fluxul rândurilor listei într-un singur loc** (`records.js`)
+  - `computeRows` devine o succesiune clară: date → căutare/filtre → **tab activ** → sortare → **grupare** → randare. Tabul (E2) și ștergerea grupului (E2) se conectează aici, iar partajarea / exportul / PDF-ul primesc aceleași rânduri.
+- [~] **E0.6 Teste automate de regresie** – *pornit: `bash test/run-tests.sh` rulează toate paginile `test/*.html` în Edge fără fereastră (server local temporar + protocolul DevTools prin `test/cdp.mjs`) și afișează OK/FAIL. Primul test: `test/db.html`.* De acoperit: migrarea v1→v2 (câmpuri, imagini), serializare dus-întors, `computeRows` cu filtre/sortare/grupare. Se completează la fiecare fază.
+
+## Faza E1 – Tipuri noi de câmpuri (cerințele 1 și 3)
+
+Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișare, citire, `can.*`, totaluri) · `inputs.js` (control) · `design.js` (proprietăți) · `records.js` (filtre, sortare, căutare, editare din listă) · `export.js` (CSV, Excel, WhatsApp) · `pdf.js` (text) · `csv.js` (detectare la import) · `formula.js` (folosire în formule) · `rules.js` (culori).
+
+**Alegere (simplă / multiplă)**
+- [ ] E1.1 Tipul `choice` în grupul „Alegere”; în design: sursa (Listă proprie / Din alt tabel → selectorul E0.3), Simplă / Multiplă, Afișare, Orientare, Permite valori noi, Doar valori existente, Tip valoare (text / număr – pentru totaluri).
+- [ ] E1.2 Editor de valori cu **categorii**: adăugare / redenumire / ștergere categorie, mutarea valorilor între categorii, reordonare prin tragere; valori fără categorie primele.
+- [ ] E1.3 Afișări în formular:
+  - *Listă derulantă* – foaia de alegere actuală, cu subtitluri de categorie;
+  - *Căutare* – câmp de scris cu propuneri după 2 caractere (comportamentul actual „din alt tabel”);
+  - *Radio* (doar simplă) și *Bife* (multiplă) – toate valorile afișate, orizontal (se rup pe rânduri) sau vertical, cu subtitluri de categorie;
+  - *Etichete* – valorile alese ca „chips” cu × și buton +.
+- [ ] E1.4 **Butonul +**: adaugă o valoare nouă la completare – în lista proprie (întreabă categoria) sau, pentru sursa din tabel, ca înregistrare nouă în tabelul sursă (doar dacă e permis în design).
+- [ ] E1.5 Orientarea se aplică și în listă (valorile alese una după alta sau una sub alta), în partajarea WhatsApp și în PDF.
+- [ ] E1.6 Valorile asociate (4.19) trec la câmpul Alegere cu sursă tabel (inclusiv din altă colecție).
+- [ ] E1.7 Migrare: câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin `choice` (valorile rămân neschimbate; numerele păstrează `valType: 'number'`). Filtrele salvate, sortările recente, șablonul de partajare și gruparea continuă să funcționeze.
+
+**Imagini multiple**
+- [ ] E1.8 Câmpul Imagine primește oricâte imagini (opțional limită maximă): miniaturi în grilă, + Foto / galerie (selecție multiplă din galerie), ștergere, reordonare prin tragere, vizualizare pe tot ecranul cu glisare între imagini. Stocare în `fisiere` (E0.1), miniatură generată la salvare.
+- [ ] E1.9 În listă: opțional prima imagine ca miniatură în card (cu poziție ca orice câmp) și numărul de imagini.
+- [ ] E1.10 Totaluri / filtre: „are imagini / nu are”, Count = numărul de înregistrări cu imagini.
+- [ ] E1.11 Setările PDF ale câmpului (mărime, potrivire, câte pe rând) – definite aici în design, folosite în E6.
+
+**Parolă**
+- [ ] E1.12 Modul `crypto.js` (Web Crypto): setarea parolei principale a colecției (cu confirmare și avertisment), deblocare pe sesiune, blocare automată după X minute de inactivitate și la ieșirea din aplicație, schimbarea parolei principale (re-criptează toate valorile).
+- [ ] E1.13 Tipul `password`: în formular `•••••` cu buton ochi (cere deblocarea dacă e blocat), buton copiere, generator de parolă; valoarea se salvează ca `{ iv, ct }`.
+- [ ] E1.14 În listă, căutare, sortare, filtre, formule, totaluri, grupare și taburi câmpul nu participă (doar „completat / gol”). La partajare / export / PDF apare `•••••`, cu opțiunea „include parolele (decriptate)” doar dacă e deblocat și după confirmare.
+
+## Faza E2 – Lista (cerințele 2, 4, 5, 7)
+
+Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca în listă” urmează lista), făcute împreună.
+
+- [ ] E2.1 **Afișare ca taburi**: bifă în design (un singur câmp pe tabel; tipuri permise: Alegere, Text, Da/Nu, Dată – opțional pe lună/an). Bară de taburi derulabilă orizontal sub bara de căutare, cu numărul de înregistrări în fiecare tab; glisare stânga/dreapta pe bară; tabul activ se păstrează per tabel.
+- [ ] E2.2 În tab: „Nou” completează valoarea tabului; totalurile, selectarea, partajarea, PDF și Excel lucrează pe tabul activ; titlul exportului include numele tabului.
+- [ ] E2.3 **Poziție pentru valorile asociate**: în design, la fiecare valoare asociată – vizibil în listă, rând, poziție (stânga / centru / dreapta), etichetă. Fără rând ales rămân ca acum (sub valoarea principală, text mai mic). Cu rând ales intră în grila cardului ca orice câmp, dar păstrează stilul mai discret. Se pot sorta (există) și apar la fel în partajare. Previzualizarea din design le arată.
+- [ ] E2.4 **Culoare pe toată înregistrarea**: bifa „Se aplică înregistrării” sub regulile de culoare; unicitate pe tabel; aplicare pe card (fond + text), rândul din PDF-ul listei, antetul formularului; culorile celorlalte câmpuri rămân pe celula lor, deasupra fondului rândului.
+- [ ] E2.5 **Coș de gunoi pe bara grupului** după +: confirmare „Ștergi cele N înregistrări din grupul «X»?”, ștergere într-o singură tranzacție (cu subtabele și imagini), toast cu **Anulează** (vezi propunerea P1).
+
+## Faza E3 – Subtabele (cerința 9)
+
+- [ ] E3.1 Elementul **Subtabel** în lista de câmpuri a tabelului (tip `subtable`, fără valoare proprie): nume, câmpurile de legătură (perechi master → copil; implicit legătură automată prin id-ul înregistrării master, într-un câmp ascuns), câmpurile copil afișate în subformular, sortare, totaluri.
+- [ ] E3.2 La creare se face tabelul intern (`parentTid`), cu design propriu (se deschide din elementul Subtabel); nu apare în ecranul „Tabele”. Se pot face subtabele pe mai multe niveluri.
+- [ ] E3.3 **Subformular** în formularul master (până la E4: secțiune la final): lista înregistrărilor copil ca rânduri compacte cu totaluri, + (câmpurile de legătură se completează automat și sunt doar citire), atingere = formularul copilului, ← înapoi la master. Master nou: se salvează automat înainte de primul copil.
+- [ ] E3.4 Schimbarea valorii unui câmp de legătură în master actualizează copiii (cu confirmare).
+- [ ] E3.5 Ștergerea master-ului (simplă, selecție, grup) șterge și copiii, cu numărul lor în confirmare.
+- [ ] E3.6 În listă: opțional numărul de înregistrări copil / un total din copil ca valoare în card. Funcții noi în formule: `CHILDCOUNT("Subtabel")`, `CHILDSUM("Subtabel"; [Câmp])` (vezi P4).
+- [ ] E3.7 Partajare / PDF / Excel: opțiunea „include subtabelele” (rânduri indentate în text și PDF, foaie separată în Excel).
+
+## Faza E4 – Editor de formular: macheta pentru ecran (cerința 10)
+
+- [ ] E4.1 Model `forms.screen = { cols, rowH, snap, gap, items: [{ id, kind: 'field'|'subform'|'text'|'line', fid, x, y, w, h, showLabel, labelPos: 'top'|'left', labelStyle, valueStyle }] }`. Coordonate în unități de grilă pe o lățime de referință de 360 pt, scalate la ecranul telefonului.
+- [ ] E4.2 Ecranul **Editor formular** (din Design): suprafață cu grilă vizibilă; mutare și redimensionare prin atingere/tragere (mânere în colțuri); **Aliniere la grilă** pornit/oprit; **mărimea grilei** personalizată; zoom; anulare / refacere.
+- [ ] E4.3 Panou de proprietăți pentru elementul ales: afișare nume câmp da/nu, poziția numelui (deasupra / stânga), stiluri separate pentru **nume** și **valoare**: font, mărime, îngroșat / cursiv, culoare text, fond, aliniere (stânga / centru / dreapta, sus / mijloc / jos), chenar. „Copiază stilul la…” alte elemente.
+- [ ] E4.4 Elemente suplimentare: text fix (titlu, notă), linie de separare, **subformular** pentru fiecare subtabel (coloane alese, înălțime).
+- [ ] E4.5 „Generează automat” (o coloană / două coloane) și „Revino la formularul automat”; câmpurile noi adăugate în design apar la finalul machetei.
+- [ ] E4.6 Formularul de completare folosește macheta dacă există; validările, culorile, formulele, swipe-ul rămân la fel (controalele din `inputs.js` se refolosesc, doar așezarea diferă).
+
+## Faza E5 – Macheta pentru tipărire A4 (cerința 10)
+
+- [ ] E5.1 Model `forms.print = { page: 'A4P'|'A4L', margins, grid, items }` în milimetri; același editor ca în E4, cu pagina A4 desenată și riglă în mm.
+- [ ] E5.2 Pornire rapidă: „Copiază macheta ecranului” sau „Generează automat”.
+- [ ] E5.3 Subformularul pe pagină = tabel cu înregistrările copil; continuă pe pagina următoare dacă nu încape.
+
+## Faza E6 – PDF: imagini și fișa înregistrării (cerința 8)
+
+- [ ] E6.1 Mărimea imaginilor din setările câmpului (E1.11), cu presetări:
+  - Miniatură 20×20 mm · Mică 40×30 mm · Medie 60×45 mm
+  - A4 portret: ½ lățime (90×68 mm), lățime întreagă (186×140 mm)
+  - A4 vedere (landscape): ⅓ lățime (88×66 mm), ½ lățime (133×100 mm), lățime întreagă (273×180 mm)
+  - Personalizat: lățime × înălțime în mm; potrivire „încadrat” / „decupat”; câte imagini pe rând.
+- [ ] E6.2 **PDF-ul listei**: coloana imaginii are lățimea din setări, rândul crește la înălțimea imaginilor, imaginile multiple se așază pe rânduri în celulă; rândul nu se rupe între pagini. Rezoluție mai mare pentru imagini (≈ 200 dpi) față de text.
+- [ ] E6.3 **PDF-ul fișei înregistrării** (din formular și din selecție: o fișă per înregistrare) după macheta de tipărire E5; fără machetă – așezare automată, imaginile la mărimea din setări.
+- [ ] E6.4 Fișele se pot trimite / salva ca până acum (`deliverFile`); „Tipărește” folosește aceleași pagini.
+
+## Faza E7 – Duplicare / mutare tabel în altă colecție (cerința 6)
+
+- [ ] E7.1 Meniul tabelului: **Duplică în colecția…** (structură / structură + date) și **Mută în colecția…**; alegerea colecției destinație (sau „Colecție nouă…”).
+- [ ] E7.2 Se iau și subtabelele (toate nivelurile), fișierele (imaginile se copiază la duplicare), machetele, șablonul de partajare, autonumerotarea; nume unic în destinație.
+- [ ] E7.3 Referințele rămân valide pentru că `tref` conține colecția (E0.3): sursele din colecția veche rămân legate; alte tabele care foloseau tabelul mutat ca sursă continuă să-l găsească.
+- [ ] E7.4 Câmpuri Parolă: dacă cele două colecții au parole principale diferite, se cer ambele și valorile se re-criptează (altfel mutarea se oprește cu explicație).
+- [ ] E7.5 Implementat prin `serialize.js` (E0.4) în memorie: export tabel → import în altă colecție → (la mutare) ștergerea sursei, totul în tranzacții.
+
+## Faza E8 – Google Drive (cerința 11)
+
+- [ ] E8.1 Ghid pentru configurare (o singură dată, făcută de tine): proiect în Google Cloud Console → activare Google Drive API → ecran de consimțământ (tip „External”, fără verificare pentru `drive.file`) → Client ID de tip „Web application” cu originea `https://danixweb.github.io` (și `http://localhost:…` pentru dezvoltare). Client ID-ul se pune în `js/config.js` (nu e secret).
+- [ ] E8.2 Modul `gdrive.js`: autentificare cu Google Identity Services (token în memorie, reînnoit la nevoie), dosarul „Colecții (aplicație)” în Drive, încărcare simplă / „resumable” pentru fișiere mari, listare, descărcare.
+- [ ] E8.3 **Salvează în Drive** (per colecție sau toate): un fișier `Nume.colectie.json` în formatul v2 (structură + date + imagini; parolele rămân criptate). Se păstrează ultimele N copii (setare, implicit 5) sau o singură copie cu istoricul de versiuni al Drive-ului.
+- [ ] E8.4 **Restaurează din Drive**: lista copiilor cu dată și mărime → restaurare ca colecție nouă sau înlocuirea celei existente (cu confirmare).
+- [ ] E8.5 **Backup automat** opțional: la deschiderea aplicației dacă au trecut X ore și există modificări, doar online; data ultimului backup afișată în ecranul Colecții. Înlocuiește punctul 10.4 din `plan.md` (reamintire backup).
+- [ ] E8.6 Erori clare: fără internet, permisiune refuzată, spațiu Drive plin; operațiile nu blochează aplicația.
+
+---
+
+## Propuneri (de confirmat – nu sunt incluse în faze până nu le aprobi)
+
+- **P1 Anulare la ștergere**: după orice ștergere (înregistrare, selecție, grup) un toast „Anulează” timp de 10 s; important mai ales pentru coșul de pe grup (E2.5).
+- **P2 Culori pe valorile listei de alegere**: fiecare valoare poate avea o culoare (eticheta colorată în listă și formular, tabul colorat); evită reguli de culoare separate pentru fiecare valoare.
+- **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală, în loc s-o scrii la fiecare sesiune.
+- **P4 Totaluri din subtabel în master**: funcțiile `CHILDCOUNT` / `CHILDSUM` / `CHILDAVG` în formule (ex. total factură = suma liniilor). Sunt deja menționate în E3.6.
+- **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`): trimiți un tabel cuiva fără toată colecția; refolosește `serialize.js`.
+- **P6 Indicator de spațiu**: cât ocupă fiecare colecție (mai ales imaginile) și cât mai e liber pe telefon; opțiune de recomprimare a imaginilor vechi.
+- **P7 Șabloane de machetă**: „Etichete în stânga”, „Două coloane”, „Fișă cu poză sus” pentru E4/E5.
+- **P8 Istoric modificări** pe înregistrare (cine/când/ce valoare a fost), util dacă colecțiile ajung partajate prin Drive.
+- **P9 Ordinea fazelor 9.2–9.3 și 10.x din `plan.md`**: șabloanele predefinite și ghidul de utilizare să fie făcute **după** etapa 2, ca să includă tipurile noi, taburile și machetele.
+
+## Riscuri și note tehnice
+
+- Migrarea E0 atinge toate datele existente: înainte de prima pornire a versiunii noi aplicația face automat o salvare locală (fișier) și migrarea e testată pe copii ale datelor reale.
+- Machetele libere pe ecrane mici: lățimea de referință 360 pt se scalează; pe tablete macheta se centrează (nu se întinde).
+- Parola principală nu se poate recupera; backup-urile din Drive conțin valorile criptate, deci fără ea nici restaurarea nu le face citibile.
+- Google: aplicația rămâne în modul „Testing” / neverificat – apare un avertisment la prima autentificare și pot folosi aplicația până la 100 de conturi; pentru uz personal e suficient.
+- PDF-ul rămâne generat pe canvas (fără bibliotecă); paginile cu multe imagini mari cresc mărimea fișierului – se limitează rezoluția la ~200 dpi.

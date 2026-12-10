@@ -1,0 +1,37 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test db.js</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test db.js: trecerea de la versiunea 1 la 2 și ștergerea fișierelor odată cu înregistrările.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const step = m => { document.getElementById('out').textContent = 'rulează… ' + m; };
+try {
+  step('ștergere bază');
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  step('creare v1');
+  // bază versiunea 1 cu o înregistrare
+  await new Promise((res, rej) => {
+    const r = indexedDB.open('colectii-app', 1);
+    r.onblocked = () => step('v1 blocat');
+    r.onupgradeneeded = () => { step('v1 upgrade'); const d = r.result;
+      d.createObjectStore('colectii', { keyPath: 'id' });
+      d.createObjectStore('tabele', { keyPath: 'id' }).createIndex('colectie', 'colectieId');
+      d.createObjectStore('inregistrari', { keyPath: 'id' }).createIndex('tabel', 'tabelId'); };
+    r.onsuccess = () => { step('v1 deschis'); const d = r.result; const t = d.transaction('inregistrari', 'readwrite');
+      t.objectStore('inregistrari').put({ id: 'r1', tabelId: 't1', data: { a: 1 } });
+      t.oncomplete = () => { d.close(); res(); }; };
+    r.onerror = () => rej(r.error);
+  });
+  step('import db.js');
+  const db = await import('../js/db.js');
+  step('upgrade v2');
+  ok((await db.listInreg('t1')).length === 1, 'înregistrarea veche se păstrează după upgrade la v2');
+  await db.saveInreg({ id: 'r2', tabelId: 't1', data: {} });
+  await db.saveFiles([{ id: 'f1', tabelId: 't1', recId: 'r1', blob: new Blob(['x']) }, { id: 'f2', tabelId: 't1', recId: 'r2', blob: new Blob(['y']) }]);
+  ok((await db.getFile('f1'))?.blob instanceof Blob, 'fișierul se salvează ca Blob');
+  await db.deleteInreg('r1');
+  ok(!(await db.getFile('f1')) && !!(await db.getFile('f2')), 'ștergerea înregistrării șterge doar fișierele ei');
+  await db.deleteTabel('t1');
+  ok(!(await db.listFilesTable('t1')).length && !(await db.listInreg('t1')).length, 'ștergerea tabelului șterge înregistrările și fișierele');
+} catch (e) { ok(false, 'eroare: ' + e.message); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

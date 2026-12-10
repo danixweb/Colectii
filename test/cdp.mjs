@@ -1,0 +1,37 @@
+// Deschide o pagină de test în Edge (fără fereastră) prin protocolul DevTools
+// și așteaptă până când <pre id="out"> nu mai începe cu „rulează”. Afișează rezultatul.
+// Folosire: node test/cdp.mjs <url> <cale-edge> <dosar-profil>
+import { spawn } from 'node:child_process';
+
+const [url, edge, profile] = process.argv.slice(2);
+const PORT = 9333;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const proc = spawn(edge, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, 'about:blank'], { stdio: 'ignore' });
+let code = 1;
+try {
+  let page = null;
+  for (let i = 0; i < 50 && !page; i++) {
+    await wait(200);
+    try { page = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(p => p.type === 'page'); } catch { /* încă pornește */ }
+  }
+  if (!page) throw new Error('Edge nu a pornit');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+  const send = (method, params = {}) => new Promise(r => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  await send('Page.navigate', { url });
+  let text = '';
+  for (let i = 0; i < 150; i++) {
+    await wait(200);
+    const r = await send('Runtime.evaluate', { expression: "document.getElementById('out')?.textContent || ''", returnByValue: true });
+    text = r.result?.result?.value || '';
+    if (text && !text.startsWith('rulează')) break;
+  }
+  console.log(text || '(fără rezultat)');
+  code = text && !text.startsWith('rulează') && !text.includes('FAIL') ? 0 : 1;
+  ws.close();
+} catch (e) { console.log('FAIL ' + e.message); }
+proc.kill();
+process.exit(code);

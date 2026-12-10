@@ -309,7 +309,7 @@ export async function screenLista(ctx, el, tid) {
   }
   async function deleteSel(rows) {
     if (!(await confirmBox(`Ștergi ${rows.length === 1 ? 'înregistrarea selectată' : `cele ${rows.length} înregistrări selectate`}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
-    for (const r of rows) await db.deleteInreg(r.id);
+    await db.deleteInregMany(rows.map(r => r.id));
     const ids = new Set(rows.map(r => r.id));
     cache.records = cache.records.filter(r => !ids.has(r.id));
     toast(rows.length === 1 ? 'Înregistrare ștearsă' : `${rows.length} înregistrări șterse`);
