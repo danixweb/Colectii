@@ -546,7 +546,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     }
     if (can.affix(ET)) disp.push(h('div', { class: 'two' }, fieldRow('Prefix', txt(fd, 'prefix')), fieldRow('Sufix', txt(fd, 'suffix', { placeholder: 'ex. kg' }))));
     if (T === 'currency') disp.push(fieldRow('Monedă', txt(fd, 'currency', { placeholder: 'lei' })));
-    if (!['photo', 'signature'].includes(T)) {
+    if (!['photo', 'signature', 'password'].includes(T)) {
       const other = t.fields.find(f => f.group && f.id !== fd.id);
       disp.push(swRow('Grupat (în listă: subtitlu pentru fiecare valoare, cu buton +)', fd, 'group', draw),
         fd.group && other ? h('p', { class: 'muted small' }, `Gruparea după „${other.name}” se va înlocui cu aceasta (un singur câmp grupat pe tabel).`) : null);

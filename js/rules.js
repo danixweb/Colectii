@@ -5,7 +5,7 @@ import { norm, todayISO } from './format.js';
 
 const NUM = ['int', 'decimal', 'currency', 'formula', 'autonumber'];
 const DATES = ['date', 'datetime'];
-const MEDIA = ['photo', 'signature'];
+const MEDIA = ['photo', 'signature', 'password'];
 
 export const DEFAULT_COLORS = { bg: '#7a1f2b', fg: '#ffffff' };
 // doar culori #rrggbb (valorile ajung în stilul paginii; un fișier de structură poate veni din altă parte)

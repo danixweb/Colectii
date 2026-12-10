@@ -5,7 +5,7 @@ import { h, icon } from './ui.js';
 import { TYPES, getVal, show, checkFormula, ftype, isEmpty, formulaRaw } from './fields.js';
 import { FUNCTIONS, CATEGORIES, RESULT_TYPES, EXAMPLES, guessType } from './formula.js';
 
-const MEDIA = ['photo', 'signature'];
+const MEDIA = ['photo', 'signature', 'password'];
 const KIND = {
   date: f => ['date', 'datetime'].includes(ftype(f)),
   num: f => ['int', 'decimal', 'currency', 'autonumber', 'formula'].includes(ftype(f)),

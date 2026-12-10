@@ -21,6 +21,7 @@ export const TYPES = {
   gps:        { label: 'Locație GPS',       grp: 'Media / speciale' },
   signature:  { label: 'Semnătură',         grp: 'Media / speciale' },
   barcode:    { label: 'Cod de bare / QR',  grp: 'Media / speciale' },
+  password:   { label: 'Parolă (criptată)', grp: 'Media / speciale' },
   autonumber: { label: 'Auto-număr',        grp: 'Calculate' },
   formula:    { label: 'Formulă',           grp: 'Calculate' },
 };
@@ -33,7 +34,7 @@ const DATES = ['date', 'time', 'datetime'];
 export const can = {
   list: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
   lookup: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
-  listEdit: t => !['autonumber', 'formula', 'photo', 'signature'].includes(t),
+  listEdit: t => !['autonumber', 'formula', 'photo', 'signature', 'password'].includes(t),
   suggest: has(['text', 'textarea', 'email', 'phone', 'url', 'barcode']),
   require: t => !['bool', 'autonumber', 'formula'].includes(t),
   readOnly: t => !['autonumber', 'formula'].includes(t),
@@ -59,7 +60,7 @@ export const DEF_LABELS = {
   now: 'Data / ora curentă',
 };
 export function defModes(t) {
-  if (['photo', 'signature', 'autonumber', 'formula'].includes(t)) return ['none'];
+  if (['photo', 'signature', 'autonumber', 'formula', 'password'].includes(t)) return ['none'];
   if (t === 'gps') return ['none', 'previous', 'now'];
   const m = ['none', 'fixed', 'previous'];
   if (DATES.includes(t)) m.push('now');
@@ -205,6 +206,8 @@ export function show(f, v) {
     case 'time': return String(v);
     case 'datetime': return fmtDateTime(v);
     case 'bool': return v ? 'Da' : 'Nu';
+    // parola criptată nu se arată niciodată; text = parolă decriptată pentru export, la cerere
+    case 'password': return typeof v === 'string' ? v : '•••••';
     case 'photo': { const n = Array.isArray(v) ? v.length : 1; return n === 1 ? 'Imagine' : `${n} imagini`; }
     case 'signature': return 'Semnat';
     // valorile multiple ale unui câmp Alegere „vertical” stau una sub alta (listă, partajare, PDF)
@@ -300,6 +303,7 @@ export const formulaRaw = (t, rec, f) => runRaw(f.formula, name => formulaRef(t,
 function formulaRef(t, rec, f, name, depth) {
   const g = t.fields.find(x => norm(x.name) === norm(name));
   if (!g || g.id === f.id) throw new Error('Câmp necunoscut: ' + name);
+  if (g.type === 'password') throw new Error('Câmpurile Parolă nu se pot folosi în formule');
   const v = getVal(t, rec, g, depth + 1);
   if (isEmpty(v)) return null;
   if (Array.isArray(v)) return v.map(x => show({ ...g, list: { on: false } }, x)).join(', ');
@@ -376,7 +380,7 @@ export function lookupTexts(srcF, v) {
   if (Array.isArray(v)) return v.flatMap(x => lookupTexts(srcF, x));
   if (typeof v === 'number') return [String(v).replace('.', ',')];
   if (typeof v === 'boolean') return [v ? 'Da' : 'Nu'];
-  if (['photo', 'signature'].includes(srcF.type)) return [];
+  if (['photo', 'signature', 'password'].includes(srcF.type)) return [];
   return [show(srcF, v)];
 }
 
@@ -391,7 +395,7 @@ export function remapLookups(tables, idMap) {
 }
 
 // ---- Grupare în listă
-export const groupField = t => t.fields.find(f => f.group && !['photo', 'signature'].includes(f.type)) || null;
+export const groupField = t => t.fields.find(f => f.group && !['photo', 'signature', 'password'].includes(f.type)) || null;
 const groupKey = (f, v) => (isEmpty(v) ? '' : norm(show(f, v)));
 
 // Împarte rândurile (deja sortate) pe grupuri: [{ key, label, value, rows }].

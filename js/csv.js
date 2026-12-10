@@ -210,7 +210,7 @@ export async function screenImport(ctx, el, cid) {
           draw();
         },
       }, GROUPS.map(g => h('optgroup', { label: g },
-        Object.entries(TYPES).filter(([k, v]) => v.grp === g && !['autonumber', 'formula', 'photo', 'signature'].includes(k))
+        Object.entries(TYPES).filter(([k, v]) => v.grp === g && !['autonumber', 'formula', 'photo', 'signature', 'password'].includes(k))
           .map(([k, v]) => h('option', { value: k, selected: k === f.type }, v.label)))));
       const tot = [['count', 'Count']];
       if (can.sumavg(f.type)) tot.push(['sum', 'Sum'], ['avg', 'AVG']);

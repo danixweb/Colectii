@@ -17,6 +17,7 @@ import { listRelated } from './related.js';
 import { importIntoTable } from './csv.js';
 import { computeView as view } from './rows.js';
 import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
+import { encryptPending, rowsForExport } from './crypto.js';
 
 // ================= Filtre și sortare =================
 const OPS_TEXT = [['contains', 'conține'], ['eq', 'este egal cu'], ['empty', 'este gol'], ['notempty', 'nu este gol']];
@@ -28,7 +29,7 @@ const NO_VALUE = ['empty', 'notempty', 'true', 'false'];
 function opsFor(f) {
   const T = ftype(f);
   if (T === 'bool') return OPS_BOOL;
-  if (['photo', 'signature'].includes(T)) return OPS_MEDIA;
+  if (['photo', 'signature', 'password'].includes(T)) return OPS_MEDIA;
   if (['int', 'decimal', 'currency', 'autonumber', 'formula', 'date', 'time', 'datetime'].includes(T)) return OPS_NUM;
   return OPS_TEXT;
 }
@@ -139,7 +140,7 @@ function sortSheet(t, vs, after) {
     }
   };
   for (const f of t.fields) {
-    if (['photo', 'signature'].includes(f.type)) continue;
+    if (['photo', 'signature', 'password'].includes(f.type)) continue;
     add(f);
     for (const vf of (REL.get(t) || []).filter(x => x.rel.fid === f.id)) add(vf); // asociatele, după câmpul lor
   }
@@ -182,7 +183,9 @@ export async function screenLista(ctx, el, tid) {
   // ce se exportă: lista așa cum se vede (căutare + filtre + sortare) sau, în modul selecție, doar cele bifate
   const current = () => computeRows(t, cache.records, vs);
   const desc = () => [vs.q.trim() ? `căutare „${vs.q.trim()}”` : null, ...vs.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ');
-  const needRows = fn => () => { const rows = current(); if (!rows.length) return toast('Lista este goală'); return fn(rows); };
+  // exporturile: parolele rămân „•••••”, sau – la cerere, cu colecția deblocată – apar decriptate
+  const askPw = () => confirmBox('Tabelul are câmpuri Parolă. Le incluzi decriptate (în clar) în ce exporți? Altfel apar ca „•••••”.', 'Include parolele');
+  const needRows = fn => async () => { const rows = current(); if (!rows.length) return toast('Lista este goală'); return fn(await rowsForExport(t, rows, askPw)); };
   const filtered = () => (vs.filters.length || vs.q.trim() ? ' (lista filtrată)' : '');
 
   // ---- Selecție: înregistrările bifate se partajează / tipăresc / exportă / șterg
@@ -190,6 +193,7 @@ export async function screenLista(ctx, el, tid) {
   let pressEnd = 0;
   const selRows = () => current().filter(r => sel.has(r.id));
   const needSel = fn => () => { const rows = selRows(); if (!rows.length) return toast('Selectează cel puțin o înregistrare'); return fn(rows); };
+  const needSelX = fn => needSel(async rows => fn(await rowsForExport(t, rows, askPw))); // export din selecție
   const selDesc = () => 'selecție';
 
   function normalActions() {
@@ -219,14 +223,14 @@ export async function screenLista(ctx, el, tid) {
     ctx.setTitle(n === 1 ? '1 selectată' : `${n} selectate`);
     ctx.setActions([
       { icon: 'check', label: 'Selectează tot / nimic', run: toggleAll },
-      { icon: 'share', label: 'Partajează selecția', run: needSel(rows => ex.shareList(t, rows, selDesc())) },
+      { icon: 'share', label: 'Partajează selecția', run: needSelX(rows => ex.shareList(t, rows, selDesc())) },
       {
         icon: 'more', label: 'Meniu selecție', run: () => sheet(n === 1 ? '1 înregistrare selectată' : `${n} înregistrări selectate`, [
-          { label: 'Partajează ca text (WhatsApp)', icon: 'share', run: needSel(rows => ex.shareList(t, rows, selDesc())) },
-          { label: 'Export PDF', icon: 'save', run: needSel(rows => ex.exportPdf(t, rows, selDesc())) },
-          { label: 'Tipărește', icon: 'save', run: needSel(rows => ex.printList(t, rows, selDesc())) },
-          { label: 'Export Excel (.xlsx)', icon: 'download', run: needSel(rows => ex.exportXlsx(t, rows)) },
-          { label: 'Export CSV', icon: 'download', run: needSel(rows => ex.exportCsv(t, rows)) },
+          { label: 'Partajează ca text (WhatsApp)', icon: 'share', run: needSelX(rows => ex.shareList(t, rows, selDesc())) },
+          { label: 'Export PDF', icon: 'save', run: needSelX(rows => ex.exportPdf(t, rows, selDesc())) },
+          { label: 'Tipărește', icon: 'save', run: needSelX(rows => ex.printList(t, rows, selDesc())) },
+          { label: 'Export Excel (.xlsx)', icon: 'download', run: needSelX(rows => ex.exportXlsx(t, rows)) },
+          { label: 'Export CSV', icon: 'download', run: needSelX(rows => ex.exportCsv(t, rows)) },
           { label: allSelected() ? 'Deselectează tot' : 'Selectează tot', icon: 'check', run: toggleAll },
           { label: 'Șterge înregistrările selectate', icon: 'trash', danger: true, run: needSel(deleteSel) },
           { label: 'Ieși din selecție', icon: 'x', run: exitSel },
@@ -547,6 +551,7 @@ async function quickEdit(t, rec, f) {
   }
   const lk = (await loadLookups(t))[f.id] || null;
   const c = buildInput(f, rec.data[f.id], {
+    cid: t.colectieId,
     lookup: lk,
     suggestions: f.suggest && can.suggest(f.type) && !f.list?.on ? suggestionsFor(f, cache.records) : null,
     onChange: () => { err.textContent = ''; },
@@ -684,6 +689,7 @@ export async function screenForm(ctx, el, tid, rid) {
     const ro = f.type === 'autonumber' || f.type === 'formula' || (f.readOnly && !isNew);
     const c = buildInput(f, f.type === 'formula' ? getVal(t, rec, f) : rec.data[f.id], {
       readOnly: ro,
+      cid: t.colectieId, // câmpurile Parolă: deblocarea colecției
       onChange: () => { touched = true; row.classList.remove('err'); err.textContent = ''; refreshFormulas(); },
       suggestions: f.suggest && can.suggest(f.type) && !f.list?.on ? suggestionsFor(f, recs) : null,
       lookup: lookups[f.id] || null,
@@ -745,6 +751,9 @@ export async function screenForm(ctx, el, tid, rid) {
       }
       return false;
     }
+    // parolele scrise acum se criptează (cere deblocarea colecției), înainte de orice altă modificare
+    const encData = await encryptPending(t, data);
+    if (!encData) { if (!silent) toast('Înregistrarea nu s-a salvat: colecția nu a fost deblocată', 'err'); return false; }
     const now = Date.now();
     const wasNew = isNew;
     if (isNew) {
@@ -752,19 +761,19 @@ export async function screenForm(ctx, el, tid, rid) {
       rec.created = now;
       rec.seq = recs.reduce((m, r) => Math.max(m, r.seq || 0), 0) + 1;
       const autos = t.fields.filter(f => f.type === 'autonumber');
-      for (const f of autos) { const n = t.autoNext[f.id] || 1; data[f.id] = n; t.autoNext[f.id] = n + 1; }
+      for (const f of autos) { const n = t.autoNext[f.id] || 1; encData[f.id] = n; t.autoNext[f.id] = n + 1; }
       if (autos.length) await db.saveTabel(t);
     }
     // imaginile noi / copiate devin fișiere ale înregistrării; cele scoase se șterg după salvare
-    rec.data = await persistImages(t, rec.id, data);
+    rec.data = await persistImages(t, rec.id, encData);
     rec.updated = now;
     await db.saveInreg(rec);
     await cleanupImages(t, rec.id, rec.data);
-    for (const c of ctrls) if (c.f.type === 'photo') c.c.set(rec.data[c.f.id]);
+    for (const c of ctrls) if (c.f.type === 'photo' || c.f.type === 'password') c.c.set(rec.data[c.f.id]);
     if (wasNew) {
       recs.push(rec);
       isNew = false;
-      for (const c of ctrls) if (c.f.type === 'autonumber') c.c.set(data[c.f.id]);
+      for (const c of ctrls) if (c.f.type === 'autonumber') c.c.set(rec.data[c.f.id]);
       setHashSilently(`#/t/${tid}/r/${rec.id}`);
     }
     saved = JSON.stringify(rec.data);

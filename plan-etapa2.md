@@ -99,9 +99,9 @@ Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișar
 - [x] E1.11 *(făcut: grupa „Imagini” – număr maxim, mărimea în PDF cu presetări A4 portret / vedere și personalizat, potrivire, imagini pe rând)* Setările PDF ale câmpului (mărime, potrivire, câte pe rând) – definite aici în design, folosite în E6.
 
 **Parolă**
-- [ ] E1.12 Modul `crypto.js` (Web Crypto): setarea parolei principale a colecției (cu confirmare și avertisment), deblocare pe sesiune, blocare automată după X minute de inactivitate și la ieșirea din aplicație, schimbarea parolei principale (re-criptează toate valorile).
-- [ ] E1.13 Tipul `password`: în formular `•••••` cu buton ochi (cere deblocarea dacă e blocat), buton copiere, generator de parolă; valoarea se salvează ca `{ iv, ct }`.
-- [ ] E1.14 În listă, căutare, sortare, filtre, formule, totaluri, grupare și taburi câmpul nu participă (doar „completat / gol”). La partajare / export / PDF apare `•••••`, cu opțiunea „include parolele (decriptate)” doar dacă e deblocat și după confirmare.
+- [x] E1.12 *(făcut: parola principală se cere la prima salvare a unei parole; blocare după 5 minute fără activitate; în meniul colecției: „Schimbă parola principală…”, „Blochează parolele acum”)* Modul `crypto.js` (Web Crypto): setarea parolei principale a colecției (cu confirmare și avertisment), deblocare pe sesiune, blocare automată după X minute de inactivitate și la ieșirea din aplicație, schimbarea parolei principale (re-criptează toate valorile).
+- [x] E1.13 *(făcut; testat în `test/password.html`)* Tipul `password`: în formular `•••••` cu buton ochi (cere deblocarea dacă e blocat), buton copiere, generator de parolă; valoarea se salvează ca `{ iv, ct }`.
+- [x] E1.14 *(făcut: la partajare / export / PDF / tipărire, dacă tabelul are parole, aplicația întreabă dacă le include decriptate; altfel apar „•••••”)* În listă, căutare, sortare, filtre, formule, totaluri, grupare și taburi câmpul nu participă (doar „completat / gol”). La partajare / export / PDF apare `•••••`, cu opțiunea „include parolele (decriptate)” doar dacă e deblocat și după confirmare.
 
 ## Faza E2 – Lista (cerințele 2, 4, 5, 7)
 

@@ -5,6 +5,7 @@ import { h, icon, modal, toast, switchEl, viewImage, promptBox, choose } from '.
 import { parseValue, show, isEmpty, can, mapsUrl, isChoice, isMulti, choiceGroups } from './fields.js';
 import { norm } from './format.js';
 import { imageRefs, makeImage, addPending, dropPending, isPending, urlOf } from './media.js';
+import { isEncrypted, ensureUnlocked, decryptValue } from './crypto.js';
 
 let dlCounter = 0;
 
@@ -19,6 +20,7 @@ export function buildInput(f, value, o = {}) {
     case 'date': case 'time': case 'datetime': return dateInput(f, value, o);
     case 'bool': return boolInput(f, value, o);
     case 'photo': return photoInput(f, value, o);
+    case 'password': return passwordInput(f, value, o);
     case 'signature': return signatureInput(f, value, o);
     case 'gps': return gpsInput(f, value, o);
     case 'autonumber': return staticInput(f, value, '(automat)');
@@ -471,6 +473,54 @@ export function viewImages(refs, start = 0) {
       refs.length > 1 ? h('button', { type: 'button', class: 'iv-nav next', 'aria-label': 'Imaginea următoare', onclick: () => go(1) }, '›') : null,
       h('button', { type: 'button', class: 'iv-close', 'aria-label': 'Închide', onclick: () => close() }, icon('x'))),
   });
+}
+
+// ---- Parolă: valoarea salvată e criptată; se arată doar după deblocarea colecției (o.cid).
+// Textul scris acum se întoarce ca { plain } și se criptează la salvarea înregistrării (crypto.encryptPending).
+function passwordInput(f, value, o) {
+  let enc = isEncrypted(value) ? value : null;
+  let plain = null, dirty = false, shown = false;
+  const inp = h('input', {
+    type: 'password', autocomplete: 'new-password', spellcheck: false, readOnly: !!o.readOnly,
+    placeholder: enc ? '•••••  (atinge ochiul pentru a o vedea)' : '',
+    oninput: () => { plain = inp.value; dirty = true; o.onChange?.(); },
+  });
+  const reveal = async () => {
+    if (enc && plain == null) {
+      if (!(await ensureUnlocked(o.cid))) return false;
+      try { plain = await decryptValue(o.cid, enc); } catch { toast('Parola nu poate fi citită', 'err'); return false; }
+      inp.value = plain;
+    }
+    return true;
+  };
+  const eye = h('button', {
+    type: 'button', class: 'icon-btn', 'aria-label': 'Arată / ascunde parola',
+    onclick: async () => { if (!(await reveal())) return; shown = !shown; inp.type = shown ? 'text' : 'password'; eye.classList.toggle('on', shown); },
+  }, icon('eye'));
+  const copy = h('button', {
+    type: 'button', class: 'icon-btn', 'aria-label': 'Copiază parola',
+    onclick: async () => {
+      if (!(await reveal())) return;
+      if (!inp.value) return toast('Parola este goală');
+      try { await navigator.clipboard.writeText(inp.value); toast('Parola a fost copiată'); } catch { toast('Copierea nu este permisă', 'err'); }
+    },
+  }, icon('copy'));
+  const gen = h('button', {
+    type: 'button', class: 'icon-btn', 'aria-label': 'Generează o parolă',
+    onclick: () => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?';
+      const a = crypto.getRandomValues(new Uint32Array(16));
+      inp.value = plain = [...a].map(x => chars[x % chars.length]).join('');
+      dirty = true; shown = true; inp.type = 'text'; eye.classList.add('on');
+      o.onChange?.();
+    },
+  }, icon('refresh'));
+  const wrap = h('div', { class: 'ctl pw' }, inp, eye, copy, o.readOnly ? null : gen);
+  return {
+    el: wrap,
+    get: () => ({ value: !dirty ? enc : plain ? { plain } : null }),
+    set: v => { enc = isEncrypted(v) ? v : null; plain = null; dirty = false; shown = false; inp.type = 'password'; inp.value = ''; inp.placeholder = enc ? '•••••  (atinge ochiul pentru a o vedea)' : ''; },
+  };
 }
 
 // ---- Semnătură

@@ -6,7 +6,7 @@ import { h, icon } from './ui.js';
 import { show, getVal, isEmpty, can, mapsUrl } from './fields.js';
 import { recordColors } from './rules.js';
 
-const MEDIA = ['photo', 'signature'];
+const MEDIA = ['photo', 'signature', 'password'];
 const ALIGN_ORDER = { left: 0, center: 1, right: 2 };
 export const ALIGNS = [['left', 'Stânga'], ['center', 'Centru'], ['right', 'Dreapta']];
 export const MAX_ROWS = 6;

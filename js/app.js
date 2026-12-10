@@ -10,6 +10,7 @@ import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
 import { duplicateCollection } from './serialize.js';
 import { copyImages, migrateImages } from './media.js';
+import { changeMaster, isUnlocked, lock } from './crypto.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -49,6 +50,9 @@ function colMenu(c) {
     { label: 'Importă tabel din CSV…', icon: 'table', run: () => startCsvImport(c.id) },
     { label: 'Redenumește', icon: 'edit', run: () => renameColectie(c) },
     { label: 'Duplică structura', icon: 'copy', run: () => duplicateColectie(c) },
+    // parola principală (câmpurile Parolă): doar după ce a fost setată la prima folosire
+    c.crypto ? { label: 'Schimbă parola principală…', icon: 'lock', run: () => changeMaster(c.id) } : null,
+    c.crypto && isUnlocked(c.id) ? { label: 'Blochează parolele acum', icon: 'lock', run: () => { lock(c.id); toast('Parolele sunt blocate'); } } : null,
     { label: 'Șterge colecția', icon: 'trash', danger: true, run: () => deleteColectie(c) },
   ]);
 }

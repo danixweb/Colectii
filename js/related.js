@@ -6,7 +6,7 @@ import { getVal, isEmpty, can, lookupTexts, isMulti, show } from './fields.js';
 import { norm } from './format.js';
 import { resolveRef, sourceRecords } from './tableref.js';
 
-const MEDIA = ['photo', 'signature'];
+const MEDIA = ['photo', 'signature', 'password'];
 export const relId = (fid, sid) => `${fid}>${sid}`;
 export const isRelId = id => String(id).includes('>');
 
