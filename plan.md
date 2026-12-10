@@ -3,7 +3,7 @@
 > Legendă: `[ ]` de făcut · `[~]` în lucru · `[x]` gata
 > Bifează punctele pe măsură ce se finalizează.
 >
-> **Stadiu (10.12.2026):** Fazele 0–7 și 7B sunt gata și testate automat în Edge (mod telefon). Urmează Faza 8 (export, PDF, WhatsApp), apoi 9 și 10.
+> **Stadiu (10.12.2026):** Fazele 0–8 și 7B sunt gata și testate automat în Edge. Excel-ul exportat a fost verificat și în Microsoft Excel. Urmează câmpul „Valori din alt tabel”, apoi fazele 9 și 10.
 
 ## Cerința inițială
 
@@ -128,12 +128,12 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 7B.6 Testat cu `Bani.csv` (6 coloane, 8 rânduri: Stare→listă, Suma→monedă cu Sum 240,00 lei, „in”→dată+oră)
 
 ## Faza 8 – Export și partajare
-- [ ] 8.1 Export CSV (deschidere în Excel, separator `;`, diacritice corecte)
-- [ ] 8.2 Export Excel (.xlsx)
-- [ ] 8.3 Import CSV în tabel existent (potrivire coloane cu câmpuri)
-- [ ] 8.4 Export PDF (listă filtrată + totaluri; prin ecran de tipărire optimizat „Salvează ca PDF”)
-- [ ] 8.5 Partajare ca text adaptat pentru WhatsApp (*bold*, liste, totaluri) prin Web Share; fallback copiere în clipboard
-- [ ] 8.6 Partajare o singură înregistrare ca text
+- [x] 8.1 Export CSV (deschidere în Excel, separator `;`, diacritice corecte)
+- [x] 8.2 Export Excel (.xlsx)
+- [x] 8.3 Import CSV în tabel existent (potrivire coloane cu câmpuri)
+- [x] 8.4 Export PDF (listă filtrată + totaluri; prin ecran de tipărire optimizat „Salvează ca PDF”)
+- [x] 8.5 Partajare ca text adaptat pentru WhatsApp (*bold*, liste, totaluri) prin Web Share; fallback copiere în clipboard
+- [x] 8.6 Partajare o singură înregistrare ca text
 
 ## Faza 9 – Șabloane
 - [x] 9.1 Duplicare tabel (doar structură sau structură + date)

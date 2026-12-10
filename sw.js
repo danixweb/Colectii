@@ -1,10 +1,10 @@
 // Service worker: aplicația funcționează offline.
 // Strategie: răspunde din cache, apoi actualizează cache-ul din rețea (versiunea nouă apare la următoarea deschidere).
-const CACHE = 'colectii-v1';
+const CACHE = 'colectii-v2';
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/format.js', 'js/fields.js', 'js/ui.js', 'js/nav.js', 'js/state.js',
-  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js',
+  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js', 'js/export.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

@@ -270,3 +270,26 @@ option { color: var(--text); background: var(--surface2); }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--danger); color: #fff; }
+
+/* ---- Import CSV în tabel existent */
+.maprow { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.mapname { font-weight: 600; }
+
+/* ---- Tipărire / PDF */
+#print { display: none; }
+@media print {
+  body.printing > *:not(#print) { display: none !important; }
+  body.printing { background: #fff !important; color: #000 !important; padding: 0 !important; }
+  body.printing #print { display: block; font: 10pt/1.35 Arial, Helvetica, sans-serif; color: #000; }
+  #print h1 { font-size: 16pt; margin: 0 0 2pt; }
+  #print h2 { font-size: 12pt; margin: 10pt 0 4pt; }
+  #print .p-meta { color: #555; margin-bottom: 8pt; }
+  #print table { width: 100%; border-collapse: collapse; }
+  #print th, #print td { border: 0.5pt solid #999; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+  #print th { background: #e8edf4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #print thead { display: table-header-group; }
+  #print tr { break-inside: avoid; }
+  #print .n { text-align: right; white-space: nowrap; }
+  #print .muted { color: #777; }
+  #print .p-tot div { margin: 2pt 0; }
+}

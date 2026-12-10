@@ -1,0 +1,349 @@
+// Export și partajare: CSV, Excel (.xlsx), PDF (prin tipărire), text pentru WhatsApp.
+import { h, toast, download, modal, sheet } from './ui.js';
+import { show, getVal, isEmpty, computeTotals, can } from './fields.js';
+import { fmtDate, fmtDateTime, safeFileName, todayISO, nowTime } from './format.js';
+
+const MEDIA = ['photo', 'signature'];
+const dataFields = t => t.fields.filter(f => !MEDIA.includes(f.type));
+const stamp = () => fmtDate(todayISO()) + ' ' + nowTime();
+
+// Întreabă ce câmpuri intră în export, dacă nu toate sunt „vizibile în listă”.
+export async function pickFields(t, title) {
+  const all = dataFields(t);
+  const vis = all.filter(f => f.showInList);
+  if (!vis.length || vis.length === all.length) return all;
+  const it = await sheet(title, [
+    { label: `Doar câmpurile vizibile în listă (${vis.length})`, icon: 'table', value: vis },
+    { label: `Toate câmpurile (${all.length})`, icon: 'design', value: all },
+  ]);
+  return it?.value || null;
+}
+
+// ================= CSV (pentru Excel în română: separator „;”, virgulă zecimală, BOM UTF-8) =================
+function plainNum(f, v) {
+  const n = Number(v);
+  if (isNaN(n)) return String(v);
+  const dec = f.type === 'currency' && f.decimals === '' ? 2 : f.decimals;
+  const s = dec === '' || dec == null || f.type === 'int' || f.type === 'autonumber' ? String(n) : n.toFixed(+dec);
+  return s.replace('.', ',');
+}
+
+function plainText(f, v) {
+  if (isEmpty(v)) return '';
+  switch (f.type) {
+    case 'int': case 'decimal': case 'currency': case 'formula': case 'autonumber': return plainNum(f, v);
+    case 'date': return fmtDate(v);
+    case 'datetime': return fmtDateTime(v);
+    case 'bool': return v ? 'Da' : 'Nu';
+    default: return Array.isArray(v) ? v.join(', ') : String(v);
+  }
+}
+
+export function toCsv(t, rows) {
+  const esc = s => (/[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+  const fs = dataFields(t);
+  const lines = [fs.map(f => esc(f.name)).join(';')];
+  for (const r of rows) lines.push(fs.map(f => esc(plainText(f, getVal(t, r, f)))).join(';'));
+  return '﻿' + lines.join('\r\n') + '\r\n';
+}
+
+export function exportCsv(t, rows) {
+  download(safeFileName(t.name) + '.csv', toCsv(t, rows), 'text/csv;charset=utf-8');
+  toast(`CSV salvat (${rows.length} înregistrări)`);
+}
+
+// ================= Excel (.xlsx) – generat local, fără bibliotecă =================
+const xmlEsc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function colName(i) {
+  let s = '';
+  for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+}
+
+// Dată ISO -> număr de serie Excel (zile de la 30.12.1899, fracțiunea = ora).
+function serial(iso) {
+  const [d, tm] = String(iso).split('T');
+  const [y, m, dd] = d.split('-').map(Number);
+  let v = (Date.UTC(y, m - 1, dd) - Date.UTC(1899, 11, 30)) / 864e5;
+  if (tm) v += timeFrac(tm);
+  return v;
+}
+function timeFrac(tm) {
+  const [hh, mm, ss] = tm.split(':').map(Number);
+  return ((hh || 0) * 3600 + (mm || 0) * 60 + (ss || 0)) / 86400;
+}
+
+function numFormat(f) {
+  const dec = f.type === 'currency' && f.decimals === '' ? 2 : f.decimals;
+  const d = dec === '' || dec == null ? '' : +dec > 0 ? '.' + '0'.repeat(+dec) : '';
+  switch (f.type) {
+    case 'autonumber': return '0';
+    case 'int': return '#,##0';
+    case 'decimal': case 'formula': return d ? '#,##0' + d : 'General';
+    case 'currency': return `#,##0${d || ''} "${(f.currency || 'lei').replace(/"/g, '')}"`;
+    case 'date': return 'dd.mm.yyyy';
+    case 'datetime': return 'dd.mm.yyyy hh:mm';
+    case 'time': return 'hh:mm';
+    default: return null;
+  }
+}
+
+// Celula pentru o valoare: {t: 'n'|'s', v, len} (len = lățimea aproximativă afișată).
+function xCell(f, v) {
+  if (isEmpty(v)) return null;
+  switch (f.type) {
+    case 'int': case 'decimal': case 'currency': case 'formula': case 'autonumber': {
+      const n = Number(v);
+      return isNaN(n) ? { t: 's', v: String(v), len: String(v).length } : { t: 'n', v: n, len: show(f, n).length };
+    }
+    case 'date': return { t: 'n', v: serial(v), len: 10 };
+    case 'datetime': return { t: 'n', v: serial(v), len: 16 };
+    case 'time': return { t: 'n', v: timeFrac(String(v)), len: 5 };
+    default: { const s = plainText(f, v); return { t: 's', v: s, len: Math.min(s.length, 60) }; }
+  }
+}
+
+const TOTAL_KINDS = [
+  ['sum', 'Sumă', 109], ['avg', 'Medie', 101], ['count', 'Nr.', 103], ['min', 'Min', 105], ['max', 'Max', 104],
+];
+
+function buildSheet(t, rows) {
+  const fs = dataFields(t);
+  // stiluri: 0 implicit, 1 antet, 2 total (aldin), apoi câte unul per format numeric
+  const fmts = [], fieldStyle = {};
+  for (const f of fs) {
+    const nf = numFormat(f);
+    if (!nf) continue;
+    let k = fmts.indexOf(nf);
+    if (k < 0) { fmts.push(nf); k = fmts.length - 1; }
+    fieldStyle[f.id] = 3 + k;
+  }
+  const widths = fs.map(f => Math.max(8, f.name.length + 3));
+  const out = [];
+  const cell = (ref, c, s) => {
+    const st = s ? ` s="${s}"` : '';
+    if (c.f) return `<c r="${ref}"${st}><f>${xmlEsc(c.f)}</f></c>`;
+    if (c.t === 'n') return `<c r="${ref}"${st}><v>${c.v}</v></c>`;
+    return `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
+  };
+  out.push(`<row r="1">${fs.map((f, i) => cell(colName(i) + 1, { t: 's', v: f.name }, 1)).join('')}</row>`);
+  rows.forEach((r, k) => {
+    const n = k + 2;
+    const cs = [];
+    fs.forEach((f, i) => {
+      const c = xCell(f, getVal(t, r, f));
+      if (!c) return;
+      widths[i] = Math.max(widths[i], Math.min(c.len + 2, 60));
+      cs.push(cell(colName(i) + n, c, c.t === 'n' ? fieldStyle[f.id] : 0));
+    });
+    out.push(`<row r="${n}">${cs.join('')}</row>`);
+  });
+  // rânduri de totaluri cu formule SUBTOTAL (se recalculează dacă se filtrează în Excel)
+  const last = rows.length + 1;
+  let n = last + 1;
+  if (rows.length) {
+    for (const [key, label, fn] of TOTAL_KINDS) {
+      const cols = fs.map((f, i) => [f, i]).filter(([f]) => f.totals?.[key]
+        && (key === 'count' || (['sum', 'avg'].includes(key) ? can.sumavg(f.type) : can.minmaxTotal(f.type))));
+      if (!cols.length) continue;
+      n++;
+      const cs = [];
+      if (!cols.some(([, i]) => i === 0)) cs.push(cell('A' + n, { t: 's', v: label }, 2));
+      for (const [f, i] of cols) {
+        const rng = `${colName(i)}2:${colName(i)}${last}`;
+        const formula = key === 'count' && f.type === 'bool' ? `COUNTIF(${rng},"Da")` : `SUBTOTAL(${fn},${rng})`;
+        const st = key === 'count' ? 2 : fieldStyle[f.id] || 2;
+        cs.push(cell(colName(i) + n, { f: formula }, st));
+      }
+      out.push(`<row r="${n}">${cs.join('')}</row>`);
+    }
+  }
+  const lastCol = colName(Math.max(fs.length - 1, 0));
+  const sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+    + `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+    + `<sheetData>${out.join('')}</sheetData>`
+    + (rows.length ? `<autoFilter ref="A1:${lastCol}${last}"/>` : '')
+    + '</worksheet>';
+  const stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + (fmts.length ? `<numFmts count="${fmts.length}">${fmts.map((f, k) => `<numFmt numFmtId="${164 + k}" formatCode="${xmlEsc(f)}"/>`).join('')}</numFmts>` : '')
+    + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FFDDE5F0"/><bgColor indexed="64"/></patternFill></fill></fills>'
+    + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + `<cellXfs count="${3 + fmts.length}">`
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    + '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+    + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + fmts.map((f, k) => `<xf numFmtId="${164 + k}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join('')
+    + '</cellXfs></styleSheet>';
+  return { sheetXml, stylesXml, filterRef: rows.length ? `A1:${lastCol}${last}` : null };
+}
+
+const absRef = ref => ref.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2'); // A1:F9 -> $A$1:$F$9
+
+export function toXlsx(t, rows) {
+  const { sheetXml, stylesXml, filterRef } = buildSheet(t, rows);
+  const sheetName = xmlEsc((t.name.replace(/[[\]:*?/\\]/g, ' ').trim() || 'Tabel').slice(0, 31));
+  const files = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      + '<Default Extension="xml" ContentType="application/xml"/>'
+      + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+      + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+      + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      + '</Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+      + '</Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+      + `<sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets>`
+      + (filterRef ? `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${sheetName.replace(/'/g, "''")}'!${absRef(filterRef)}</definedName></definedNames>` : '')
+      + '<calcPr calcId="0" fullCalcOnLoad="1"/>'
+      + '</workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+      + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+      + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+      + '</Relationships>'],
+    ['xl/worksheets/sheet1.xml', sheetXml],
+    ['xl/styles.xml', stylesXml],
+  ];
+  return new Blob([zip(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+export function exportXlsx(t, rows) {
+  download(safeFileName(t.name) + '.xlsx', toXlsx(t, rows));
+  toast(`Excel salvat (${rows.length} înregistrări)`);
+}
+
+// ---- ZIP minimal (fără compresie)
+let crcTable = null;
+function crc32(bytes) {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      crcTable[n] = c >>> 0;
+    }
+  }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function zip(files) {
+  const enc = new TextEncoder();
+  const d = new Date();
+  const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const parts = [], central = [];
+  let offset = 0;
+  for (const [name, content] of files) {
+    const nb = enc.encode(name), data = enc.encode(content), crc = crc32(data);
+    const loc = new DataView(new ArrayBuffer(30));
+    loc.setUint32(0, 0x04034b50, true); loc.setUint16(4, 20, true); loc.setUint16(6, 0x0800, true);
+    loc.setUint16(8, 0, true); loc.setUint16(10, dosTime, true); loc.setUint16(12, dosDate, true);
+    loc.setUint32(14, crc, true); loc.setUint32(18, data.length, true); loc.setUint32(22, data.length, true);
+    loc.setUint16(26, nb.length, true); loc.setUint16(28, 0, true);
+    parts.push(loc.buffer, nb, data);
+    const cen = new DataView(new ArrayBuffer(46));
+    cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
+    cen.setUint16(10, 0, true); cen.setUint16(12, dosTime, true); cen.setUint16(14, dosDate, true);
+    cen.setUint32(16, crc, true); cen.setUint32(20, data.length, true); cen.setUint32(24, data.length, true);
+    cen.setUint16(28, nb.length, true); cen.setUint32(42, offset, true);
+    central.push(cen.buffer, nb);
+    offset += 30 + nb.length + data.length;
+  }
+  const cenSize = central.reduce((s, p) => s + p.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cenSize, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end.buffer]);
+}
+
+// ================= PDF (pagină de tipărire; pe telefon: „Salvează ca PDF”) =================
+export async function printList(t, rows, desc) {
+  const fs = await pickFields(t, 'Câmpuri în PDF');
+  if (!fs) return;
+  const tot = computeTotals(t, rows).filter(x => fs.includes(x.field));
+  const num = f => ['int', 'decimal', 'currency', 'formula', 'autonumber'].includes(f.type);
+  const page = h('div', { id: 'print' },
+    h('h1', {}, t.name),
+    h('div', { class: 'p-meta' }, [`${rows.length} înregistrări`, desc, `generat ${stamp()}`].filter(Boolean).join(' · ')),
+    h('table', {},
+      h('thead', {}, h('tr', {}, h('th', { class: 'n' }, '#'), fs.map(f => h('th', { class: num(f) ? 'n' : '' }, f.name)))),
+      h('tbody', {}, rows.map((r, i) => h('tr', {}, h('td', { class: 'n muted' }, i + 1),
+        fs.map(f => h('td', { class: num(f) ? 'n' : '' }, show(f, getVal(t, r, f)))))))),
+    tot.length ? h('div', { class: 'p-tot' }, h('h2', {}, 'Totaluri'),
+      tot.map(x => h('div', {}, h('b', {}, x.field.name + ': '), x.items.map(([k, v]) => `${k} ${v}`).join(' · ')))) : null);
+  const pageStyle = h('style', {}, `@page { size: A4 ${fs.length > 6 ? 'landscape' : 'portrait'}; margin: 12mm; }`);
+  document.body.append(page, pageStyle);
+  document.body.classList.add('printing');
+  const cleanup = () => { page.remove(); pageStyle.remove(); document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => {
+    window.print();
+    // pe unele telefoane „afterprint” nu vine; curățăm la revenirea în aplicație
+    setTimeout(() => document.addEventListener('pointerdown', cleanup, { once: true }), 500);
+  }, 50);
+}
+
+// ================= Text pentru WhatsApp =================
+const waLine = (f, v) => {
+  if (f.type === 'gps') return 'https://maps.google.com/?q=' + String(v).replace(/\s/g, '');
+  return show(f, v);
+};
+
+export async function shareList(t, rows, desc) {
+  const fs = await pickFields(t, 'Câmpuri în mesaj');
+  if (!fs) return;
+  const [first, ...rest] = fs;
+  const out = [`*${t.name}*`];
+  out.push(`_${rows.length} înregistrări${desc ? ' · ' + desc : ''}_`, '');
+  rows.forEach((r, i) => {
+    const title = first ? show(first, getVal(t, r, first)) : '';
+    const parts = rest.map(f => { const v = getVal(t, r, f); return isEmpty(v) ? null : `${f.name}: ${waLine(f, v)}`; }).filter(Boolean);
+    out.push(`${i + 1}. *${title || '(gol)'}*` + (parts.length ? '\n    ' + parts.join('\n    ') : ''));
+  });
+  const tot = computeTotals(t, rows).filter(x => fs.includes(x.field));
+  if (tot.length) {
+    out.push('', '*Totaluri*');
+    for (const x of tot) out.push(`${x.field.name}: ${x.items.map(([k, v]) => `${k} *${v}*`).join(' · ')}`);
+  }
+  return shareText(out.join('\n'), t.name);
+}
+
+export function shareRecord(t, rec) {
+  const out = [`*${t.name}*`, ''];
+  for (const f of dataFields(t)) {
+    const v = getVal(t, rec, f);
+    if (isEmpty(v)) continue;
+    out.push(f.type === 'textarea' ? `*${f.name}:*\n${show(f, v)}` : `*${f.name}:* ${waLine(f, v)}`);
+  }
+  return shareText(out.join('\n'), t.name);
+}
+
+export async function shareText(text, title) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Textul a fost copiat – lipește-l în WhatsApp');
+  } catch {
+    const ta = h('textarea', { rows: 12, readonly: true }, text);
+    modal({ title: title || 'Text', body: h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Selectează și copiază textul:'), ta),
+      buttons: [{ label: 'Închide', value: true, cls: 'primary' }] });
+    setTimeout(() => ta.select(), 80);
+  }
+}

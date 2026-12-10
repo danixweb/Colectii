@@ -1,7 +1,7 @@
 // Import CSV -> tabel nou. Aplicația detectează tipul și proprietățile fiecărei coloane,
 // utilizatorul le verifică/corectează, apoi se creează tabelul și se încarcă valorile.
 import * as db from './db.js';
-import { h, icon, toast, pickFile, alertBox, switchEl, emptyState, modal } from './ui.js';
+import { h, icon, toast, pickFile, alertBox, confirmBox, switchEl, emptyState, modal } from './ui.js';
 import { go, goBack } from './nav.js';
 import { invalidate } from './state.js';
 import { TYPES, GROUPS, newField, parseValue, isEmpty, can, show } from './fields.js';
@@ -17,7 +17,7 @@ export async function readCsvFile(file) {
   return text.replace(/^﻿/, '');
 }
 
-function detectDelimiter(text) {
+export function detectDelimiter(text) {
   const firstLines = text.split(/\r?\n/).slice(0, 5).join('\n');
   let best = ',', bestN = -1;
   for (const d of [',', ';', '\t', '|']) {
@@ -307,16 +307,109 @@ export async function screenImport(ctx, el, cid) {
   draw();
 }
 
-// ---- Export CSV (separator „;” și BOM, ca Excel în română să-l deschidă corect)
-export function toCsv(t, rows, getVal) {
-  const esc = s => {
-    s = String(s ?? '');
-    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+// ================= Import CSV în tabel existent (potrivire coloane -> câmpuri) =================
+// Întoarce true dacă s-au încărcat înregistrări.
+export async function importIntoTable(t, existingRecs) {
+  const file = await pickFile('.csv,.txt,text/csv,text/plain');
+  if (!file) return false;
+  let text;
+  try { text = await readCsvFile(file); } catch { await alertBox('Fișierul nu a putut fi citit.'); return false; }
+  const rows = parseCsv(text, detectDelimiter(text));
+  if (!rows.length) { await alertBox('Fișierul CSV este gol.'); return false; }
+  const width = Math.max(...rows.map(r => r.length));
+  const targets = t.fields.filter(f => !['autonumber', 'formula'].includes(f.type));
+  if (!targets.length) { await alertBox('Tabelul nu are câmpuri care pot fi completate din CSV.'); return false; }
+
+  const names = rows[0].map(c => norm(c.trim()));
+  let hasHeader = targets.some(f => names.includes(norm(f.name)));
+  const map = {}; // fid -> index coloană (-1 = nu se importă)
+  const autoMap = () => {
+    for (const f of targets) map[f.id] = hasHeader ? names.indexOf(norm(f.name)) : targets.indexOf(f) < width ? targets.indexOf(f) : -1;
   };
-  const fs = t.fields.filter(f => !['photo', 'signature'].includes(f.type));
-  const lines = [fs.map(f => esc(f.name)).join(';')];
-  for (const r of rows) lines.push(fs.map(f => esc(show({ ...f, prefix: '', suffix: '', currency: '' }, getVal(t, r, f)).trim())).join(';'));
-  return '﻿' + lines.join('\r\n');
+  autoMap();
+  let mode = 'add';
+
+  const box = h('div', { class: 'stack' });
+  const draw = () => {
+    const body = hasHeader ? rows.slice(1) : rows;
+    const colLabel = i => {
+      const head = hasHeader ? (rows[0][i] || '').trim() : '';
+      const sample = body.find(r => (r[i] || '').trim())?.[i]?.trim() || '';
+      return `${i + 1}. ${head || 'Coloana ' + (i + 1)}${sample && sample !== head ? ' (ex. ' + sample.slice(0, 24) + ')' : ''}`;
+    };
+    box.replaceChildren(h('div', { class: 'stack' },
+      h('p', { class: 'muted small' }, `${file.name}: ${body.length} rânduri, ${width} coloane.`),
+      h('label', { class: 'swrow' }, switchEl(hasHeader, v => { hasHeader = v; autoMap(); draw(); }), h('span', {}, 'Primul rând este antet')),
+      h('div', { class: 'flabel' }, 'Câmp din tabel ← coloană din CSV'),
+      targets.map(f => h('div', { class: 'maprow' },
+        h('span', { class: 'mapname' }, f.name, h('small', { class: 'muted' }, ' · ' + TYPES[f.type].label)),
+        h('select', { onchange: e => { map[f.id] = +e.target.value; } },
+          h('option', { value: -1, selected: map[f.id] < 0 }, '— nu se importă —'),
+          Array.from({ length: width }, (_, i) => h('option', { value: i, selected: map[f.id] === i }, colLabel(i)))))),
+      existingRecs.length ? h('div', { class: 'stack' },
+        h('div', { class: 'flabel' }, `Tabelul are deja ${existingRecs.length} înregistrări`),
+        h('select', { onchange: e => { mode = e.target.value; } },
+          h('option', { value: 'add', selected: mode === 'add' }, 'Adaugă rândurile la cele existente'),
+          h('option', { value: 'replace', selected: mode === 'replace' }, 'Înlocuiește toate înregistrările'))) : null,
+    ));
+  };
+  draw();
+  const ok = await modal({
+    title: `Import CSV în „${t.name}”`, cls: 'wide', body: box,
+    buttons: [
+      { label: 'Renunță', value: false, cls: 'ghost' },
+      {
+        label: 'Importă', value: true, cls: 'primary',
+        check: async () => {
+          if (!targets.some(f => map[f.id] >= 0)) { toast('Alege cel puțin o coloană', 'err'); return false; }
+          if (mode === 'replace') return confirmBox(`Ștergi cele ${existingRecs.length} înregistrări existente și le înlocuiești cu cele din fișier?`, 'Înlocuiește', true);
+          return true;
+        },
+      },
+    ],
+  });
+  if (!ok) return false;
+
+  const body = hasHeader ? rows.slice(1) : rows;
+  const now = Date.now();
+  let seq = mode === 'add' ? existingRecs.reduce((m, r) => Math.max(m, r.seq || 0), 0) : 0;
+  const autos = t.fields.filter(f => f.type === 'autonumber');
+  if (mode === 'replace') autos.forEach(f => { t.autoNext[f.id] = 1; });
+  let bad = 0, listAdded = 0;
+  const recs = body.map(r => {
+    const data = {};
+    for (const f of targets) {
+      const i = map[f.id];
+      const raw = i >= 0 ? (r[i] ?? '').trim() : '';
+      if (!raw) continue;
+      const parts = f.list?.on && f.list.multi ? raw.split(/\s*[,;]\s*/).filter(Boolean) : [raw];
+      const vals = [];
+      for (const p of parts) {
+        const pv = parseValue({ ...f, list: { on: false } }, p);
+        if (pv.error || isEmpty(pv.value)) { if (pv.error) bad++; continue; }
+        let v = pv.value;
+        if (f.list?.on) {
+          const s = String(v);
+          const known = f.list.values.find(x => norm(x) === norm(s));
+          if (known != null) v = typeof v === 'number' ? v : known;
+          else { f.list.values.push(s); listAdded++; }
+        }
+        vals.push(v);
+      }
+      if (vals.length) data[f.id] = f.list?.on && f.list.multi ? vals : vals[0];
+    }
+    for (const f of autos) { const n = t.autoNext[f.id] || 1; data[f.id] = n; t.autoNext[f.id] = n + 1; }
+    return { id: uid(), tabelId: t.id, data, seq: ++seq, created: now, updated: now };
+  }).filter(r => Object.keys(r.data).some(k => !autos.some(f => f.id === k)));
+
+  await db.saveTabel(t);
+  if (mode === 'replace') await db.replaceInreg(t.id, recs);
+  else await db.saveInregMany(recs);
+  invalidate();
+  await alertBox(`Au fost ${mode === 'replace' ? 'încărcate' : 'adăugate'} ${recs.length} înregistrări.`
+    + (bad ? `\n${bad} valori nu au putut fi convertite și au rămas goale.` : '')
+    + (listAdded ? `\n${listAdded} valori noi au fost adăugate în listele câmpurilor.` : ''), 'Import finalizat');
+  return true;
 }
 
 export { goBack };

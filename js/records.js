@@ -9,6 +9,8 @@ import {
 import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
 import { notFound } from './design.js';
+import * as ex from './export.js';
+import { importIntoTable } from './csv.js';
 
 // ================= Filtre și sortare =================
 const OPS_TEXT = [['contains', 'conține'], ['eq', 'este egal cu'], ['empty', 'este gol'], ['notempty', 'nu este gol']];
@@ -182,12 +184,22 @@ export async function screenLista(ctx, el, tid) {
   el.append(searchBar, chips, countEl, listEl, foot, fab(() => go(`#/t/${tid}/r/new`), 'plus', 'Înregistrare nouă'));
 
   const addFilter = async () => { const r = await filterDialog(t); if (r) { vs.filters.push(r); refresh(); } };
+  // ce se exportă: lista așa cum se vede (căutare + filtre + sortare)
+  const current = () => computeRows(t, cache.records, vs);
+  const desc = () => [vs.q.trim() ? `căutare „${vs.q.trim()}”` : null, ...vs.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ');
+  const needRows = fn => () => { const rows = current(); if (!rows.length) return toast('Lista este goală'); return fn(rows); };
+  const filtered = () => (vs.filters.length || vs.q.trim() ? ' (lista filtrată)' : '');
   ctx.setActions([
     { icon: 'search', label: 'Caută', run: () => { vs.searchOpen = true; searchBar.hidden = false; searchInp.focus(); } },
     { icon: 'filter', label: 'Filtru', run: addFilter },
     { icon: 'sort', label: 'Sortare', run: () => sortSheet(t, vs, refresh) },
     {
       icon: 'more', label: 'Meniu', run: () => sheet(t.name, [
+        { label: 'Partajează ca text (WhatsApp)' + filtered(), icon: 'share', run: needRows(rows => ex.shareList(t, rows, desc())) },
+        { label: 'Export Excel (.xlsx)' + filtered(), icon: 'download', run: needRows(rows => ex.exportXlsx(t, rows)) },
+        { label: 'Export CSV' + filtered(), icon: 'download', run: needRows(rows => ex.exportCsv(t, rows)) },
+        { label: 'Tipărește / PDF' + filtered(), icon: 'save', run: needRows(rows => ex.printList(t, rows, desc())) },
+        { label: 'Importă CSV în acest tabel…', icon: 'upload', run: async () => { if (await importIntoTable(t, cache.records)) rerender(); } },
         { label: 'Design tabel', icon: 'design', run: design },
         vs.filters.length || vs.q ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
       ]),
@@ -494,6 +506,7 @@ export async function screenForm(ctx, el, tid, rid) {
     { icon: 'check', label: 'Salvează', run: saveNow },
     {
       icon: 'more', label: 'Meniu', run: () => sheet(isNew ? 'Înregistrare nouă' : 'Înregistrare', [
+        { label: 'Partajează ca text (WhatsApp)', icon: 'share', run: async () => { if (await commit()) ex.shareRecord(t, { data: collect().data }); } },
         !isNew ? { label: 'Duplică înregistrarea', icon: 'copy', run: duplicate } : null,
         { label: isNew ? 'Renunță la înregistrare' : 'Renunță la modificări', icon: 'undo', run: discard },
         !isNew ? { label: 'Șterge înregistrarea', icon: 'trash', danger: true, run: remove } : null,
