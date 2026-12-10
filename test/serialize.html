@@ -4,6 +4,8 @@
 const out = [];
 const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
 try {
+  // fiecare test pornește de la o bază goală (testele rulează în același profil temporar)
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
   const db = await import('../js/db.js');
   const { normField } = await import('../js/fields.js');
   const S = await import('../js/serialize.js');

@@ -5,6 +5,8 @@ const out = [];
 const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 try {
+  // fiecare test pornește de la o bază goală (testele rulează în același profil temporar)
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
   const db = await import('../js/db.js');
   const { normField, remapLookups } = await import('../js/fields.js');
   const tr = await import('../js/tableref.js');
