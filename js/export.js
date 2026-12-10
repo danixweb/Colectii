@@ -48,8 +48,7 @@ export function toCsv(t, rows) {
 }
 
 export function exportCsv(t, rows) {
-  download(safeFileName(t.name) + '.csv', toCsv(t, rows), 'text/csv;charset=utf-8');
-  toast(`CSV salvat (${rows.length} înregistrări)`);
+  return deliverFile(new Blob([toCsv(t, rows)], { type: 'text/csv;charset=utf-8' }), safeFileName(t.name) + '.csv', t.name);
 }
 
 // ================= Excel (.xlsx) – generat local, fără bibliotecă =================
@@ -221,8 +220,7 @@ export function toXlsx(t, rows) {
 }
 
 export function exportXlsx(t, rows) {
-  download(safeFileName(t.name) + '.xlsx', toXlsx(t, rows));
-  toast(`Excel salvat (${rows.length} înregistrări)`);
+  return deliverFile(toXlsx(t, rows), safeFileName(t.name) + '.xlsx', t.name);
 }
 
 // ---- ZIP minimal (fără compresie)
@@ -296,6 +294,36 @@ export async function printList(t, rows, desc) {
     // pe unele telefoane „afterprint” nu vine; curățăm la revenirea în aplicație
     setTimeout(() => document.addEventListener('pointerdown', cleanup, { once: true }), 500);
   }, 50);
+}
+
+// ================= PDF generat în aplicație =================
+export async function exportPdf(t, rows, desc) {
+  const fs = await pickFields(t, 'Câmpuri în PDF');
+  if (!fs) return;
+  toast('Se creează PDF-ul…');
+  const { makeListPdf } = await import('./pdf.js');
+  const meta = [`${rows.length} înregistrări`, desc].filter(Boolean).join(' · ');
+  const blob = await makeListPdf(t, rows, fs, { title: t.name, meta, footer: `${t.name} · generat ${stamp()}` });
+  return deliverFile(blob, safeFileName(t.name) + '.pdf', t.name);
+}
+
+// Fișier gata: pe telefon se poate trimite (WhatsApp, e-mail…) sau salva; altfel se descarcă.
+// Alegerea dintr-un meniu dă și „atingerea” de care are nevoie partajarea după o operație mai lungă.
+export async function deliverFile(blob, name, title) {
+  const file = new File([blob], name, { type: blob.type });
+  let canShare = false;
+  try { canShare = !!navigator.canShare?.({ files: [file] }); } catch { /* fără partajare de fișiere */ }
+  if (!canShare) { download(name, blob); toast(`Fișier salvat: ${name}`); return; }
+  await sheet(name, [
+    {
+      label: 'Trimite (WhatsApp, e-mail…)', icon: 'share',
+      run: async () => {
+        try { await navigator.share({ files: [file], title }); }
+        catch (e) { if (e.name !== 'AbortError') { download(name, blob); toast(`Fișier salvat: ${name}`); } }
+      },
+    },
+    { label: 'Salvează pe telefon', icon: 'download', run: () => { download(name, blob); toast(`Fișier salvat: ${name}`); } },
+  ]);
 }
 
 // ================= Text pentru WhatsApp =================

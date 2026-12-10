@@ -211,7 +211,8 @@ export async function screenLista(ctx, el, tid) {
           { label: 'Partajează ca text (WhatsApp)' + filtered(), icon: 'share', run: needRows(rows => ex.shareList(t, rows, desc())) },
           { label: 'Export Excel (.xlsx)' + filtered(), icon: 'download', run: needRows(rows => ex.exportXlsx(t, rows)) },
           { label: 'Export CSV' + filtered(), icon: 'download', run: needRows(rows => ex.exportCsv(t, rows)) },
-          { label: 'Tipărește / PDF' + filtered(), icon: 'save', run: needRows(rows => ex.printList(t, rows, desc())) },
+          { label: 'Export PDF' + filtered(), icon: 'save', run: needRows(rows => ex.exportPdf(t, rows, desc())) },
+          { label: 'Tipărește' + filtered(), icon: 'save', run: needRows(rows => ex.printList(t, rows, desc())) },
           { label: 'Importă CSV în acest tabel…', icon: 'upload', run: async () => { if (await importIntoTable(t, cache.records)) rerender(); } },
           { label: 'Design tabel', icon: 'design', run: design },
           vs.filters.length || vs.q ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
@@ -229,7 +230,8 @@ export async function screenLista(ctx, el, tid) {
       {
         icon: 'more', label: 'Meniu selecție', run: () => sheet(n === 1 ? '1 înregistrare selectată' : `${n} înregistrări selectate`, [
           { label: 'Partajează ca text (WhatsApp)', icon: 'share', run: needSel(rows => ex.shareList(t, rows, selDesc())) },
-          { label: 'Tipărește / PDF', icon: 'save', run: needSel(rows => ex.printList(t, rows, selDesc())) },
+          { label: 'Export PDF', icon: 'save', run: needSel(rows => ex.exportPdf(t, rows, selDesc())) },
+          { label: 'Tipărește', icon: 'save', run: needSel(rows => ex.printList(t, rows, selDesc())) },
           { label: 'Export Excel (.xlsx)', icon: 'download', run: needSel(rows => ex.exportXlsx(t, rows)) },
           { label: 'Export CSV', icon: 'download', run: needSel(rows => ex.exportCsv(t, rows)) },
           { label: allSelected() ? 'Deselectează tot' : 'Selectează tot', icon: 'check', run: toggleAll },

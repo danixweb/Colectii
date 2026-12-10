@@ -1,10 +1,12 @@
 // Service worker: aplicația funcționează offline.
-// Strategie: răspunde din cache, apoi actualizează cache-ul din rețea (versiunea nouă apare la următoarea deschidere).
-const CACHE = 'colectii-v2';
+// Strategie: întâi rețeaua (ca versiunile noi să apară imediat), cu limită de timp;
+// fără rețea sau dacă răspunsul întârzie, se folosește copia din cache.
+const CACHE = 'colectii-v3';
+const NET_TIMEOUT = 4000;
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/format.js', 'js/fields.js', 'js/ui.js', 'js/nav.js', 'js/state.js',
-  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js', 'js/export.js', 'js/layout.js',
+  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js', 'js/export.js', 'js/layout.js', 'js/pdf.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
@@ -22,11 +24,13 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async cache => {
-    const cached = await cache.match(req, { ignoreSearch: true });
-    const network = fetch(req).then(res => {
+    const network = fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) cache.put(req, res.clone());
       return res;
-    }).catch(() => cached);
-    return cached || network;
+    });
+    const cached = await cache.match(req, { ignoreSearch: true });
+    if (!cached) return network;
+    const timeout = new Promise(res => setTimeout(() => res(cached), NET_TIMEOUT));
+    return Promise.race([network.catch(() => cached), timeout]);
   }));
 });

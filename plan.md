@@ -139,6 +139,8 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 8.5 Partajare ca text adaptat pentru WhatsApp (*bold*, liste, totaluri) prin Web Share; fallback copiere în clipboard
 - [x] 8.6 Partajare o singură înregistrare ca text
 - [x] 8.7 **Selectarea înregistrărilor** (cerință adăugată): mod selecție din meniu sau prin apăsare lungă pe card; bife pe carduri, „selectează tot”, totaluri pe selecție; doar cele selectate se partajează, se tipăresc, se exportă sau se șterg; Înapoi iese din selecție
+- [x] 8.8 **Export PDF pe telefon**: PDF-ul se generează în aplicație (pagini A4 desenate cu fonturile telefonului, diacritice corecte, antet repetat, totaluri, numerotare pagini), apoi se trimite (WhatsApp, e-mail) sau se salvează. Excel și CSV se pot trimite la fel. „Tipărește” rămâne separat.
+- [x] 8.9 Versiunile noi apar imediat: service worker-ul ia întâi din rețea (limită 4 s) și folosește cache-ul doar offline
 
 ## Faza 9 – Șabloane
 - [x] 9.1 Duplicare tabel (doar structură sau structură + date)
