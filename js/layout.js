@@ -3,7 +3,7 @@
 // Pe un rând, valorile prezente împart lățimea în mod egal (dacă lipsește o poziție, celelalte primesc locul ei).
 // Câmpurile fără rând stabilit se așază ca înainte: fiecare pe rândul lui, după cele poziționate.
 import { h, icon } from './ui.js';
-import { show, getVal, isEmpty, can, mapsUrl } from './fields.js';
+import { show, getVal, isEmpty, can, mapsUrl, choiceColor, inkOn, isChoice } from './fields.js';
 import { recordColors } from './rules.js';
 
 const MEDIA = ['photo', 'signature', 'password'];
@@ -72,7 +72,7 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null, 
       else if (f.type === 'gps' && onEdit && !edit) content = h('a', { class: 'maplink', href: mapsUrl(v), target: '_blank', rel: 'noopener', title: 'Deschide în Google Maps', onclick: e => e.stopPropagation() }, icon('pin'), show(f, v));
       // Alegere cu mai multe valori „vertical”: una sub alta
       else if (Array.isArray(v) && f.choice?.on && f.choice.orient === 'v') content = h('span', { class: 'vlist' }, show(f, v));
-      else content = show(f, v);
+      else content = valuePills(f, v) || show(f, v);
       return h('div', {
         class: `lc al-${it.align}` + (edit ? ' editable' : '') + (colors ? ' hl' : '') + (f.rel ? ' relcell' : ''),
         style: colors ? `--hl-bg: ${colors.bg}; --hl-fg: ${colors.fg}` : null,
@@ -89,6 +89,16 @@ export function renderCardRows(t, rec, layout, { sample = false, onEdit = null, 
     return h('div', { class: 'lrow' + (i === 0 ? ' ttl' : ' line'), style: `grid-template-columns: repeat(${row.length}, minmax(0, 1fr))` }, cells);
   });
 }
+
+// Valorile unui câmp de alegere ca etichete colorate (doar dacă cel puțin o valoare are culoare); altfel null.
+export function valuePills(f, v) {
+  if (!isChoice(f) || !Object.keys(f.choice.colorOf || {}).length || isEmpty(v)) return null;
+  const base = { ...f, list: { ...f.list, on: false } };
+  const items = (Array.isArray(v) ? v : [v]).map(x => [show(base, x), choiceColor(f, show(base, x))]);
+  if (!items.some(([, c]) => c)) return null;
+  return h('span', { class: 'pills' + (f.choice.orient === 'v' ? ' v' : '') }, items.map(([l, c]) => pill(l, c)));
+}
+export const pill = (label, c) => h('span', { class: 'pill' + (c ? '' : ' plain'), style: c ? `--pc: ${c}; --pi: ${inkOn(c)}` : null }, label);
 
 // Totaluri: se așază în ordinea câmpurilor, fiecare în poziția aleasă (stânga / centru / dreapta).
 // Un total trece pe rând nou dacă are „Rând nou” sau dacă poziția lui nu mai e liberă pe rândul curent

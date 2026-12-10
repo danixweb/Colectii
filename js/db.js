@@ -141,18 +141,32 @@ export const saveInregMany = arr => wtx(['inregistrari'], t => {
 // Ștergerea unei înregistrări șterge și fișierele ei (imagini) și înregistrările ei din subtabele
 // (pe toate nivelurile), în aceeași tranzacție.
 export const deleteInreg = id => deleteInregMany([id]);
+// Întoarce ce s-a șters ({ recs, files }), pentru „Anulează” (restoreDeleted).
 export const deleteInregMany = ids => wtx(['inregistrari', 'fisiere'], t => {
   const s = t.objectStore('inregistrari'), fs = t.objectStore('fisiere');
   const seen = new Set();
+  const snap = { recs: [], files: [] };
   const del = id => {
     if (seen.has(id)) return;
     seen.add(id);
+    const g = s.get(id);
+    g.onsuccess = () => { if (g.result) snap.recs.push(g.result); };
+    const fq = fs.index('rec').getAll(id);
+    fq.onsuccess = () => snap.files.push(...fq.result);
     s.delete(id);
     deleteByIndex(fs, 'rec', id);
     const q = s.index('parent').getAllKeys(id);
     q.onsuccess = () => q.result.forEach(del);
   };
   ids.forEach(del);
+  return snap;
+});
+// Pune înapoi înregistrările și fișierele șterse (rezultatul lui deleteInregMany).
+export const restoreDeleted = snap => wtx(['inregistrari', 'fisiere'], t => {
+  const s = t.objectStore('inregistrari'), fs = t.objectStore('fisiere');
+  snap.recs.forEach(r => s.put(r));
+  snap.files.forEach(f => fs.put(f));
+  return snap.recs.length;
 });
 // Înlocuiește toate înregistrările unui tabel (fișierele vechi ale tabelului se șterg).
 export const replaceInreg = (tid, recs) => wtx(['inregistrari', 'fisiere'], t => {

@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal, promptBox } from './ui.js';
 import { go, goBack, replace } from './nav.js';
 import { loadTable, cache } from './state.js';
+import { VALUE_COLORS, inkOn } from './fields.js';
 import { TYPES, GROUPS, isChoice, isMulti, choiceStyles, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
 import { formulaEditor } from './formulaeditor.js';
 import { buildInput } from './inputs.js';
@@ -142,7 +143,9 @@ export async function screenCamp(ctx, el, tid, fid) {
   // categoria fiecărei valori a listei, ținută în paralel cu fd.list.values cât timp se editează (vezi save)
   let vcat = fd.list.values.map(v => fd.choice.catOf?.[norm(v)] || '');
   const start = JSON.stringify(fd);
-  const startCat = JSON.stringify(vcat);
+  // culoarea fiecărei valori, la fel, în paralel
+  let vcol = fd.list.values.map(v => fd.choice.colorOf?.[norm(v)] || '');
+  const startCat = JSON.stringify(vcat) + JSON.stringify(vcol);
   // tabelele din care se pot lua valori: din toate colecțiile, fără tabelul însuși
   const all = await allTables();
   const otherTabs = all.flatMap(x => x.tabs).filter(x => x.id !== t.id);
@@ -162,7 +165,7 @@ export async function screenCamp(ctx, el, tid, fid) {
   ctx.setTitle(isNewF ? 'Câmp nou' : 'Câmp · ' + orig.name);
   ctx.back = `#/t/${tid}/design`;
   ctx.setActions([{ icon: 'check', label: 'Salvează', run: save }]);
-  ctx.canLeave = async () => done || (JSON.stringify(fd) === start && JSON.stringify(vcat) === startCat && JSON.stringify(links) === startLinks)
+  ctx.canLeave = async () => done || (JSON.stringify(fd) === start && JSON.stringify(vcat) + JSON.stringify(vcol) === startCat && JSON.stringify(links) === startLinks)
     || confirmBox('Ai modificări nesalvate. Ieși fără să le salvezi?', 'Ieși fără salvare', true);
 
   const box = h('div', { class: 'editor' });
@@ -457,15 +460,20 @@ export async function screenCamp(ctx, el, tid, fid) {
         const swap = (a, i, j) => { [a[i], a[j]] = [a[j], a[i]]; };
         const drawVals = () => {
           vals.replaceChildren(...fd.list.values.map((v, i) => h('div', { class: 'valrow' },
+            h('button', {
+              type: 'button', class: 'valclr' + (vcol[i] ? '' : ' none'), style: vcol[i] ? `--pc: ${vcol[i]}` : null,
+              'aria-label': `Culoarea valorii „${v}”`, title: 'Culoarea valorii',
+              onclick: async () => { const c = await pickValueColor(v, vcol[i]); if (c !== undefined) { vcol[i] = c; drawVals(); } },
+            }),
             h('input', { type: 'text', value: v, oninput: e => { fd.list.values[i] = e.target.value; } }),
             C.cats.length ? h('select', { class: 'valcat', 'aria-label': 'Categoria', onchange: e => { vcat[i] = e.target.value; } },
               h('option', { value: '', selected: !vcat[i] }, '—'),
               C.cats.map(c => h('option', { value: c, selected: vcat[i] === c }, c))) : null,
             h('button', {
               type: 'button', class: 'icon-btn', 'aria-label': 'Mută sus',
-              onclick: () => { if (i > 0) { swap(fd.list.values, i - 1, i); swap(vcat, i - 1, i); drawVals(); } },
+              onclick: () => { if (i > 0) { swap(fd.list.values, i - 1, i); swap(vcat, i - 1, i); swap(vcol, i - 1, i); drawVals(); } },
             }, icon('up')),
-            h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge', onclick: () => { fd.list.values.splice(i, 1); vcat.splice(i, 1); drawVals(); } }, icon('x')))));
+            h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge', onclick: () => { fd.list.values.splice(i, 1); vcat.splice(i, 1); vcol.splice(i, 1); drawVals(); } }, icon('x')))));
           if (!fd.list.values.length) vals.append(h('p', { class: 'muted small' }, 'Nicio valoare încă.'));
           // categoriile: atingere = redenumire, ‹ = mută înainte, × = șterge (valorile ei rămân fără categorie)
           cats.replaceChildren(...C.cats.map((c, i) => h('span', { class: 'chip' },
@@ -503,6 +511,7 @@ export async function screenCamp(ctx, el, tid, fid) {
           if (p.error) return toast(p.error, 'err');
           fd.list.values.push(v);
           vcat.push('');
+          vcol.push('');
           add.value = '';
           drawVals();
           add.focus();
@@ -516,16 +525,17 @@ export async function screenCamp(ctx, el, tid, fid) {
             for (const x of Array.isArray(v) ? v : [v]) {
               if (isEmpty(x)) continue;
               const s2 = toRaw(fd, x);
-              if (!found.has(norm(s2))) { found.add(norm(s2)); fd.list.values.push(s2); vcat.push(''); n++; }
+              if (!found.has(norm(s2))) { found.add(norm(s2)); fd.list.values.push(s2); vcat.push(''); vcol.push(''); n++; }
             }
           }
           drawVals();
           toast(n ? `Au fost adăugate ${n} valori` : 'Nu s-au găsit valori noi');
         };
         const sortVals = () => {
-          const pairs = fd.list.values.map((v, i) => [v, vcat[i]]).sort((a, b) => a[0].localeCompare(b[0], 'ro', { numeric: true }));
+          const pairs = fd.list.values.map((v, i) => [v, vcat[i], vcol[i]]).sort((a, b) => a[0].localeCompare(b[0], 'ro', { numeric: true }));
           fd.list.values = pairs.map(p => p[0]);
           vcat = pairs.map(p => p[1]);
+          vcol = pairs.map(p => p[2]);
           drawVals();
         };
         s.append(
@@ -558,7 +568,7 @@ export async function screenCamp(ctx, el, tid, fid) {
         const df = { ...fd, required: false, readOnly: false, def: { mode: 'none' } };
         defCtl = buildInput(df, fd.def.value, {
           onChange: () => { const r = defCtl.get(); if (!r.error) fd.def.value = r.value; },
-          onListAdd: (ff, raw, cat) => { fd.list.values.push(raw); vcat.push(cat || ''); setTimeout(draw, 300); },
+          onListAdd: (ff, raw, cat) => { fd.list.values.push(raw); vcat.push(cat || ''); vcol.push(''); setTimeout(draw, 300); },
         });
         s.append(defCtl.el);
       }
@@ -703,9 +713,10 @@ export async function screenCamp(ctx, el, tid, fid) {
     } else fd.lookup.on = false;
     if (fd.list.on) {
       const seen = new Set();
-      const pairs = fd.list.values.map((v, i) => [String(v).trim(), vcat[i] || '']).filter(([v]) => v && !seen.has(norm(v)) && seen.add(norm(v)));
+      const pairs = fd.list.values.map((v, i) => [String(v).trim(), vcat[i] || '', vcol[i] || '']).filter(([v]) => v && !seen.has(norm(v)) && seen.add(norm(v)));
       fd.list.values = pairs.map(p => p[0]);
       fd.choice.catOf = Object.fromEntries(pairs.filter(([, c]) => c && fd.choice.cats.includes(c)).map(([v, c]) => [norm(v), c]));
+      fd.choice.colorOf = Object.fromEntries(pairs.filter(p => p[2]).map(p => [norm(p[0]), p[2]]));
       const base = { ...fd, list: { on: false } };
       for (const v of fd.list.values) {
         if (parseValue(base, v).error) return toast(`Valoare invalidă în listă: „${v}”`, 'err');
@@ -821,3 +832,17 @@ export async function screenCamp(ctx, el, tid, fid) {
 }
 
 export { show };
+
+// Alegerea culorii unei valori a listei. -> culoarea, '' (fără culoare) sau undefined (renunță).
+function pickValueColor(label, cur) {
+  return modal({
+    title: `Culoarea „${label}”`,
+    body: close => h('div', { class: 'swatches' },
+      VALUE_COLORS.map(([c, n]) => h('button', {
+        type: 'button', class: 'swatch' + (c === cur ? ' on' : ''), style: `--pc: ${c}; --pi: ${inkOn(c)}`,
+        'aria-label': n, title: n, onclick: () => close(c),
+      }, c === cur ? icon('check') : null)),
+      h('button', { type: 'button', class: 'btn ghost sm swatch-none', onclick: () => close('') }, 'Fără culoare')),
+    buttons: [{ label: 'Renunță', value: undefined, cls: 'ghost' }],
+  });
+}

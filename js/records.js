@@ -6,6 +6,7 @@ import { go, replace, goBack, render as rerender, setHashSilently } from './nav.
 import { state, cache, loadTable, viewState } from './state.js';
 import {
   can, show, toRaw, isEmpty, getVal, isMulti, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts, groupRows, groupField, recordGroupKey, ftype,
+  choiceColor, inkOn,
 } from './fields.js';
 import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
@@ -22,6 +23,18 @@ import { loadSubs, subFields, subform, linkValues, syncLinks, recHash } from './
 import { chosenForm, chooseForm, layoutForm, screenForms } from './formview.js';
 
 // Textul adăugat la confirmarea ștergerii: câte înregistrări din subtabele se șterg odată cu ele.
+// Mesaj după ștergere, cu „Anulează” 10 s: înregistrările (cu subtabelele și imaginile lor) revin.
+function undoToast(msg, snap, after) {
+  toast(msg, '', {
+    label: 'Anulează',
+    run: async () => {
+      await db.restoreDeleted(snap);
+      toast('Ștergerea a fost anulată');
+      after?.();
+    },
+  });
+}
+
 async function subNote(ids) {
   const n = await db.countChildren(ids);
   return n ? ` Se ${n === 1 ? 'șterge și o înregistrare' : `șterg și ${n} înregistrări`} din subtabele.` : '';
@@ -307,13 +320,15 @@ export async function screenLista(ctx, el, tid) {
     redrawCards();
     selChanged();
   }
+  // după „Anulează”: lista se reîncarcă (dacă e încă pe ecran)
+  const reloadList = () => { cache.tid = null; if (el.isConnected) rerender(); };
   async function deleteSel(rows) {
     const note = await subNote(rows.map(r => r.id));
-    if (!(await confirmBox(`Ștergi ${rows.length === 1 ? 'înregistrarea selectată' : `cele ${rows.length} înregistrări selectate`}?${note} Operația nu poate fi anulată.`, 'Șterge', true))) return;
-    await db.deleteInregMany(rows.map(r => r.id));
+    if (!(await confirmBox(`Ștergi ${rows.length === 1 ? 'înregistrarea selectată' : `cele ${rows.length} înregistrări selectate`}?${note}`, 'Șterge', true))) return;
+    const snap = await db.deleteInregMany(rows.map(r => r.id));
     const ids = new Set(rows.map(r => r.id));
     cache.records = cache.records.filter(r => !ids.has(r.id));
-    toast(rows.length === 1 ? 'Înregistrare ștearsă' : `${rows.length} înregistrări șterse`);
+    undoToast(rows.length === 1 ? 'Înregistrare ștearsă' : `${rows.length} înregistrări șterse`, snap, reloadList);
     sel = null; fabEl.hidden = false; el.classList.remove('selecting');
     normalActions();
     refresh();
@@ -443,12 +458,12 @@ export async function screenLista(ctx, el, tid) {
     const n = g.rows.length;
     const extra = vs.filters.length || vs.q.trim() || (tf && vs.tab != null) ? ' (doar cele afișate acum, cu filtrele actuale)' : '';
     const note = await subNote(g.rows.map(r => r.id));
-    if (!(await confirmBox(`Ștergi ${n === 1 ? 'înregistrarea' : `cele ${n} înregistrări`} din grupul „${label}”${extra}?${note} Operația nu poate fi anulată.`, 'Șterge', true))) return;
+    if (!(await confirmBox(`Ștergi ${n === 1 ? 'înregistrarea' : `cele ${n} înregistrări`} din grupul „${label}”${extra}?${note}`, 'Șterge', true))) return;
     const ids = new Set(g.rows.map(r => r.id));
-    await db.deleteInregMany([...ids]);
+    const snap = await db.deleteInregMany([...ids]);
     cache.records = cache.records.filter(r => !ids.has(r.id));
     if (vs.activeGroup === g.key) vs.activeGroup = null;
-    toast(n === 1 ? 'O înregistrare ștearsă' : `${n} înregistrări șterse`);
+    undoToast(n === 1 ? 'O înregistrare ștearsă' : `${n} înregistrări șterse`, snap, reloadList);
     refresh();
   }
 
@@ -457,8 +472,9 @@ export async function screenLista(ctx, el, tid) {
     tabsEl.hidden = !v.tabs;
     if (!v.tabs) return;
     const all = searchAndFilterCount;
-    const btn = (key, label, n) => h('button', {
-      type: 'button', role: 'tab', class: 'tab' + (v.tab === key ? ' on' : ''), 'aria-selected': String(v.tab === key),
+    const btn = (key, label, n, c = key && tf ? choiceColor(tf, label) : '') => h('button', {
+      type: 'button', role: 'tab', class: 'tab' + (v.tab === key ? ' on' : '') + (c ? ' clr' : ''), 'aria-selected': String(v.tab === key),
+      style: c ? `--pc: ${c}; --pi: ${inkOn(c)}` : null,
       onclick: () => { vs.tab = key; vs.activeGroup = null; refresh(); },
     }, label, h('span', { class: 'tabn' }, String(n)));
     tabsEl.replaceChildren(btn(null, 'Toate', all()), ...v.tabs.map(x => btn(x.key, x.label || '(fără valoare)', x.count)));
@@ -945,11 +961,16 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     const note = await subNote([rec.id]);
     if (!(await confirmBox(`Ștergi această înregistrare?${note}`, 'Șterge', true))) return;
     const i = order.indexOf(rec.id);
-    await db.deleteInreg(rec.id);
+    const snap = await db.deleteInreg(rec.id);
     for (const a of new Set([recs, allRecs])) { const k = a.indexOf(rec); if (k >= 0) a.splice(k, 1); }
     order = state.order[okey] = order.filter(x => x !== rec.id);
     skip = true;
-    toast('Înregistrare ștearsă');
+    const rid = rec.id, back = `${base}/r/${rid}`;
+    undoToast('Înregistrare ștearsă', snap, () => {
+      order = state.order[okey] = [...order.slice(0, i), rid, ...order.slice(i)];
+      if (cache.tid === tid) cache.tid = null; // lista se reîncarcă
+      go(back);
+    });
     const next = order[i] || order[i - 1];
     replace(next ? `${base}/r/${next}` : listHash);
   };

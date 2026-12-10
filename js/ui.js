@@ -79,12 +79,15 @@ export function icon(name) {
 }
 
 // ---- Mesaje scurte
-export function toast(msg, kind = '') {
+// act: { label, run, ms } – buton în mesaj (ex. „Anulează”), mesajul rămâne ms (implicit 10 s).
+export function toast(msg, kind = '', act = null) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
-  const t = h('div', { class: 'toast ' + kind, role: 'status' }, msg);
+  const hide = () => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); };
+  const t = h('div', { class: 'toast ' + kind + (act ? ' act' : ''), role: 'status' }, h('span', {}, msg),
+    act ? h('button', { type: 'button', class: 'toast-btn', onclick: () => { hide(); act.run(); } }, act.label) : null);
   document.body.append(t);
   requestAnimationFrame(() => t.classList.add('show'));
-  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, kind === 'err' ? 3500 : 2400);
+  setTimeout(hide, act ? act.ms || 10000 : kind === 'err' ? 3500 : 2400);
 }
 
 // ---- Dialoguri. Fiecare dialog deschis adaugă o intrare în istoric,

@@ -2,7 +2,8 @@
 // buildInput(f, value, opts) -> { el, get(): {value}|{error}, set(v) }
 // opts: { readOnly, onChange, suggestions: [..], onListAdd(field, rawText) }
 import { h, icon, modal, toast, switchEl, viewImage, promptBox, choose } from './ui.js';
-import { parseValue, show, isEmpty, can, mapsUrl, isChoice, isMulti, choiceGroups } from './fields.js';
+import { parseValue, show, isEmpty, can, mapsUrl, isChoice, isMulti, choiceGroups, choiceColor, inkOn } from './fields.js';
+import { valuePills } from './layout.js';
 import { norm } from './format.js';
 import { imageRefs, makeImage, addPending, dropPending, isPending, urlOf } from './media.js';
 import { isEncrypted, ensureUnlocked, decryptValue } from './crypto.js';
@@ -203,6 +204,10 @@ function staticInput(f, value, placeholder) {
   return { el: h('div', { class: 'ctl' }, span), get: () => ({ value }), set };
 }
 
+// Culoarea valorii (dacă are): bulină în liste, fundal pe opțiunea aleasă.
+const dot = (f, label) => { const c = choiceColor(f, label); return c ? h('span', { class: 'vdot', style: `--pc: ${c}` }) : null; };
+const chipStyle = (f, label) => { const c = choiceColor(f, label); return c ? `--pc: ${c}; --pi: ${inkOn(c)}` : null; };
+
 // ---- Alege din listă
 function listInput(f, value, o) {
   const multi = isMulti(f) || (!!f.list.multi && !!f.list.on);
@@ -212,7 +217,7 @@ function listInput(f, value, o) {
   const btn = h('button', { type: 'button', class: 'picker' + (f.choice?.orient === 'v' ? ' vlist' : ''), disabled: !!o.readOnly });
   const draw = () => {
     const txt = isEmpty(val) ? '' : show(f, val);
-    btn.replaceChildren(h('span', { class: 'grow' + (txt ? '' : ' muted') }, txt || 'Alege…'), o.readOnly ? null : icon('down'));
+    btn.replaceChildren(h('span', { class: 'grow' + (txt ? '' : ' muted') }, (txt && valuePills(f, val)) || txt || 'Alege…'), o.readOnly ? null : icon('down'));
   };
   btn.addEventListener('click', async () => {
     const r = await pickFromList(f, val, multi, o);
@@ -265,7 +270,7 @@ function pickFromList(f, current, multi, o) {
               if (ex !== undefined) sel.delete(ex); else sel.add(v);
               draw();
             },
-          }, multi ? h('span', { class: 'chk' + (on ? ' on' : '') }, on ? icon('check') : null) : null, h('span', { class: 'grow' }, show(base, v)), !multi && on ? icon('check') : null));
+          }, multi ? h('span', { class: 'chk' + (on ? ' on' : '') }, on ? icon('check') : null) : null, dot(f, show(base, v)), h('span', { class: 'grow' }, show(base, v)), !multi && on ? icon('check') : null));
           }
         }
         const raw = q.value.trim();
@@ -358,7 +363,7 @@ function choiceInput(f, value, o) {
     if (style === 'chips') {
       // etichete: doar valorile alese, cu × ; + deschide lista cu toate valorile
       for (const v of opts.filter(isOn)) {
-        box.append(h('span', { class: 'chip on' }, label(v),
+        box.append(h('span', { class: 'chip on', style: chipStyle(f, label(v)) }, label(v),
           o.readOnly ? null : h('button', { type: 'button', class: 'chip-x', 'aria-label': `Scoate ${label(v)}`, onclick: () => toggle(v) }, icon('x'))));
       }
       if (!o.readOnly) {
@@ -378,8 +383,8 @@ function choiceInput(f, value, o) {
         for (const v of items) {
           const on = isOn(v);
           box.append(h('button', {
-            type: 'button', class: 'ch-opt' + (on ? ' on' : ''), role: multi ? 'checkbox' : 'radio', 'aria-checked': String(on),
-            disabled: !!o.readOnly, onclick: () => toggle(v),
+            type: 'button', class: 'ch-opt' + (on ? ' on' : '') + (choiceColor(f, label(v)) ? ' clr' : ''), role: multi ? 'checkbox' : 'radio', 'aria-checked': String(on),
+            style: chipStyle(f, label(v)), disabled: !!o.readOnly, onclick: () => toggle(v),
           }, multi ? h('span', { class: 'chk' + (on ? ' on' : '') }, on ? icon('check') : null) : h('span', { class: 'rad' + (on ? ' on' : '') }), h('span', {}, label(v))));
         }
       }

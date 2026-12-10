@@ -185,8 +185,8 @@ Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca 
 
 Propunerile aprobate se fac în faza la care țin (P1 la ștergere, P4 în E3, P7 în E4/E5); restul aici.
 
-- [ ] E9.1 **P1 Anulare la ștergere**: toast „Anulează” 10 s după ștergerea unei înregistrări, a selecției sau a unui grup (cu subtabele și imagini).
-- [ ] E9.2 **P2 Culori pe valorile listei de alegere** (etichetă colorată în listă, formular, taburi).
+- [x] E9.1 *(făcut: în listă, selecție, grup și formular; după „Anulează” din formular înregistrarea se redeschide)* **P1 Anulare la ștergere**: toast „Anulează” 10 s după ștergerea unei înregistrări, a selecției sau a unui grup (cu subtabele și imagini).
+- [x] E9.2 *(făcut: culoarea se alege din paletă lângă fiecare valoare, în editorul câmpului; valorile fără culoare rămân text simplu)* **P2 Culori pe valorile listei de alegere** (etichetă colorată în listă, formular, taburi).
 - [ ] E9.3 **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală.
 - [ ] E9.4 **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`, cu subtabelele lui).
 - [ ] E9.5 **P6 Indicator de spațiu** pe colecție și pe telefon; recomprimarea imaginilor vechi.

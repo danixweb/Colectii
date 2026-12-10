@@ -103,7 +103,8 @@ export function newField(type = 'text') {
     // rămâne tipul valorii. Sursa: lista proprie (list: values, multi, allowNew) sau alt tabel (lookup).
     // style = dropdown (listă de alegere) | search (căutare la tastare) | radio | checkbox (bife) | chips (etichete)
     // orient = h (valorile una după alta) | v (una sub alta); cats = categoriile, catOf = valoare normalizată -> categorie
-    choice: { on: false, style: 'dropdown', orient: 'h', cats: [], catOf: {} },
+    // colorOf = valoare normalizată -> culoare (eticheta colorată în listă, formular, taburi)
+    choice: { on: false, style: 'dropdown', orient: 'h', cats: [], catOf: {}, colorOf: {} },
     password: { reveal: 'tap' },
     // Imagini: max = 0 înseamnă nelimitat; pdf = mărimea în PDF (presetare sau personalizată, în mm)
     images: { max: 0, pdf: { preset: 'small', w: 40, h: 30, fit: 'contain', perRow: 0 } },
@@ -144,6 +145,21 @@ export const choiceCat = (f, label) => {
   const c = f.choice?.catOf?.[norm(label)] || '';
   return c && (f.choice.cats || []).includes(c) ? c : '';
 };
+// Culoarea unei valori a listei ('' = fără culoare) și culoarea textului potrivită pe ea.
+export const choiceColor = (f, label) => (f?.choice?.on && f.choice.colorOf?.[norm(label)]) || '';
+export function inkOn(bg) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(bg || '');
+  if (!m) return '#fff';
+  const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#111' : '#fff';
+}
+// Paleta pentru valorile listei.
+export const VALUE_COLORS = [
+  ['#e53935', 'Roșu'], ['#fb8c00', 'Portocaliu'], ['#fdd835', 'Galben'], ['#7cb342', 'Verde deschis'], ['#2e7d32', 'Verde'],
+  ['#00897b', 'Turcoaz'], ['#039be5', 'Albastru deschis'], ['#1e56c8', 'Albastru'], ['#5e35b1', 'Violet'], ['#8e24aa', 'Mov'],
+  ['#d81b60', 'Roz'], ['#6d4c41', 'Maro'], ['#757575', 'Gri'], ['#263238', 'Negru'],
+];
+
 // Împarte elementele pe categorii: [{ cat, items }], întâi cele fără categorie, apoi în ordinea categoriilor.
 // labelOf(item) = textul valorii (cheia categoriei).
 export function choiceGroups(f, items, labelOf = x => x) {

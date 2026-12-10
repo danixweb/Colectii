@@ -297,6 +297,8 @@ option { color: var(--text); background: var(--surface2); }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--danger); color: #fff; }
+.toast.act { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; }
+.toast-btn { border: 0; background: none; color: var(--accent-strong, #1a5fd0); font: inherit; font-weight: 700; padding: 8px 10px; border-radius: 8px; text-transform: uppercase; letter-spacing: .03em; }
 
 /* ---- Import CSV în tabel existent */
 .maprow { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--border); }
@@ -588,3 +590,24 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .drive-banner { display: flex; align-items: center; gap: 10px; }
 .drive-set .row-btns { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
 .drive-set .swrow { padding: 6px 0; }
+
+/* Culori pe valorile listei (E9.2) */
+.pills { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.pills.v { flex-direction: column; align-items: flex-start; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; background: var(--pc); color: var(--pi); font-size: .92em; line-height: 1.55; font-weight: 500; }
+.pill.plain { background: var(--surface2); color: var(--text); }
+.vdot { width: 12px; height: 12px; border-radius: 50%; background: var(--pc); flex: none; }
+.chip.on[style*="--pc"] { background: var(--pc); border-color: var(--pc); color: var(--pi); }
+.chip.on[style*="--pc"] .chip-x { color: inherit; }
+.ch-opt.clr > span:last-child { padding: 1px 9px; border-radius: 999px; border: 1px solid var(--pc); }
+.ch-opt.clr.on > span:last-child { background: var(--pc); color: var(--pi); }
+.ch-opt.clr .rad.on, .ch-opt.clr .chk.on { border-color: var(--pc); background: var(--pc); color: var(--pi); }
+.tab.clr::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--pc); }
+.tab.on.clr { background: var(--pc); border-color: var(--pc); color: var(--pi); }
+.tab.on.clr::before { background: var(--pi); opacity: .7; }
+.valclr { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); background: var(--pc); padding: 0; cursor: pointer; }
+.valclr.none { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--border) 4px 6px); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 10px; }
+.swatch { height: 44px; border-radius: 12px; border: 2px solid transparent; background: var(--pc); color: var(--pi); display: grid; place-items: center; cursor: pointer; }
+.swatch.on { border-color: var(--text); }
+.swatch-none { grid-column: 1 / -1; }

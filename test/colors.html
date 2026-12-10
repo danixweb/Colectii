@@ -1,0 +1,66 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test culori valori</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E9.2 (P2): culori pe valorile listei de alegere – editor, listă, taburi, formular.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const { normField } = await import('../js/fields.js');
+  const F = o => normField(o);
+  await db.saveColectie({ id: 'C', name: 'Club', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Sarcini', order: 0, fields: [
+    F({ id: 'n', name: 'Titlu', type: 'text', showInList: true }),
+    F({ id: 's', name: 'Stare', type: 'text', showInList: true, tab: true, list: { on: true, values: ['Nou', 'Lucru', 'Gata'] }, choice: { on: true, style: 'radio', colorOf: { nou: '#e53935', gata: '#2e7d32' } } }),
+    F({ id: 'e', name: 'Etichete', type: 'text', showInList: true, list: { on: true, multi: true, values: ['Acasă', 'Birou'] }, choice: { on: true, style: 'dropdown' } }),
+  ] });
+  await db.saveInregMany([
+    { id: 'a', tabelId: 'T', seq: 1, data: { n: 'A1', s: 'Nou', e: ['Acasă'] } },
+    { id: 'b', tabelId: 'T', seq: 2, data: { n: 'B1', s: 'Gata' } },
+    { id: 'c', tabelId: 'T', seq: 3, data: { n: 'C1', s: 'Lucru' } },
+  ]);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  let d = await go('#/t/T', '.card.rec');
+  const ca = [...d.querySelectorAll('.card.rec')].find(c => c.textContent.includes('A1'));
+  const p = ca.querySelector('.pill');
+  ok(p?.textContent === 'Nou' && getComputedStyle(p).backgroundColor === 'rgb(229, 57, 53)', 'în listă: valoarea ca etichetă colorată');
+  const cc = [...d.querySelectorAll('.card.rec')].find(c => c.textContent.includes('C1'));
+  ok(!cc.querySelector('.pill') && cc.textContent.includes('Lucru'), 'valoarea fără culoare: text simplu');
+  ok(!ca.querySelector('.lc .pill + .pill') && ca.textContent.includes('Acasă') && ![...ca.querySelectorAll('.pill')].some(x => x.textContent === 'Acasă'), 'câmpul fără culori rămâne text simplu');
+  const tab = [...d.querySelectorAll('.tabbar .tab')].find(x => x.textContent.startsWith('Gata'));
+  ok(tab.classList.contains('clr') && tab.style.getPropertyValue('--pc').trim() === '#2e7d32', 'tabul are culoarea valorii');
+  tab.click(); await wait(300);
+  const tab2 = [...d.querySelectorAll('.tabbar .tab')].find(x => x.textContent.startsWith('Gata'));
+  ok(getComputedStyle(tab2).backgroundColor === 'rgb(46, 125, 50)', 'tabul ales: fundalul în culoarea valorii');
+  // formularul: opțiunile radio colorate
+  d = await go('#/t/T/r/a', '.form');
+  const opts = [...d.querySelectorAll('.ch-opt')];
+  const nou = opts.find(o => o.textContent === 'Nou'), lucru = opts.find(o => o.textContent === 'Lucru');
+  ok(nou.classList.contains('clr') && nou.classList.contains('on') && getComputedStyle(nou.lastElementChild).backgroundColor === 'rgb(229, 57, 53)', 'formular: valoarea aleasă colorată');
+  ok(!lucru.classList.contains('clr'), 'formular: valoarea fără culoare neschimbată');
+  // editorul câmpului: alegerea culorii
+  d = await go('#/t/T/camp/s', '.valrow');
+  const rows = [...d.querySelectorAll('.valrow')];
+  ok(rows.length === 3 && rows[0].querySelector('.valclr').style.getPropertyValue('--pc').trim() === '#e53935' && rows[1].querySelector('.valclr.none'), 'editor: buton de culoare pe fiecare valoare');
+  rows[1].querySelector('.valclr').click(); await wait(300);
+  ok(d.querySelectorAll('.swatch').length >= 12, 'paleta de culori');
+  d.querySelector('.swatch[aria-label="Albastru"]').click(); await wait(300);
+  [...d.querySelectorAll('.valrow')][0].querySelector('.valclr').click(); await wait(300);
+  d.querySelector('.swatch-none').click(); await wait(300);
+  [...d.querySelectorAll('.valrow')][1].querySelector('button[aria-label="Mută sus"]').click(); await wait(200);
+  [...d.querySelectorAll('#topActions button')].find(b => /Salvează/.test(b.getAttribute('aria-label') || ''))?.click(); await wait(700);
+  const f = (await db.getTabel('T')).fields.find(x => x.id === 's');
+  ok(f.list.values.join() === 'Lucru,Nou,Gata' && f.choice.colorOf.lucru === '#1e56c8' && !f.choice.colorOf.nou && f.choice.colorOf.gata === '#2e7d32', 'salvat: ' + JSON.stringify(f.choice.colorOf) + ' ' + f.list.values.join());
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
