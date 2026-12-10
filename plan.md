@@ -151,7 +151,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [ ] 10.3 Testare volum mare de date + imagini (limite spațiu)
 - [ ] 10.4 Mesaj de reamintire backup (salvare date) periodic
 - [ ] 10.5 Ghid scurt de utilizare în aplicație
-- [ ] 10.6 Publicare (ex. GitHub Pages / hosting static – necesar HTTPS pentru cameră, GPS, PWA)
+- [x] 10.6 Publicare pe GitHub Pages: https://danixweb.github.io/Colectii/ (HTTPS, necesar pentru cameră, GPS, PWA)
 
 ---
 
