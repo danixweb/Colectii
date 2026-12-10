@@ -10,7 +10,7 @@ import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
 import { notFound } from './design.js';
 import * as ex from './export.js';
-import { cardLayout, renderCardRows, renderTotals as renderTotalRows } from './layout.js';
+import { cardLayout, renderCardRows, renderTotals as renderTotalRows, isCheckbox } from './layout.js';
 import { importIntoTable } from './csv.js';
 
 // ================= Filtre și sortare =================
@@ -215,11 +215,18 @@ export async function screenLista(ctx, el, tid) {
 
   function card(r) {
     const img = photoF && r.data[photoF.id];
-    return h('div', { class: 'card rec tap', onclick: () => go(`#/t/${tid}/r/${r.id}`) },
+    // câmpurile „editabile în listă”: atingerea valorii deschide editarea doar a acelui câmp
+    const onEdit = async f => {
+      if (!(await quickEdit(t, r, f))) return;
+      el.replaceWith(card(r));
+      renderTotals(computeRows(t, cache.records, vs));
+    };
+    const el = h('div', { class: 'card rec tap', onclick: () => go(`#/t/${tid}/r/${r.id}`) },
       h('div', { class: 'grow' },
-        renderCardRows(t, r, layout),
+        renderCardRows(t, r, layout, { onEdit }),
         isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
       img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
+    return el;
   }
 
   function renderRows(rows) {
@@ -307,6 +314,76 @@ function suggestionsFor(f, recs) {
     freq.set(s, (freq.get(s) || 0) + 1);
   }
   return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300).map(e => e[0]);
+}
+
+// Verifică valoarea unui câmp după regulile lui (folosit în formular și la editarea din listă).
+// Întoarce { error } sau { value } (valoarea poate fi aliniată la forma din tabelul sursă).
+function checkValue(f, v, recs, recId, lk) {
+  const base = { ...f, list: { on: false } };
+  if (isEmpty(v)) return f.required && can.require(f.type) ? { error: 'Câmpul este obligatoriu' } : { value: v };
+  if (can.minmax(f.type)) {
+    const mn = f.min !== '' && f.min != null ? parseValue(base, String(f.min)).value : null;
+    const mx = f.max !== '' && f.max != null ? parseValue(base, String(f.max)).value : null;
+    if (!isEmpty(mn) && compareVals(v, mn) < 0) return { error: `Minim ${show(f, mn)}` };
+    if (!isEmpty(mx) && compareVals(v, mx) > 0) return { error: `Maxim ${show(f, mx)}` };
+  }
+  if (can.maxLength(f.type) && +f.maxLength > 0 && String(v).length > +f.maxLength) {
+    return { error: `Maxim ${f.maxLength} caractere (acum ${String(v).length})` };
+  }
+  if (lk) {
+    const hit = lk.values.find(x => norm(x) === norm(toRaw(f, v)) || equalVals(parseValue(base, x).value, v));
+    if (hit == null && lk.strict) return { error: `Valoarea nu există în „${lk.source}”` };
+    // scrierea se aliniază la forma din tabelul sursă (majuscule, diacritice)
+    if (hit != null && typeof v === 'string' && hit !== v) v = hit;
+  }
+  if (f.unique && can.unique(f.type) && recs.some(r => r.id !== recId && !isEmpty(r.data[f.id]) && equalVals(r.data[f.id], v))) {
+    return { error: 'Valoarea există deja în altă înregistrare' };
+  }
+  return { value: v };
+}
+
+// Editarea unei singure valori direct din listă. Întoarce true dacă s-a salvat.
+async function quickEdit(t, rec, f) {
+  if (isCheckbox(f)) {
+    rec.data[f.id] = !rec.data[f.id];
+    rec.updated = Date.now();
+    await db.saveInreg(rec);
+    return true;
+  }
+  const lk = (await loadLookups(t))[f.id] || null;
+  const c = buildInput(f, rec.data[f.id], {
+    lookup: lk,
+    suggestions: f.suggest && can.suggest(f.type) && !f.list?.on ? suggestionsFor(f, cache.records) : null,
+    onChange: () => { err.textContent = ''; },
+    onListAdd: async (ff, raw) => {
+      if (!ff.list.values.some(v => norm(v) === norm(raw))) { ff.list.values.push(raw); await db.saveTabel(t); }
+    },
+  });
+  const err = h('div', { class: 'err-msg' });
+  let value;
+  setTimeout(() => c.el.querySelector('input:not([type=checkbox]), textarea')?.focus(), 120);
+  const ok = await modal({
+    title: f.name,
+    body: h('div', { class: 'stack qedit' }, c.el, f.hint ? h('div', { class: 'hint' }, f.hint) : null, err),
+    buttons: [
+      { label: 'Renunță', value: false, cls: 'ghost' },
+      {
+        label: 'Salvează', value: true, cls: 'primary',
+        check: () => {
+          const g = c.get();
+          const r = g.error ? g : checkValue(f, g.value, cache.records, rec.id, lk);
+          if (r.error) { err.textContent = r.error; navigator.vibrate?.(80); return false; }
+          value = r.value;
+          return true;
+        },
+      },
+    ],
+  });
+  if (!ok) return false;
+  if (isEmpty(value)) delete rec.data[f.id]; else rec.data[f.id] = value;
+  rec.updated = Date.now();
+  await db.saveInreg(rec);
+  return true;
 }
 
 // Valorile pentru câmpurile „din alt tabel”: fid -> { values, combo, strict, source }
@@ -410,32 +487,9 @@ export async function screenForm(ctx, el, tid, rid) {
     const bad = new Set(errors.map(e => e[0].id));
     for (const { f, ro } of ctrls) {
       if (bad.has(f.id) || ro || ['formula', 'autonumber'].includes(f.type)) continue;
-      const v = data[f.id];
-      const base = { ...f, list: { on: false } };
-      if (isEmpty(v)) {
-        if (f.required && can.require(f.type)) errors.push([f, 'Câmpul este obligatoriu']);
-        continue;
-      }
-      if (can.minmax(f.type)) {
-        const mn = f.min !== '' && f.min != null ? parseValue(base, String(f.min)).value : null;
-        const mx = f.max !== '' && f.max != null ? parseValue(base, String(f.max)).value : null;
-        if (!isEmpty(mn) && compareVals(v, mn) < 0) { errors.push([f, `Minim ${show(f, mn)}`]); continue; }
-        if (!isEmpty(mx) && compareVals(v, mx) > 0) { errors.push([f, `Maxim ${show(f, mx)}`]); continue; }
-      }
-      if (can.maxLength(f.type) && +f.maxLength > 0 && String(v).length > +f.maxLength) {
-        errors.push([f, `Maxim ${f.maxLength} caractere (acum ${String(v).length})`]);
-        continue;
-      }
-      const lk = lookups[f.id];
-      if (lk) {
-        const hit = lk.values.find(x => norm(x) === norm(toRaw(f, v)) || equalVals(parseValue(base, x).value, v));
-        if (hit == null && lk.strict) { errors.push([f, `Valoarea nu există în „${lk.source}”`]); continue; }
-        // scrierea se aliniază la forma din tabelul sursă (majuscule, diacritice)
-        if (hit != null && typeof v === 'string' && hit !== v) data[f.id] = hit;
-      }
-      if (f.unique && can.unique(f.type) && recs.some(r => r.id !== rec.id && !isEmpty(r.data[f.id]) && equalVals(r.data[f.id], v))) {
-        errors.push([f, 'Valoarea există deja în altă înregistrare']);
-      }
+      const r = checkValue(f, data[f.id], recs, rec.id, lookups[f.id]);
+      if (r.error) errors.push([f, r.error]);
+      else if (r.value !== data[f.id]) data[f.id] = r.value;
     }
   }
 

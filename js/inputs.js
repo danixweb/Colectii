@@ -163,6 +163,16 @@ function dateInput(f, value, o) {
 }
 
 function boolInput(f, value, o) {
+  if (f.boolStyle === 'checkbox') {
+    const cb = h('input', { type: 'checkbox', class: 'cbox', checked: !!value, disabled: !!o.readOnly });
+    const lab = h('span', { class: 'muted' }, value ? 'Da' : 'Nu');
+    cb.addEventListener('change', () => { lab.textContent = cb.checked ? 'Da' : 'Nu'; o.onChange?.(); });
+    return {
+      el: h('label', { class: 'ctl boolctl' }, cb, lab),
+      get: () => ({ value: cb.checked }),
+      set: v => { cb.checked = !!v; lab.textContent = v ? 'Da' : 'Nu'; },
+    };
+  }
   const sw = switchEl(!!value, () => o.onChange?.());
   if (o.readOnly) sw.input.disabled = true;
   const lab = h('span', { class: 'muted' }, value ? 'Da' : 'Nu');

@@ -329,3 +329,11 @@ option { color: var(--text); background: var(--surface2); }
 .preview { border: 1px dashed var(--border); border-radius: var(--radius); padding: 10px; margin-bottom: 12px; }
 .preview .card { margin: 6px 0 0; }
 .preview .totals-pv { margin-top: 8px; padding: 6px 10px; background: var(--surface); border-radius: 10px; }
+
+/* ---- Da/Nu ca casetă de bifare; valori editabile direct din listă */
+input.cbox { width: 26px; height: 26px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; }
+.lc .chk { display: inline-grid; vertical-align: -5px; }
+.lc.editable { cursor: pointer; border-radius: 6px; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; margin: -2px -4px; padding: 2px 4px; }
+.lc.editable:active, .lc.editable:focus-visible { background: var(--surface3); outline: none; }
+.lc.editable .chk { text-decoration: none; }
+.lrow .lc.editable .chk { min-width: 22px; min-height: 22px; }

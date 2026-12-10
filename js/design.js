@@ -44,6 +44,8 @@ export async function screenDesign(ctx, el, tid) {
     if (f.def?.mode && f.def.mode !== 'none') flags.push('implicit');
     if (f.unique) flags.push('unic');
     if (f.readOnly) flags.push('doar citire');
+    if (f.type === 'bool' && f.boolStyle === 'checkbox') flags.push('bifă');
+    if (f.showInList && f.listEdit && can.listEdit(f.type) && !f.readOnly) flags.push('editabil în listă');
     if (Object.values(f.totals || {}).some(Boolean)) flags.push('Σ');
     if (!f.showInList) flags.push('ascuns în listă');
     const open = () => go(`#/t/${tid}/camp/${f.id}`);
@@ -302,11 +304,20 @@ export async function screenCamp(ctx, el, tid, fid) {
 
     // --- Afișare
     const disp = [swRow('Vizibil în listă', fd, 'showInList', draw)];
+    if (T === 'bool') {
+      disp.unshift(fieldRow('Afișare Da/Nu (în listă și formular)', h('select', { onchange: e => { fd.boolStyle = e.target.value; draw(); } },
+        h('option', { value: 'switch', selected: fd.boolStyle !== 'checkbox' }, 'Comutator (listă: text Da / Nu)'),
+        h('option', { value: 'checkbox', selected: fd.boolStyle === 'checkbox' }, 'Casetă de bifare ☑'))));
+    }
     if (fd.showInList && !['photo', 'signature'].includes(T)) {
       disp.push(
         fieldRow('Rândul în cardul listei', rowSelect(fd, 'listRow', 'listAlign', f => f.showInList && !['photo', 'signature'].includes(f.type))),
         fieldRow('Poziția pe rând', segAlign(fd, 'listAlign')),
         swRow('Arată numele câmpului lângă valoare', fd, 'listLabel'),
+        can.listEdit(T) ? swRow('Editabil în listă (atingerea valorii o modifică)', fd, 'listEdit') : null,
+        can.listEdit(T) && fd.listEdit && T === 'bool' && fd.boolStyle === 'checkbox'
+          ? h('p', { class: 'muted small' }, 'Bifa se schimbă direct la atingere.')
+          : null,
         h('p', { class: 'muted small' }, 'Pe un rând pot sta 3 valori: stânga, centru, dreapta. Dacă o poziție lipsește, celelalte împart lățimea în mod egal. Primul rând apare îngroșat.'));
     }
     if (can.decimals(T)) {

@@ -32,6 +32,7 @@ const DATES = ['date', 'time', 'datetime'];
 export const can = {
   list: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
   lookup: has(['text', 'int', 'decimal', 'currency', 'email', 'phone', 'url', 'barcode']),
+  listEdit: t => !['autonumber', 'formula', 'photo', 'signature'].includes(t),
   suggest: has(['text', 'textarea', 'email', 'phone', 'url', 'barcode']),
   require: t => !['bool', 'autonumber', 'formula'].includes(t),
   readOnly: t => !['autonumber', 'formula'].includes(t),
@@ -74,6 +75,8 @@ export function newField(type = 'text') {
     showInList: true, decimals: '', prefix: '', suffix: '', currency: 'lei',
     // poziția în cardul listei și a totalurilor: rând ('' = automat) și aliniere (left | center | right)
     listRow: '', listAlign: 'left', listLabel: false, totRow: '', totAlign: 'left',
+    // Da/Nu: 'switch' (comutator) sau 'checkbox' (casetă de bifare); listEdit: valoarea se poate edita direct din listă
+    boolStyle: 'switch', listEdit: false,
     totals: { count: false, sum: false, avg: false, min: false, max: false },
     formula: '',
   };

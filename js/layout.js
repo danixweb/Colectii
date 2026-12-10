@@ -2,8 +2,8 @@
 // Fiecare câmp poate avea un rând (1, 2, 3…) și o poziție pe rând: stânga, centru, dreapta.
 // Pe un rând, valorile prezente împart lățimea în mod egal (dacă lipsește o poziție, celelalte primesc locul ei).
 // Câmpurile fără rând stabilit se așază ca înainte: fiecare pe rândul lui, după cele poziționate.
-import { h } from './ui.js';
-import { show, getVal, isEmpty } from './fields.js';
+import { h, icon } from './ui.js';
+import { show, getVal, isEmpty, can } from './fields.js';
 
 const MEDIA = ['photo', 'signature'];
 const ALIGN_ORDER = { left: 0, center: 1, right: 2 };
@@ -39,16 +39,36 @@ export function cardLayout(t) {
   return rows;
 }
 
-export function renderCardRows(t, rec, layout, { sample = false } = {}) {
+// Bifă pentru Da/Nu afișat „ca casetă de bifare”.
+export const checkMark = on => h('span', { class: 'chk' + (on ? ' on' : ''), role: 'img', 'aria-label': on ? 'Da' : 'Nu' }, on ? icon('check') : null);
+export const isCheckbox = f => f.type === 'bool' && f.boolStyle === 'checkbox';
+export const isListEditable = f => !!f.listEdit && can.listEdit(f.type) && !f.readOnly;
+
+// opts.onEdit(f): dacă e dat, valorile câmpurilor „editabile în listă” pot fi atinse
+export function renderCardRows(t, rec, layout, { sample = false, onEdit = null } = {}) {
   return layout.map((row, i) => {
     const cells = row.map(it => {
-      const v = sample ? null : getVal(t, rec, it.f);
-      const txt = sample ? it.f.name : show(it.f, v);
-      const empty = !sample && isEmpty(v);
-      if (empty && row.length === 1 && i > 0) return null; // rând gol: nu ocupă loc
-      return h('div', { class: `lc al-${it.align}` },
-        it.label && !sample && !empty ? h('span', { class: 'k' }, it.f.name + ': ') : null,
-        empty ? (i === 0 ? h('span', { class: 'muted' }, '(gol)') : '') : txt);
+      const f = it.f;
+      const v = sample ? null : getVal(t, rec, f);
+      const edit = !sample && onEdit && isListEditable(f);
+      // Da/Nu ca bifă: „Nu” e o bifă goală, deci nu e valoare lipsă
+      const box = isCheckbox(f);
+      const empty = !sample && !box && isEmpty(v);
+      if (empty && !edit && row.length === 1 && i > 0) return null; // rând gol: nu ocupă loc
+      let content;
+      if (sample) content = f.name;
+      else if (box) content = checkMark(v === true);
+      else if (empty) content = edit ? h('span', { class: 'muted' }, '—') : i === 0 ? h('span', { class: 'muted' }, '(gol)') : '';
+      else content = show(f, v);
+      return h('div', {
+        class: `lc al-${it.align}` + (edit ? ' editable' : ''),
+        role: edit ? 'button' : null, tabindex: edit ? '0' : null,
+        'aria-label': edit ? `Editează ${f.name}` : null,
+        onclick: edit ? e => { e.stopPropagation(); onEdit(f); } : null,
+        onkeydown: edit ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onEdit(f); } } : null,
+      },
+      it.label && !sample && (!empty || edit) ? h('span', { class: 'k' }, f.name + ': ') : null,
+      content);
     });
     if (cells.every(c => !c)) return null;
     return h('div', { class: 'lrow' + (i === 0 ? ' ttl' : ' line'), style: `grid-template-columns: repeat(${row.length}, minmax(0, 1fr))` }, cells);
