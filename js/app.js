@@ -5,6 +5,7 @@ import { start, go, render as rerender } from './nav.js';
 import { cache, invalidate } from './state.js';
 import { screenDesign, screenCamp, notFound } from './design.js';
 import { screenLista, screenForm } from './records.js';
+import { screenFormEdit } from './formeditor.js';
 import { screenImport, startCsvImport } from './csv.js';
 import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
@@ -178,6 +179,7 @@ start([
   [/^#\/t\/([^/]+)$/, screenLista],
   [/^#\/t\/([^/]+)\/design$/, screenDesign],
   [/^#\/t\/([^/]+)\/camp\/([^/]+)$/, screenCamp],
+  [/^#\/t\/([^/]+)\/form\/([^/]+)$/, screenFormEdit],
   [/^#\/t\/([^/]+)\/r\/([^/]+)$/, screenForm],
   // înregistrare dintr-un subtabel, cu înregistrarea master
   [/^#\/t\/([^/]+)\/p\/([^/]+)\/r\/([^/]+)$/, (ctx, el, tid, pid, rid) => screenForm(ctx, el, tid, rid, pid)],

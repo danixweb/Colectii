@@ -13,6 +13,8 @@ import { allTables, findTable, fillRefNames, tableLabel, tableSelect } from './t
 import { PDF_PRESETS, pdfSize } from './media.js';
 import { listRelated } from './related.js';
 import { loadSubs, createSubtable, syncLinks } from './subtable.js';
+import { formsSection } from './formeditor.js';
+import { render as rerender } from './nav.js';
 
 export function notFound(ctx, el) {
   ctx.setTitle('Negăsit');
@@ -78,6 +80,8 @@ export async function screenDesign(ctx, el, tid) {
     });
     list.append(item);
   }
+  // formularele create pentru tabel (machete pentru ecran)
+  if (t.fields.length) el.append(formsSection(t, () => rerender()));
   el.append(fab(() => go(`#/t/${tid}/camp/new`), 'plus', 'Câmp nou'));
 }
 

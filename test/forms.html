@@ -1,0 +1,124 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test formulare</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E4: formularele create (macheta pe grilă), editorul, completarea în formularul ales.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear();
+  localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const FV = await import('../js/formview.js');
+  const F = o => Fm.normField(o);
+  const fields = [
+    F({ id: 'a', name: 'Nume', type: 'text', required: true }),
+    F({ id: 'b', name: 'Oraș', type: 'text' }),
+    F({ id: 'c', name: 'Note', type: 'textarea' }),
+    F({ id: 'd', name: 'Vârstă', type: 'int' }),
+  ];
+  const t0 = { id: 'T', colectieId: 'C', name: 'Persoane', fields };
+  // ---- model
+  const g2 = FV.generate(t0, 2, 12);
+  const pos = id => g2.find(i => i.fid === id);
+  ok(pos('a').w === 6 && pos('b').x === 6 && pos('b').y === pos('a').y && pos('c').w === 12 && pos('c').y > pos('a').y && pos('d').x === 0, 'generare pe două coloane (textul lung pe toată lățimea)');
+  const gl = FV.generate(t0, 'left', 12);
+  ok(gl.find(i => i.fid === 'a').labelPos === 'left' && gl.find(i => i.fid === 'c').labelPos === 'top', 'șablon „Etichete în stânga” (textul lung cu numele deasupra)');
+  const tp = { ...t0, fields: [F({ id: 'p', name: 'Poză', type: 'photo' }), ...fields] };
+  const gp = FV.generate(tp, 'photo', 12);
+  ok(gp[0].fid === 'p' && gp[0].showLabel === false && gp[0].x === 2 && gp[1].y === 9 && gp[1].w === 6, 'șablon „Fișă cu poza sus”');
+  const fm = FV.newForm('Fișă', t0, 1);
+  const t1 = { ...t0, fields: [...fields, F({ id: 'e', name: 'Email', type: 'email' })] };
+  const eff = FV.effectiveItems(fm, t1);
+  ok(eff.length === 5 && eff[4].fid === 'e' && eff[4].y === FV.bottom(fm.items), 'câmpul adăugat după salvarea formularului apare la final');
+  ok(FV.effectiveItems({ ...fm, items: fm.items.filter(i => i.fid !== 'b') }, t0).every(i => i.fid !== 'b'), 'câmpul scos din formular rămâne scos');
+
+  await db.saveColectie({ id: 'C', name: 'Club', created: 1 });
+  await db.saveTabel({ ...t0, order: 0, forms: [fm] });
+  await db.saveInreg({ id: 'r1', tabelId: 'T', seq: 1, data: { a: 'Ana', b: 'Cluj', d: 30 } });
+
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  // ---- design: lista formularelor
+  let d = await go('#/t/T/design', '.forms');
+  const fitems = [...d.querySelectorAll('.forms .fitem')];
+  ok(fitems.length === 2 && fitems[0].textContent.includes('Automat') && fitems[0].textContent.includes('implicit') && fitems[1].textContent.includes('Fișă'), 'design: Automat (implicit) și formularul creat');
+  // ---- editor
+  d = await go('#/t/T/form/' + fm.id, '.fe-item');
+  const W = fr.contentWindow;
+  ok(d.querySelectorAll('.fe-item').length === 4, 'editor: un element pentru fiecare câmp');
+  const box = () => [...d.querySelectorAll('.fe-item')].find(b => b.textContent.includes('Oraș'));
+  const pe = (el, type, x, y) => el.dispatchEvent(new W.PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+  const drag = async (el, dx, dy) => {
+    const r = el.getBoundingClientRect();
+    pe(el, 'pointerdown', r.left + 5, r.top + 5);
+    pe(d, 'pointermove', r.left + 5 + dx, r.top + 5 + dy);
+    pe(d, 'pointerup', r.left + 5 + dx, r.top + 5 + dy);
+    await wait(100);
+  };
+  const undoBtn = () => [...d.querySelectorAll('#topActions button')].find(x => x.getAttribute('aria-label') === 'Anulează');
+  const redoBtn = () => [...d.querySelectorAll('#topActions button')].find(x => x.getAttribute('aria-label') === 'Refă');
+  // redimensionare: colțul din dreapta-jos (30 px / coloană, 24 px / rând)
+  await drag(box().querySelector('.fe-h'), -182, 50);
+  ok(box().style.width === '180px' && box().style.height === '120px', `redimensionare: 6 coloane × 5 rânduri: ${box().style.width} ${box().style.height}`);
+  undoBtn().click(); await wait(100);
+  ok(box().style.width === '360px', 'Anulează revine la mărimea dinainte');
+  redoBtn().click(); await wait(100);
+  ok(box().style.width === '180px', 'Refă aplică din nou');
+  // tragere: 6 coloane la dreapta
+  await drag(box(), 182, 3);
+  ok(box().classList.contains('sel') && box().style.left === '180px', 'tragere: elementul se mută pe grilă (x = 6): ' + box().style.left);
+  // proprietăți: numele în stânga, fără nume pentru Vârstă
+  [...d.querySelectorAll('.fe-props .seg button')].find(x => x.textContent === 'În stânga').click(); await wait(50);
+  ok(box().classList.contains('lleft'), 'proprietăți: numele în stânga');
+  // text fix
+  [...d.querySelectorAll('.fe-tools button')].find(x => x.textContent.includes('Adaugă')).click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.includes('Text fix')).click(); await wait(300);
+  const ta = d.querySelector('.fe-props textarea'); ta.value = 'Date personale'; ta.dispatchEvent(new Event('input')); ta.dispatchEvent(new Event('change')); await wait(100);
+  ok([...d.querySelectorAll('.fe-item.k-text')].some(x => x.textContent.includes('Date personale')), 'text fix adăugat');
+  d.querySelector('.savebar button').click(); await wait(800);
+  let T = await db.getTabel('T');
+  const sf = T.forms[0];
+  const ob = sf.items.find(i => i.fid === 'b');
+  ok(ob.x === 6 && ob.labelPos === 'left' && sf.items.some(i => i.kind === 'text' && i.text === 'Date personale') && sf.known.length === 4, 'salvare: macheta păstrată în tabel');
+  // ---- completare: formularul implicit
+  T.defForm = sf.id; await db.saveTabel(T);
+  d = await go('#/t/T/r/r1', '.form');
+  const grid = d.querySelector('.form .fgrid');
+  ok(!!grid, 'formularul se deschide cu macheta (grilă)');
+  const cell = [...d.querySelectorAll('.fcell')].find(c => c.textContent.includes('Oraș'));
+  ok(cell && cell.style.gridColumn.startsWith('25') && cell.classList.contains('lleft'), 'câmpul e pe coloana aleasă, cu numele în stânga: ' + cell?.style.gridColumn);
+  const ra = [...d.querySelectorAll('.fcell')].find(c => c.textContent.includes('Oraș')).getBoundingClientRect();
+  const rb = [...d.querySelectorAll('.fcell')].find(c => c.textContent.startsWith('Nume')).getBoundingClientRect();
+  ok(ra.left > rb.left + 100, 'Oraș este în dreapta numelui');
+  ok(d.querySelector('.ftext')?.textContent === 'Date personale', 'textul fix apare în formular');
+  // validare: Nume necesar
+  const nameIn = [...d.querySelectorAll('.frow')].find(x => x.textContent.startsWith('Nume')).querySelector('input');
+  nameIn.value = ''; nameIn.dispatchEvent(new Event('input', { bubbles: true }));
+  [...d.querySelectorAll('.formbar button')].find(x => x.textContent.includes('Salvează')).click(); await wait(400);
+  ok(nameIn.closest('.frow').classList.contains('err'), 'validarea „Necesar” lucrează la fel în macheta creată');
+  nameIn.value = 'Ana Maria'; nameIn.dispatchEvent(new Event('input', { bubbles: true }));
+  // schimbarea formularului păstrează modificarea nesalvată
+  [...d.querySelectorAll('#topActions button')].find(x => x.getAttribute('aria-label') === 'Meniu').click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.startsWith('Formular:')).click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.startsWith('Automat')).click();
+  for (let i = 0; i < 20 && d.querySelector('.fgrid'); i++) await wait(150);
+  await wait(400);
+  d = fr.contentDocument;
+  const nameIn2 = [...d.querySelectorAll('.frow')].find(x => x.textContent.startsWith('Nume'))?.querySelector('input');
+  ok(!d.querySelector('.fgrid') && nameIn2?.value === 'Ana Maria', 'trecere la Automat: modificarea nesalvată rămâne: ' + nameIn2?.value);
+  ok((await db.getInreg('r1')).data.a === 'Ana', '…și nu s-a salvat încă');
+  [...d.querySelectorAll('.formbar button')].find(x => x.textContent.includes('Salvează')).click(); await wait(500);
+  ok((await db.getInreg('r1')).data.a === 'Ana Maria', 'salvarea din formularul automat');
+  ok(localStorage.getItem('colectii.form.T') === '', 'alegerea se reține pentru tabel');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

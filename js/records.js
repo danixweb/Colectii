@@ -19,6 +19,7 @@ import { computeView as view, tabField } from './rows.js';
 import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
 import { encryptPending, rowsForExport } from './crypto.js';
 import { loadSubs, subFields, subform, linkValues, syncLinks, recHash } from './subtable.js';
+import { chosenForm, chooseForm, layoutForm, screenForms } from './formview.js';
 
 // Textul adăugat la confirmarea ștergerii: câte înregistrări din subtabele se șterg odată cu ele.
 async function subNote(ids) {
@@ -157,6 +158,14 @@ function sortSheet(t, vs, after) {
   return sheet('Sortează după', [...recent, ...items.filter(x => !recent.includes(x))]);
 }
 
+// Alegerea formularului: Automat + formularele create pentru tabel. -> { value: id ('' = automat) } sau null
+function formSheet(t, cur) {
+  return sheet('Deschide cu…', [
+    { label: 'Automat (câmpurile unul sub altul)', icon: 'form', value: '', on: !cur },
+    ...screenForms(t).map(x => ({ label: x.name + (t.defForm === x.id ? ' (implicit)' : ''), icon: 'form', value: x.id, on: x.id === cur })),
+  ]);
+}
+
 // ================= Lista de înregistrări =================
 export async function screenLista(ctx, el, tid) {
   const t = await loadTable(tid);
@@ -233,6 +242,10 @@ export async function screenLista(ctx, el, tid) {
           { label: 'Export PDF' + filtered(), icon: 'save', run: needRows(rows => ex.exportPdf(t, rows, desc())) },
           { label: 'Tipărește' + filtered(), icon: 'save', run: needRows(rows => ex.printList(t, rows, desc())) },
           { label: 'Importă CSV în acest tabel…', icon: 'upload', run: async () => { if (await importIntoTable(t, cache.records)) rerender(); } },
+          screenForms(t).length ? {
+            label: `Deschide cu… (${chosenForm(t)?.name || 'Automat'})`, icon: 'form',
+            run: async () => { const it = await formSheet(t, chosenForm(t)?.id || ''); if (it) { chooseForm(tid, it.value); toast(`Înregistrările se deschid cu „${it.value ? screenForms(t).find(x => x.id === it.value).name : 'Automat'}”`); } },
+          } : null,
           { label: 'Design tabel', icon: 'design', run: design },
           vs.filters.length || vs.q ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
         ]),
@@ -736,6 +749,13 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     if (!rec) { toast('Înregistrarea nu mai există'); replace(listHash); return; }
   }
   let saved = JSON.stringify(rec.data);
+  // valorile afișate: ale înregistrării sau ciorna păstrată la schimbarea formularului (modificări nesalvate)
+  let vals = rec.data;
+  const dkey = `${tid}:${rid}`;
+  if (state.formDraft?.key === dkey) { vals = state.formDraft.data; touched = state.formDraft.touched; }
+  state.formDraft = null;
+  const fm = chosenForm(t); // formularul creat pentru tabel (null = automat)
+  const rowsById = new Map();
   let skip = false;
 
   ctx.back = listHash;
@@ -777,11 +797,11 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
       const row = h('div', { class: 'frow subrowwrap' },
         h('div', { class: 'flabel' }, f.name, h('span', { class: 'muted' }, ` (${getVal(t, rec, f) ?? 0})`)),
         subform(f, rec, { onOpen: id => openChild(f, id) }));
-      form.append(row);
+      rowsById.set(f.id, row);
       continue;
     }
     const ro = f.type === 'autonumber' || f.type === 'formula' || (f.readOnly && !isNew) || linked.has(f.id);
-    const c = buildInput(f, f.type === 'formula' ? getVal(t, rec, f) : rec.data[f.id], {
+    const c = buildInput(f, f.type === 'formula' ? getVal(t, { ...rec, data: vals }, f) : vals[f.id], {
       readOnly: ro,
       cid: t.colectieId, // câmpurile Parolă: deblocarea colecției
       onChange: () => { touched = true; row.classList.remove('err'); err.textContent = ''; refreshFormulas(); },
@@ -796,10 +816,14 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
       h('div', { class: 'flabel' }, f.name, f.required && can.require(f.type) ? h('span', { class: 'req' }, ' *') : null),
       c.el, f.hint ? h('div', { class: 'hint' }, f.hint) : null, err);
     ctrls.push({ f, c, row, err, ro });
-    form.append(row);
+    rowsById.set(f.id, row);
     if (isNew && f.type === 'gps' && f.def?.mode === 'now' && c.locate) c.locate();
   }
-  paintRules({ data: rec.data });
+  // așezarea: macheta formularului ales sau câmpurile unul sub altul (formularul automat)
+  if (fm) { form.classList.add('laid'); form.append(layoutForm(fm, t, rowsById)); }
+  else form.append(...rowsById.values());
+  paintRules({ data: vals });
+  if (vals !== rec.data) refreshFormulas();
 
   function collect() {
     const data = { ...rec.data };
@@ -927,6 +951,15 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     const next = order[i] || order[i - 1];
     replace(next ? `${base}/r/${next}` : listHash);
   };
+  // Alt formular pentru aceeași înregistrare; modificările nesalvate se păstrează (ciornă).
+  async function switchForm() {
+    const it = await formSheet(t, fm?.id || '');
+    if (!it) return;
+    state.formDraft = { key: `${tid}:${isNew ? 'new' : rec.id}`, data: collect().data, touched };
+    chooseForm(tid, it.value);
+    skip = true;
+    rerender(); // același ecran, cu noul formular
+  }
   const discard = async () => {
     skip = true;
     if (isNew) goBack(listHash);
@@ -941,6 +974,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
         !isNew ? { label: 'Duplică înregistrarea', icon: 'copy', run: duplicate } : null,
         { label: isNew ? 'Renunță la înregistrare' : 'Renunță la modificări', icon: 'undo', run: discard },
         !isNew ? { label: 'Șterge înregistrarea', icon: 'trash', danger: true, run: remove } : null,
+        screenForms(t).length ? { label: `Formular: ${fm ? fm.name : 'Automat'}…`, icon: 'form', run: switchForm } : null,
         { label: 'Design tabel', icon: 'design', run: () => go(`#/t/${tid}/design`) },
       ]),
     },
