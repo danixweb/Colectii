@@ -7,6 +7,8 @@ import { TYPES, show, getVal } from './fields.js';
 import { uid, uniqueName } from './format.js';
 import { notFound } from './design.js';
 import { LAYOUTS, newForm, newItem, normForm, generate, effectiveItems, bottom, styleCell, emptyStyle, chooseForm, screenForms, REF_W, fieldH } from './formview.js';
+import { PAGES, pageGeom, normPrint, newPrintForm, printFromScreen, printH, makeSheetPdf } from './sheetpdf.js';
+import { loadSubs } from './subtable.js';
 
 // ================= Lista formularelor (grupă în ecranul Design) =================
 export function formsSection(t, redraw) {
@@ -45,36 +47,73 @@ export function formsSection(t, redraw) {
     await db.saveTabel(t);
     go(`#/t/${t.id}/form/${fm.id}`);
   };
+  // machetele de tipărire (fișa înregistrării ca PDF)
+  const prints = (t.forms || []).filter(x => x.kind === 'print');
+  const pitem = fm => h('div', { class: 'card fitem' },
+    h('span', { class: 'fic' }, icon('save')),
+    h('div', { class: 'grow tap', onclick: () => go(`#/t/${t.id}/form/${fm.id}`) },
+      h('div', { class: 'ttl' }, fm.name),
+      h('div', { class: 'sub' }, `${(PAGES[fm.page] || PAGES.A4P)[2]} · ${fm.items.length} elemente`)),
+    h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': 'Meniu machetă',
+      onclick: () => sheet(fm.name, [
+        { label: 'Editează macheta', icon: 'edit', run: () => go(`#/t/${t.id}/form/${fm.id}`) },
+        { label: 'Redenumește', icon: 'pen', run: async () => { const n = await promptBox('Redenumește macheta', fm.name); if (n) { fm.name = n; await save(); } } },
+        { label: 'Duplică', icon: 'copy', run: async () => { t.forms.push({ ...structuredClone(fm), id: uid(), name: uniqueName(fm.name + ' (copie)', prints.map(x => x.name)) }); await save(); } },
+        { label: 'Șterge', icon: 'trash', danger: true, run: async () => { if (await confirmBox(`Ștergi macheta „${fm.name}”?`, 'Șterge', true)) { t.forms = t.forms.filter(x => x.id !== fm.id); await save(); } } },
+      ]),
+    }, icon('more')));
+  const addPrint = async () => {
+    const it = await sheet('Machetă de tipărire nouă', [
+      ...LAYOUTS.map(([v, l]) => ({ label: l, icon: v === 2 ? 'grid' : 'form', value: v })),
+      ...forms.map(sf => ({ label: `Copiază macheta ecranului „${sf.name}”`, icon: 'copy', value: sf })),
+    ]);
+    if (!it) return;
+    const name = await promptBox('Numele machetei', uniqueName('Fișă', prints.map(x => x.name)), { okLabel: 'Creează' });
+    if (!name) return;
+    const fm = typeof it.value === 'object' ? printFromScreen(it.value, t, name) : newPrintForm(name, t, it.value);
+    t.forms = [...(t.forms || []), fm];
+    await db.saveTabel(t);
+    go(`#/t/${t.id}/form/${fm.id}`);
+  };
   return h('div', { class: 'forms' },
     h('h3', { class: 'pad-x formsh' }, 'Formulare'),
     h('p', { class: 'muted small pad-x' }, 'Datele se completează în formularul implicit; din listă se poate alege altul („Deschide cu…”).'),
     item(null, !t.defForm || !forms.some(x => x.id === t.defForm)),
     forms.map(fm => item(fm, t.defForm === fm.id)),
-    h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: add }, icon('plus'), 'Formular nou')));
+    h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: add }, icon('plus'), 'Formular nou')),
+    h('h3', { class: 'pad-x formsh' }, 'Machete de tipărire (fișa PDF)'),
+    h('p', { class: 'muted small pad-x' }, 'Fișa unei înregistrări pe pagină A4, din meniul formularului („Fișă PDF”). Fără machetă, câmpurile se așază automat.'),
+    prints.map(pitem),
+    h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: addPrint }, icon('plus'), 'Machetă de tipărire nouă')));
 }
 
 // ================= Editorul machetei =================
 const STEPS = [8, 12, 16, 20, 24, 32, 40];
 const SIZES = ['', '10', '12', '14', '16', '18', '20', '24', '28', '32'];
+const PT_SIZES = ['', '7', '8', '9', '10', '11', '12', '14', '16', '18', '20', '24', '28'];
+const ROW_MM = [3, 4, 5, 6, 8, 10];
 
 export async function screenFormEdit(ctx, el, tid, formId) {
   const t = await loadTable(tid);
   if (!t) return notFound(ctx, el);
   const orig = (t.forms || []).find(x => x.id === formId);
   if (!orig) return notFound(ctx, el);
-  const fm = normForm(structuredClone(orig));
+  const isPrint = orig.kind === 'print';
+  const fm = isPrint ? normPrint(structuredClone(orig)) : normForm(structuredClone(orig));
+  if (isPrint) await loadSubs(t, cache); // previzualizarea: subtabelele
   fm.items = effectiveItems(fm, t); // câmpurile adăugate între timp apar la final
   const start = JSON.stringify(fm);
   let done = false;
   let selId = null;
   let zoom = 1;
   const undo = [], redo = [];
-  const snap0 = () => JSON.stringify({ items: fm.items, cols: fm.cols, rowH: fm.rowH, snap: fm.snap });
+  const snap0 = () => JSON.stringify({ items: fm.items, cols: fm.cols, rowH: fm.rowH, snap: fm.snap, page: fm.page, margins: fm.margins });
   let last = snap0();
   const changed = () => { const s = snap0(); if (s !== last) { undo.push(last); redo.length = 0; last = s; } draw(); };
   const restore = s => { Object.assign(fm, JSON.parse(s)); last = s; if (!fm.items.some(i => i.id === selId)) selId = null; draw(); };
 
-  ctx.setTitle('Formular · ' + fm.name);
+  ctx.setTitle((isPrint ? 'Tipărire · ' : 'Formular · ') + fm.name);
   ctx.back = `#/t/${tid}/design`;
   ctx.canLeave = async () => done || JSON.stringify(fm) === start
     || confirmBox('Ai modificări nesalvate la formular. Ieși fără să le salvezi?', 'Ieși fără salvare', true);
@@ -100,28 +139,47 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     return h('button', { type: 'button', class: 'btn ghost sm' + (on ? ' on' : ''), 'aria-label': label, title: label, onclick: run }, icon(ic), h('span', { class: 'fe-tl' }, label));
   }
   function drawTools() {
-    tools.replaceChildren(
+    tools.replaceChildren(...[
       tbtn('plus', 'Adaugă', addItem),
       tbtn('grid', 'Grilă', gridDialog),
       tbtn('form', 'Generează', regenerate),
       tbtn('minus', 'Micșorează', () => { zoom = Math.max(0.6, +(zoom - 0.2).toFixed(1)); draw(); }),
-      tbtn('plus', 'Mărește', () => { zoom = Math.min(2, +(zoom + 0.2).toFixed(1)); draw(); }));
+      tbtn('plus', 'Mărește', () => { zoom = Math.min(2, +(zoom + 0.2).toFixed(1)); draw(); }),
+      isPrint ? tbtn('save', 'Previzualizare PDF', preview) : null,
+    ].filter(Boolean));
+  }
+  async function preview() {
+    if (!sample) return toast('Tabelul nu are înregistrări de arătat', 'err');
+    toast('Se creează PDF-ul…');
+    const blob = await makeSheetPdf(t, [sample], fm, { title: `${t.name} · ${fm.name}` });
+    const { deliverFile } = await import('./export.js');
+    deliverFile(blob, `${fm.name}.pdf`, fm.name);
   }
 
   // ---- suprafața: grila și elementele (mutare = tragere, colțul din dreapta-jos = redimensionare)
   function draw() {
-    const W = REF_W * zoom, cw = W / fm.cols, rh = fm.rowH * zoom;
-    const rows = Math.max(bottom(fm.items) + 6, 20);
-    const surf = h('div', {
-      class: 'fe-surf',
-      style: `width:${W}px;height:${rows * rh}px;background-size:${cw}px ${rh}px`,
-      onpointerdown: e => { if (e.target === surf) { selId = null; draw(); } },
-    });
+    let W = REF_W * zoom, cw = W / fm.cols, rh = fm.rowH * zoom, surf, area, fsize = 14 * zoom, scale = zoom;
+    const deselect = e => { if (e.target === surf || e.target === area) { selId = null; draw(); } };
+    if (isPrint) {
+      // pagina A4 la scară (mm -> px), cu marginile, rigla în mm și liniile de pagină nouă
+      const G = pageGeom(fm), k = (REF_W * zoom) / 210;
+      cw = G.colMm * k; rh = G.rowMm * k; scale = 0.3528 * k; fsize = 10 * scale;
+      const pages = Math.max(1, Math.ceil((bottom(fm.items) * G.rowMm) / G.ch));
+      surf = h('div', { class: 'fe-surf fe-page', style: `width:${G.pw * k}px;height:${pages * G.ph * k}px`, onpointerdown: deselect });
+      area = h('div', { class: 'fe-area', style: `left:${G.m * k}px;top:${G.m * k}px;width:${G.cw * k}px;height:${pages * G.ph * k - 2 * G.m * k}px;background-size:${cw}px ${rh}px` });
+      const ruler = h('div', { class: 'fe-ruler', style: `left:${G.m * k}px;width:${G.cw * k}px;height:${G.m * k * 0.8}px` });
+      for (let x = 0; x <= G.cw; x += 10) ruler.append(h('span', { style: `left:${x * k}px` }, x % 20 === 0 ? String(x) : ''));
+      for (let p = 1; p < pages + 1; p++) area.append(h('div', { class: 'fe-break', style: `top:${p * G.ch * k}px` }, `pagina ${p + 1}`));
+      surf.append(ruler, area);
+    } else {
+      const rows = Math.max(bottom(fm.items) + 6, 20);
+      surf = area = h('div', { class: 'fe-surf', style: `width:${W}px;height:${rows * rh}px;background-size:${cw}px ${rh}px`, onpointerdown: deselect });
+    }
     for (const it of fm.items) {
       const f = it.kind === 'field' ? fieldOf(it.fid) : null;
       const box = h('div', {
         class: 'fe-item k-' + it.kind + (it.id === selId ? ' sel' : ''),
-        style: `left:${it.x * cw}px;top:${it.y * rh}px;width:${it.w * cw}px;height:${it.h * rh}px;font-size:${14 * zoom}px`,
+        style: `left:${it.x * cw}px;top:${it.y * rh}px;width:${it.w * cw}px;height:${it.h * rh}px;font-size:${fsize}px`,
       });
       const lab = h('div', { class: 'fe-lab' }, f ? f.name : '');
       const val = h('div', { class: 'fe-val' });
@@ -133,12 +191,12 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         box.append(val);
       } else if (it.kind === 'text') { val.textContent = it.text || 'Text'; box.append(val); }
       else box.append(h('div', { class: 'fe-hr' }));
-      styleCell(box, it);
+      styleCell(box, it, scale);
       const handle = h('div', { class: 'fe-h', 'aria-label': 'Redimensionează' });
       box.append(handle);
       drag(box, it, false, cw, rh);
       drag(handle, it, true, cw, rh);
-      surf.append(box);
+      area.append(box);
     }
     wrap.replaceChildren(surf);
     drawProps();
@@ -180,7 +238,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     return h('div', { class: 'fe-style' },
       h('div', { class: 'flabel' }, title),
       h('div', { class: 'fe-row' },
-        h('select', { 'aria-label': 'Mărimea textului', onchange: e => { s.size = e.target.value; changed(); } }, SIZES.map(z => h('option', { value: z, selected: String(s.size) === z }, z ? z + ' px' : 'Mărime implicită'))),
+        h('select', { 'aria-label': 'Mărimea textului', onchange: e => { s.size = e.target.value; changed(); } }, (isPrint ? PT_SIZES : SIZES).map(z => h('option', { value: z, selected: String(s.size) === z }, z ? z + (isPrint ? ' pt' : ' px') : 'Mărime implicită'))),
         h('button', { type: 'button', class: 'btn sm' + (s.b ? ' on' : ''), 'aria-pressed': String(!!s.b), onclick: () => { s.b = !s.b; changed(); } }, h('b', {}, 'B')),
         h('button', { type: 'button', class: 'btn sm' + (s.i ? ' on' : ''), 'aria-pressed': String(!!s.i), onclick: () => { s.i = !s.i; changed(); } }, h('i', {}, 'I'))),
       h('div', { class: 'fe-row' }, color('color', 'Text'), color('bg', 'Fond')),
@@ -238,7 +296,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     const y = bottom(fm.items);
     const n = it.value === 'text' ? newItem('text', { text: 'Titlu', y, h: 2, vs: { ...emptyStyle(), size: '18', b: true } })
       : it.value === 'line' ? newItem('line', { y, h: 1 })
-      : newItem('field', { fid: it.value.id, y, h: fieldH(it.value) });
+      : newItem('field', { fid: it.value.id, y, h: (isPrint ? printH : fieldH)(it.value) });
     n.w = fm.cols;
     fm.items.push(n);
     selId = n.id;
@@ -250,18 +308,20 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     const it = await sheet('Generează automat', LAYOUTS.map(([v, l]) => ({ label: l, icon: v === 2 ? 'grid' : 'form', value: v })));
     if (!it) return;
     if (fm.items.length && !(await confirmBox('Macheta actuală se înlocuiește (poți reveni cu Anulează). Continui?', 'Generează'))) return;
-    fm.items = generate(t, it.value, fm.cols);
+    fm.items = generate(t, it.value, fm.cols, t.fields, 0, isPrint ? printH : fieldH);
     selId = null;
     changed();
   }
 
   async function gridDialog() {
-    let cols = fm.cols, rowH = fm.rowH, snap = fm.snap;
+    let cols = fm.cols, rowH = fm.rowH, snap = fm.snap, page = fm.page, margins = fm.margins;
     const ok = await modal({
-      title: 'Grila',
+      title: isPrint ? 'Pagina și grila' : 'Grila',
       body: h('div', { class: 'stack' },
+        isPrint ? fieldRow('Pagina', h('select', { onchange: e => { page = e.target.value; } }, Object.entries(PAGES).map(([k, v]) => h('option', { value: k, selected: k === page }, v[2])))) : null,
+        isPrint ? fieldRow('Marginile', h('select', { onchange: e => { margins = +e.target.value; } }, [8, 10, 12, 15, 20, 25].map(m => h('option', { value: m, selected: m === +margins }, m + ' mm')))) : null,
         fieldRow('Coloane', h('select', { onchange: e => { cols = +e.target.value; } }, [4, 6, 8, 12, 16, 24].map(c => h('option', { value: c, selected: c === cols }, String(c))))),
-        fieldRow('Înălțimea unui rând', h('select', { onchange: e => { rowH = +e.target.value; } }, STEPS.map(c => h('option', { value: c, selected: c === rowH }, c + ' px')))),
+        fieldRow('Înălțimea unui rând', h('select', { onchange: e => { rowH = +e.target.value; } }, (isPrint ? ROW_MM : STEPS).map(c => h('option', { value: c, selected: c === rowH }, c + (isPrint ? ' mm' : ' px'))))),
         h('label', { class: 'checkrow' }, switchEl(snap, v => { snap = v; }), h('span', {}, 'Aliniere la grilă (altfel pe sfert de celulă)')),
         h('p', { class: 'muted small' }, 'La schimbarea numărului de coloane, elementele își păstrează proporțiile.')),
       buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }],
@@ -272,7 +332,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       for (const it of fm.items) { it.x = q(it.x); it.w = Math.max(0.25, Math.min(cols - it.x, q(it.w))); }
     }
     if (rowH !== fm.rowH) { const k = fm.rowH / rowH, q = v => Math.round(v * k * 4) / 4; for (const it of fm.items) { it.y = q(it.y); it.h = Math.max(0.25, q(it.h)); } }
-    Object.assign(fm, { cols, rowH, snap });
+    Object.assign(fm, { cols, rowH, snap }, isPrint ? { page, margins } : {});
     if (snap) for (const it of fm.items) { for (const k of ['x', 'y']) it[k] = Math.round(it[k]); for (const k of ['w', 'h']) it[k] = Math.max(1, Math.round(it[k])); it.w = Math.min(it.w, cols - it.x); }
     changed();
   }

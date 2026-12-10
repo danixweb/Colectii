@@ -45,23 +45,24 @@ export const LAYOUTS = [[1, 'Câmpurile pe o coloană'], [2, 'Câmpurile pe dou�
 
 // Macheta automată: o coloană sau două (câmpurile lungi / mari pe toată lățimea). y de la `startY`.
 // 'left': o coloană, cu numele câmpului în stânga valorii; 'photo': prima imagine sus, centrată, apoi două coloane.
-export function generate(t, layout = 1, cols = 12, fields = t.fields, startY = 0) {
+// hOf: înălțimea unui câmp în rânduri (ecran: fieldH; tipărire: printH).
+export function generate(t, layout = 1, cols = 12, fields = t.fields, startY = 0, hOf = fieldH) {
   if (layout === 'left') {
-    return generate(t, 1, cols, fields, startY).map(it => ({ ...it, labelPos: WIDE(t.fields.find(f => f.id === it.fid) || {}) ? 'top' : 'left', h: Math.max(2, it.h - 1) }));
+    return generate(t, 1, cols, fields, startY, hOf).map(it => ({ ...it, labelPos: WIDE(t.fields.find(f => f.id === it.fid) || {}) ? 'top' : 'left', h: hOf === fieldH ? Math.max(2, it.h - 1) : it.h }));
   }
   if (layout === 'photo') {
     const ph = fields.find(f => f.type === 'photo');
-    if (!ph) return generate(t, 2, cols, fields, startY);
-    const w = Math.round(cols * 2 / 3);
-    const top = newItem('field', { fid: ph.id, x: Math.floor((cols - w) / 2), y: startY, w, h: 9, showLabel: false });
-    return [top, ...generate(t, 2, cols, fields.filter(f => f !== ph), startY + 9)];
+    if (!ph) return generate(t, 2, cols, fields, startY, hOf);
+    const w = Math.round(cols * 2 / 3), ph0 = hOf === fieldH ? 9 : hOf(ph) + 4;
+    const top = newItem('field', { fid: ph.id, x: Math.floor((cols - w) / 2), y: startY, w, h: ph0, showLabel: false });
+    return [top, ...generate(t, 2, cols, fields.filter(f => f !== ph), startY + ph0, hOf)];
   }
   const items = [];
   let y = startY, x = 0, rowH = 0;
   const half = Math.floor(cols / 2);
   const flush = () => { if (x) { y += rowH; x = 0; rowH = 0; } };
   for (const f of fields) {
-    const hh = fieldH(f);
+    const hh = hOf(f);
     if (layout === 2 && !WIDE(f)) {
       items.push(newItem('field', { fid: f.id, x: x ? half : 0, y, w: x ? cols - half : half, h: hh }));
       rowH = Math.max(rowH, hh);
@@ -83,16 +84,19 @@ export function effectiveItems(fm, t) {
   const placed = new Set(items.map(it => it.fid));
   const known = new Set(fm.known || []);
   const fresh = t.fields.filter(f => !placed.has(f.id) && !known.has(f.id));
-  if (fresh.length) items.push(...generate(t, 1, fm.cols, fresh, bottom(items)));
+  if (fresh.length) items.push(...generate(t, 1, fm.cols, fresh, bottom(items), fm.kind === 'print' ? printHOf : fieldH));
   return items;
 }
+// înălțimile pe hârtie (aceleași ca printH din sheetpdf.js; aici fără import, ca să nu se încarce modulul PDF)
+export const printHOf = f => (f.type === 'textarea' ? 4 : f.type === 'photo' ? 8 : f.type === 'signature' ? 5 : f.type === 'subtable' ? 6 : 2);
 export const bottom = items => items.reduce((m, it) => Math.max(m, it.y + it.h), 0);
 
 // Stilul unui element ca variabile CSS (folosite de .fcell în formular și de editor).
-export function styleCell(cell, it) {
+// scale: pixeli pe unitatea mărimii (ecran: 1 px; editor: zoom; tipărire: pixeli pe punct tipografic).
+export function styleCell(cell, it, scale = 1) {
   const set = (k, v) => { if (v !== '' && v != null && v !== false) cell.style.setProperty(k, v); };
   const st = (p, s) => {
-    if (+s.size > 0) set(`--${p}-size`, s.size + 'px');
+    if (+s.size > 0) set(`--${p}-size`, (s.size * scale).toFixed(1) + 'px');
     if (s.b) set(`--${p}-w`, '700');
     if (s.i) set(`--${p}-i`, 'italic');
     if (s.color) { set(`--${p}-color`, s.color); cell.classList.add(p + 'col'); }

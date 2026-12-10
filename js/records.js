@@ -951,6 +951,21 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     const next = order[i] || order[i - 1];
     replace(next ? `${base}/r/${next}` : listHash);
   };
+  // Fișa înregistrării ca PDF, după o machetă de tipărire (sau așezare automată, fără machetă).
+  async function sheetPdf() {
+    if (!(await commit())) return;
+    const prints = (t.forms || []).filter(x => x.kind === 'print');
+    let pf = prints[0] || null;
+    if (prints.length > 1) {
+      const it = await sheet('Fișă PDF', prints.map(x => ({ label: x.name, icon: 'save', value: x })));
+      if (!it) return;
+      pf = it.value;
+    }
+    toast('Se creează PDF-ul…');
+    const { makeSheetPdf, newPrintForm } = await import('./sheetpdf.js');
+    const blob = await makeSheetPdf(t, [{ ...rec, data: collect().data }], pf || newPrintForm('Fișă', t, 2), { title: t.name });
+    ex.deliverFile(blob, `${t.name} - fișă.pdf`, t.name);
+  }
   // Alt formular pentru aceeași înregistrare; modificările nesalvate se păstrează (ciornă).
   async function switchForm() {
     const it = await formSheet(t, fm?.id || '');
@@ -975,6 +990,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
         { label: isNew ? 'Renunță la înregistrare' : 'Renunță la modificări', icon: 'undo', run: discard },
         !isNew ? { label: 'Șterge înregistrarea', icon: 'trash', danger: true, run: remove } : null,
         screenForms(t).length ? { label: `Formular: ${fm ? fm.name : 'Automat'}…`, icon: 'form', run: switchForm } : null,
+        { label: 'Fișă PDF (A4)', icon: 'save', run: sheetPdf },
         { label: 'Design tabel', icon: 'design', run: () => go(`#/t/${tid}/design`) },
       ]),
     },

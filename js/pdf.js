@@ -4,9 +4,9 @@
 import { show, getVal, computeTotals, ftype } from './fields.js';
 import { recordColors } from './rules.js';
 
-const PX = 5;                       // pixeli pe milimetru (~127 dpi)
+export const PX = 5;                       // pixeli pe milimetru (~127 dpi)
 const PT = 0.3528 * PX;             // pixeli pe punct tipografic
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 const NUM_TYPES = ['int', 'decimal', 'currency', 'formula', 'autonumber'];
 
 // Desenează paginile. Întoarce [{ canvas-urile sunt convertite imediat în JPEG }] = [{ bytes, w, h }]

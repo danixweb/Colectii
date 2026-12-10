@@ -135,9 +135,9 @@ Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca 
 
 ## Faza E5 – Macheta pentru tipărire A4 (cerința 10)
 
-- [ ] E5.1 Formular de tipărire (pot fi mai multe, ca la ecran) `{ id, name, kind: 'print', page: 'A4P'|'A4L', margins, grid, items }` în milimetri; același editor ca în E4, cu pagina A4 desenată și riglă în mm.
-- [ ] E5.2 Pornire rapidă: „Copiază macheta ecranului” sau „Generează automat”.
-- [ ] E5.3 Subformularul pe pagină = tabel cu înregistrările copil; continuă pe pagina următoare dacă nu încape.
+- [x] E5.1 *(făcut: în Design, grupa „Machete de tipărire (fișa PDF)”; același editor, cu pagina A4 desenată la scară, marginile, rigla în mm și linia de pagină nouă; „Pagina și grila”: A4 portret / vedere, margini, coloane, rând în mm; mărimile textului în puncte; Previzualizare PDF)* Formular de tipărire (pot fi mai multe, ca la ecran) `{ id, name, kind: 'print', page: 'A4P'|'A4L', margins, grid, items }` în milimetri; același editor ca în E4, cu pagina A4 desenată și riglă în mm.
+- [x] E5.2 *(făcut: cele 4 șabloane sau „Copiază macheta ecranului «…»”)* Pornire rapidă: „Copiază macheta ecranului” sau „Generează automat”.
+- [x] E5.3 *(făcut în `sheetpdf.js`: tabelul crește în jos și împinge elementele de sub el; antetul se repetă pe pagina următoare; totalurile subtabelului la final. Fișa se face deja din formular, „Fișă PDF (A4)”, cu macheta aleasă sau automat – o parte din E6.3)* Subformularul pe pagină = tabel cu înregistrările copil; continuă pe pagina următoare dacă nu încape.
 
 ## Faza E6 – PDF: imagini și fișa înregistrării (cerința 8)
 
