@@ -1,47 +1,22 @@
 // Salvare / deschidere: structura colecției și datele colecției, în fișiere JSON separate.
+// Transformarea colecție <-> JSON se face în serialize.js; aici sunt doar dialogurile.
 import * as db from './db.js';
 import { toast, alertBox, confirmBox, choose, download, pickFile } from './ui.js';
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
-import { normField, remapLookups } from './fields.js';
-import { allTables, fillRefNames } from './tableref.js';
-import { uid, norm, safeFileName, todayISO, uniqueName } from './format.js';
-
-const F_STRUCT = 'colectii-structura';
-const F_DATA = 'colectii-date';
-const VERSION = 1;
+import { norm, safeFileName, todayISO } from './format.js';
+import { exportCollection, createCollection, importData, hasStructure, hasData, F_STRUCT, F_DATA } from './serialize.js';
 
 export async function saveStructure(c) {
-  const tabs = await db.listTabele(c.id);
-  // sursele „din alt tabel” primesc numele colecției / tabelului / câmpului, ca să fie regăsite pe alt telefon
-  const all = await allTables();
-  for (const t of tabs) for (const f of t.fields) if (f.lookup?.on) await fillRefNames(f.lookup, all);
-  const out = {
-    format: F_STRUCT, version: VERSION, saved: new Date().toISOString(),
-    colectie: { id: c.id, name: c.name },
-    tabele: tabs.map(t => ({ id: t.id, name: t.name, order: t.order, fields: t.fields, ...(t.shareTpl?.length ? { shareTpl: t.shareTpl } : {}) })),
-  };
-  download(`${safeFileName(c.name)}.structura.json`, JSON.stringify(out, null, 1));
+  const { json } = await exportCollection(c.id, { structure: true, data: false });
+  download(`${safeFileName(c.name)}.structura.json`, JSON.stringify(json, null, 1));
   toast('Structura a fost salvată');
 }
 
 export async function saveData(c) {
-  const tabs = await db.listTabele(c.id);
-  const tabele = [];
-  let n = 0;
-  for (const t of tabs) {
-    const recs = (await db.listInreg(t.id)).sort((a, b) => (a.seq || 0) - (b.seq || 0));
-    n += recs.length;
-    tabele.push({
-      id: t.id, name: t.name,
-      fields: t.fields.map(f => ({ id: f.id, name: f.name, type: f.type })),
-      autoNext: t.autoNext || {},
-      records: recs.map(({ id, data, seq, created, updated }) => ({ id, data, seq, created, updated })),
-    });
-  }
-  const out = { format: F_DATA, version: VERSION, saved: new Date().toISOString(), colectie: { id: c.id, name: c.name }, tabele };
-  download(`${safeFileName(c.name)}.date.${todayISO()}.json`, JSON.stringify(out));
-  toast(`Datele au fost salvate (${n} înregistrări)`);
+  const { json, nRec } = await exportCollection(c.id, { structure: false, data: true });
+  download(`${safeFileName(c.name)}.date.${todayISO()}.json`, JSON.stringify(json));
+  toast(`Datele au fost salvate (${nRec} înregistrări)`);
 }
 
 async function readJson() {
@@ -54,35 +29,22 @@ async function readJson() {
 export async function openStructure() {
   const j = await readJson();
   if (!j) return;
-  if (j.format !== F_STRUCT) {
+  if (!hasStructure(j)) {
     return alertBox(j.format === F_DATA
       ? 'Acesta este un fișier de date. Folosește „Deschide date…”.'
       : 'Fișierul nu conține structura unei colecții.');
   }
-  const existing = await db.listColectii();
-  const c = { id: uid(), name: uniqueName(j.colectie?.name || 'Colecție', existing.map(x => x.name)), created: Date.now() };
-  await db.saveColectie(c);
-  const idMap = {};
-  const tabs = (j.tabele || []).map((t, i) => {
-    const nt = {
-      id: uid(), colectieId: c.id, name: t.name || `Tabel ${i + 1}`, order: i,
-      fields: (t.fields || []).map(normField), autoNext: {}, created: Date.now(),
-    };
-    // șablonul de partajare (id-uri de câmpuri; valorile asociate sunt „idCâmp>idCâmpSursă”)
-    if (Array.isArray(t.shareTpl)) nt.shareTpl = t.shareTpl.filter(x => typeof x === 'string');
-    if (t.id) idMap[t.id] = nt.id;
-    return nt;
-  });
-  remapLookups(tabs, idMap);
-  for (const t of tabs) await db.saveTabel(t);
-  toast('Structura a fost deschisă');
+  // fișierul complet (structură + date) creează colecția cu tot cu înregistrări
+  const { c, nRec } = await createCollection(j);
+  invalidate();
+  toast(hasData(j) ? `Colecția a fost deschisă (${nRec} înregistrări)` : 'Structura a fost deschisă');
   go('#/c/' + c.id);
 }
 
 export async function openData(targetCid) {
   const j = await readJson();
   if (!j) return;
-  if (j.format !== F_DATA) {
+  if (!hasData(j)) {
     return alertBox(j.format === F_STRUCT
       ? 'Acesta este un fișier de structură. Folosește „Deschide structură…”.'
       : 'Fișierul nu conține datele unei colecții.');
@@ -104,35 +66,7 @@ export async function openData(targetCid) {
   if (!mode) return;
   if (mode === 'replace' && !(await confirmBox('Înregistrările existente din tabelele găsite în fișier vor fi șterse. Continui?', 'Înlocuiește', true))) return;
 
-  const tabs = await db.listTabele(target.id);
-  let nT = 0, nR = 0;
-  const skipped = [];
-  for (const ft of j.tabele || []) {
-    const t = tabs.find(x => x.id === ft.id) || tabs.find(x => norm(x.name) === norm(ft.name));
-    if (!t) { skipped.push(ft.name); continue; }
-    const map = {};
-    for (const ff of ft.fields || []) {
-      const tf = t.fields.find(x => x.id === ff.id) || t.fields.find(x => norm(x.name) === norm(ff.name));
-      if (tf) map[ff.id] = tf.id;
-    }
-    const existing = mode === 'add' ? await db.listInreg(t.id) : [];
-    let seq = existing.reduce((m, r) => Math.max(m, r.seq || 0), 0);
-    const recs = (ft.records || []).slice().sort((a, b) => (a.seq || 0) - (b.seq || 0)).map(r => {
-      const data = {};
-      for (const [k, v] of Object.entries(r.data || {})) if (map[k]) data[map[k]] = v;
-      return { id: uid(), tabelId: t.id, data, seq: ++seq, created: r.created || Date.now(), updated: r.updated || Date.now() };
-    });
-    if (mode === 'replace') await db.replaceInreg(t.id, recs);
-    else await db.saveInregMany(recs);
-    const all = existing.concat(recs);
-    t.autoNext = t.autoNext || {};
-    for (const f of t.fields.filter(x => x.type === 'autonumber')) {
-      t.autoNext[f.id] = all.reduce((m, r) => Math.max(m, Number(r.data[f.id]) || 0), 0) + 1;
-    }
-    await db.saveTabel(t);
-    nT++;
-    nR += recs.length;
-  }
+  const { nT, nR, skipped } = await importData(j, target.id, mode);
   invalidate();
   await alertBox(`Au fost încărcate ${nR} înregistrări în ${nT} ${nT === 1 ? 'tabel' : 'tabele'}.`
     + (skipped.length ? `\nTabele din fișier care nu există în colecție: ${skipped.join(', ')}.` : ''), 'Date încărcate');

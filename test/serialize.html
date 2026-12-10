@@ -1,0 +1,90 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test serialize</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E0.4: colecție -> JSON -> colecție (format 2 complet / structură / date), compatibilitate cu formatul 1.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+try {
+  const db = await import('../js/db.js');
+  const { normField } = await import('../js/fields.js');
+  const S = await import('../js/serialize.js');
+  const rt = j => JSON.parse(JSON.stringify(j)); // ca prin fișier
+  // colecția sursă: Persoane, Comenzi (lookup intern, autonumber, imagini), Linii = subtabel al Comenzilor
+  await db.saveColectie({ id: 'C1', name: 'Magazin', created: 1, crypto: { salt: 'abc', check: 'xyz' } });
+  await db.saveTabel({ id: 'TP', colectieId: 'C1', name: 'Persoane', order: 0, fields: [normField({ id: 'fn', name: 'Nume', type: 'text' })] });
+  await db.saveTabel({ id: 'TC', colectieId: 'C1', name: 'Comenzi', order: 1, shareTpl: ['fc', 'fc>fn'],
+    forms: [{ id: 'F1', name: 'Rapid', kind: 'screen', items: [] }], defForm: 'F1',
+    autoNext: { fa: 3 },
+    fields: [normField({ id: 'fa', name: 'Nr', type: 'autonumber' }), normField({ id: 'fc', name: 'Client', type: 'text', lookup: { on: true, tid: 'TP', fid: 'fn' } }),
+      normField({ id: 'fi', name: 'Poze', type: 'photo' })] });
+  await db.saveTabel({ id: 'TL', colectieId: 'C1', name: 'Linii', order: 2, parentTid: 'TC', link: [{ pf: 'fa', cf: 'fx' }], fields: [normField({ id: 'fx', name: 'Nr comandă', type: 'int' })] });
+  await db.saveInregMany([
+    { id: 'p1', tabelId: 'TP', data: { fn: 'Ana' }, seq: 1 },
+    { id: 'o1', tabelId: 'TC', data: { fa: 1, fc: 'Ana', fi: ['img1', 'img2'] }, seq: 1 },
+    { id: 'o2', tabelId: 'TC', data: { fa: 2, fc: 'Ana' }, seq: 2 },
+    { id: 'l1', tabelId: 'TL', data: { fx: 1 }, seq: 1 },
+  ]);
+  await db.saveFiles([
+    { id: 'img1', tabelId: 'TC', recId: 'o1', fid: 'fi', mime: 'image/jpeg', w: 2, h: 2, blob: new Blob([new Uint8Array([1, 2, 3, 250])], { type: 'image/jpeg' }) },
+    { id: 'img2', tabelId: 'TC', recId: 'o1', fid: 'fi', mime: 'image/jpeg', blob: new Blob([new Uint8Array(70000).fill(7)], { type: 'image/jpeg' }), thumb: new Blob([new Uint8Array([9])]) },
+  ]);
+
+  // --- complet
+  const full = await S.exportCollection('C1');
+  ok(full.json.format === S.F_FULL && full.json.version === 2 && full.nRec === 4 && full.nFiles === 2, 'export complet: format, înregistrări, fișiere');
+  ok(full.json.tabele.find(t => t.id === 'TC').fields[1].lookup.names?.tab === 'Persoane', 'export: sursele primesc numele');
+  const { c, idMap, nRec } = await S.createCollection(rt(full.json));
+  ok(c.id !== 'C1' && c.name === 'Magazin (2)' || c.name.startsWith('Magazin'), 'colecție nouă cu nume unic: ' + c.name);
+  ok(c.crypto?.salt === 'abc', 'parola principală (salt/check) se păstrează');
+  const tabs = await db.listTabele(c.id);
+  const nTC = tabs.find(t => t.name === 'Comenzi'), nTL = tabs.find(t => t.name === 'Linii'), nTP = tabs.find(t => t.name === 'Persoane');
+  ok(tabs.length === 3 && nTC.id === idMap.TC && nTC.id !== 'TC', 'tabelele primesc id-uri noi');
+  ok(nTL.parentTid === nTC.id && nTL.link[0].pf === 'fa', 'subtabel: parentTid trece pe noul id, legătura se păstrează');
+  ok(nTC.fields[1].lookup.tid === nTP.id, 'sursa internă trece pe noul tabel');
+  ok(nTC.forms[0].name === 'Rapid' && nTC.defForm === 'F1' && nTC.shareTpl.join() === 'fc,fc>fn', 'formulare, formular implicit, șablon de partajare');
+  ok(nTC.autoNext.fa === 3, 'autonumerotarea continuă');
+  const recs = await db.listInreg(nTC.id);
+  const o1 = recs.find(r => r.data.fa === 1);
+  ok(nRec === 4 && recs.length === 2 && o1.id !== 'o1', 'înregistrările se încarcă cu id-uri noi');
+  const nf = await db.listFilesRec(o1.id);
+  ok(nf.length === 2 && o1.data.fi.length === 2 && o1.data.fi.every(id => nf.some(f => f.id === id)) && !o1.data.fi.includes('img1'), 'imaginile: id-uri noi, legate de înregistrare și de valoare');
+  const big = nf.find(f => f.blob.size === 70000);
+  ok(big && new Uint8Array(await big.blob.arrayBuffer())[69999] === 7 && big.thumb?.size === 1, 'conținutul imaginilor (inclusiv > 32 KB) și miniatura sunt identice');
+  ok(nf.find(f => f.blob.size === 4)?.blob.type === 'image/jpeg', 'tipul imaginii se păstrează');
+
+  // --- doar structură
+  const st = await S.exportCollection('C1', { data: false });
+  ok(st.json.format === S.F_STRUCT && !st.json.fisiere && !st.json.tabele[0].records, 'export structură: fără înregistrări și fișiere');
+  const r2 = await S.createCollection(rt(st.json), { name: 'Gol' });
+  ok(r2.c.name === 'Gol' && r2.nRec === 0 && (await db.listInreg(r2.idMap.TC)).length === 0 && (await db.getTabel(r2.idMap.TC)).autoNext.fa === undefined, 'colecție din structură: goală, autonumerotare de la început');
+
+  // --- doar date, în colecția creată din structură
+  const dt = await S.exportCollection('C1', { structure: false });
+  ok(dt.json.format === S.F_DATA && dt.json.tabele[0].fields[0].type === 'text' && !dt.json.tabele[0].fields[0].list, 'export date: câmpuri doar cu id, nume, tip');
+  let res = await S.importData(rt(dt.json), r2.c.id, 'add');
+  ok(res.nT === 3 && res.nR === 4 && !res.skipped.length, 'încărcare date: 3 tabele, 4 înregistrări');
+  res = await S.importData(rt(dt.json), r2.c.id, 'add');
+  const tc2 = await db.listInreg(r2.idMap.TC);
+  ok(tc2.length === 4 && (await db.getTabel(r2.idMap.TC)).autoNext.fa === 3, 'adăugare a doua oară: 4 comenzi');
+  ok((await db.listFilesTable(r2.idMap.TC)).length === 4, 'fișierele se adaugă la fiecare încărcare');
+  res = await S.importData(rt(dt.json), r2.c.id, 'replace');
+  ok((await db.listInreg(r2.idMap.TC)).length === 2 && (await db.listFilesTable(r2.idMap.TC)).length === 2, 'înlocuire: înregistrările și fișierele vechi dispar');
+
+  // --- format 1 (fișiere salvate de versiunea veche)
+  const v1s = { format: 'colectii-structura', version: 1, colectie: { id: 'X', name: 'Veche' },
+    tabele: [{ id: 'a', name: 'A', order: 0, fields: [{ id: 'f1', name: 'Text', type: 'text', list: { on: true, values: ['x'] } }], shareTpl: ['f1'] }] };
+  const r3 = await S.createCollection(v1s);
+  const ta = await db.getTabel(r3.idMap.a);
+  ok(ta.fields[0].list.values[0] === 'x' && ta.fields[0].choice && ta.shareTpl[0] === 'f1', 'structură v1 se deschide');
+  const v1d = { format: 'colectii-date', version: 1, colectie: { id: 'X', name: 'Veche' },
+    tabele: [{ id: 'zz', name: 'a', fields: [{ id: 'old', name: 'TEXT', type: 'text' }], records: [{ id: 'q', data: { old: 'salut' }, seq: 1 }] }, { id: 'n', name: 'Lipsă', records: [] }] };
+  res = await S.importData(v1d, r3.c.id, 'add');
+  ok(res.nR === 1 && res.skipped[0] === 'Lipsă' && (await db.listInreg(ta.id))[0].data.f1 === 'salut', 'date v1: potrivire după nume, tabelele lipsă raportate');
+
+  // --- duplicare colecție
+  const d = await S.duplicateCollection('C1', 'Magazin (copie)');
+  ok(d.c.name === 'Magazin (copie)' && (await db.listTabele(d.c.id)).length === 3 && (await db.listInreg(d.idMap.TC)).length === 0, 'duplicare colecție: structura fără date');
+  ok((await db.getTabel(d.idMap.TL)).parentTid === d.idMap.TC, 'duplicare: subtabelul rămâne legat de noul master');
+  ok(S.hasStructure({ format: S.F_FULL }) && S.hasData({ format: S.F_FULL }) && !S.hasData({ format: S.F_STRUCT }), 'hasStructure / hasData');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

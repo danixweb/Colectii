@@ -8,7 +8,7 @@ import { screenLista, screenForm } from './records.js';
 import { screenImport, startCsvImport } from './csv.js';
 import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
-import { remapLookups } from './fields.js';
+import { duplicateCollection } from './serialize.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -61,17 +61,7 @@ async function renameColectie(c) {
 }
 
 async function duplicateColectie(c) {
-  const all = await db.listColectii();
-  const nc = { id: uid(), name: uniqueName(c.name + ' (copie)', all.map(x => x.name)), created: Date.now() };
-  await db.saveColectie(nc);
-  const idMap = {};
-  const tabs = (await db.listTabele(c.id)).map(t => {
-    const nt = { ...structuredClone(t), id: uid(), colectieId: nc.id, autoNext: {}, created: Date.now() };
-    idMap[t.id] = nt.id;
-    return nt;
-  });
-  remapLookups(tabs, idMap);
-  for (const t of tabs) await db.saveTabel(t);
+  await duplicateCollection(c.id, c.name + ' (copie)');
   toast('Structura a fost duplicată');
   rerender();
 }

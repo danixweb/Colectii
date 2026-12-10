@@ -64,7 +64,7 @@ Scop: toate cerințele noi folosesc aceleași piese, ca să nu revenim pe acelea
   - selector comun „Colecție › Tabel › Câmp” (dialog cu căutare), folosit peste tot unde se alege un tabel extern: sursa câmpurilor Alegere, valorile asociate, (mai târziu) sursa subformularului.
   - `resolveTref`, `loadSourceValues(tref)` cu cache pe sesiune; înlocuiește `otherTabs` din `design.js`, `loadLookups` din `records.js` și `relSources` din `related.js`.
   - tabel / câmp sursă șters → mesaj „sursă lipsă” în design și valorile rămân ca text.
-- [ ] **E0.4 Serializare centralizată** (modul nou `serialize.js`)
+- [x] **E0.4 Serializare centralizată** (modul nou `serialize.js`) – *făcut: salvarea / deschiderea structurii și datelor și duplicarea colecției trec prin `serialize.js`; format 2 cu subtabele, formulare, imagini (base64), parola principală; formatul nou „colecție completă” (structură + date) se deschide cu „Deschide structură…”; fișierele vechi (format 1) se citesc; testat în `test/serialize.html`.*
   - `exportCollection(cid, { structure, data, files })` și `importCollection(json, mode)` folosite de: Salvare/Deschidere structură și date (`files.js`), Duplicare colecție (`app.js`), Duplicare/Mutare tabel (E7), Google Drive (E8).
   - format **versiunea 2**: include subtabelele, machetele, fișierele (base64 în fișier), valorile criptate (rămân criptate), referințele `tref` cu nume. Versiunea 1 se citește în continuare (trece prin `migrateTable`).
   - fiecare fază ulterioară adaugă doar câmpurile ei aici, nu în 4 locuri.

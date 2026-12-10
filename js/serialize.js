@@ -1,0 +1,215 @@
+// Transformarea colecțiilor în JSON și înapoi – un singur loc, folosit de: salvare / deschidere fișiere,
+// duplicare colecție, (mai târziu) duplicare / mutare tabel și Google Drive.
+// Formatul versiunea 2:
+//   { format, version: 2, saved, colectie: { id, name, crypto },
+//     tabele: [{ id, name, order, parentTid, link, forms, defForm, shareTpl, fields, autoNext?, records? }],
+//     fisiere?: [{ id, tabelId, recId, fid, mime, w, h, created, data (base64), thumb? (base64) }] }
+// format: 'colectii-structura' (doar structura), 'colectii-date' (doar datele), 'colectii-complet' (ambele).
+// Versiunea 1 (fără subtabele, formulare, fișiere) se citește în continuare.
+import * as db from './db.js';
+import { normTable, remapLookups } from './fields.js';
+import { allTables, fillRefNames } from './tableref.js';
+import { uid, norm, uniqueName } from './format.js';
+
+export const F_STRUCT = 'colectii-structura';
+export const F_DATA = 'colectii-date';
+export const F_FULL = 'colectii-complet';
+export const VERSION = 2;
+const MEDIA = ['photo', 'signature'];
+
+export const hasStructure = j => j?.format === F_STRUCT || j?.format === F_FULL;
+export const hasData = j => j?.format === F_DATA || j?.format === F_FULL;
+
+// ---- Blob <-> base64
+export async function blobToB64(b) {
+  if (!b) return null;
+  const bytes = new Uint8Array(await b.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function b64ToBlob(s, mime = 'application/octet-stream') {
+  if (!s) return null;
+  const bin = atob(s);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+// Structura unui tabel, așa cum se scrie în fișier.
+function tableStructure(t) {
+  return {
+    id: t.id, name: t.name, order: t.order, fields: t.fields,
+    ...(t.parentTid ? { parentTid: t.parentTid } : {}),
+    ...(t.link?.length ? { link: t.link } : {}),
+    ...(t.forms?.length ? { forms: t.forms } : {}),
+    ...(t.defForm ? { defForm: t.defForm } : {}),
+    ...(t.shareTpl?.length ? { shareTpl: t.shareTpl } : {}),
+  };
+}
+
+// Colecția ca obiect JSON. opts: { structure, data } (implicit ambele).
+// Fără structură, câmpurile apar doar cu { id, name, type } (pentru potrivirea datelor la încărcare).
+export async function exportCollection(cid, { structure = true, data = true } = {}) {
+  const c = await db.getColectie(cid);
+  if (!c) throw new Error('Colecția nu există');
+  const tabs = await db.listTabele(cid);
+  if (structure) {
+    // sursele „din alt tabel” primesc numele, ca să fie regăsite pe alt telefon
+    const all = await allTables();
+    for (const t of tabs) for (const f of t.fields) if (f.lookup?.on) await fillRefNames(f.lookup, all);
+  }
+  const out = {
+    format: structure && data ? F_FULL : structure ? F_STRUCT : F_DATA,
+    version: VERSION, saved: new Date().toISOString(),
+    colectie: { id: c.id, name: c.name, ...(c.crypto ? { crypto: c.crypto } : {}) },
+    tabele: [],
+  };
+  let nRec = 0;
+  const fisiere = [];
+  for (const t of tabs) {
+    const ot = structure ? tableStructure(t) : { id: t.id, name: t.name, fields: t.fields.map(f => ({ id: f.id, name: f.name, type: f.type })) };
+    if (data) {
+      const recs = (await db.listInreg(t.id)).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+      nRec += recs.length;
+      ot.autoNext = t.autoNext || {};
+      ot.records = recs.map(({ id, data: d, seq, created, updated }) => ({ id, data: d, seq, created, updated }));
+      for (const f of await db.listFilesTable(t.id)) {
+        fisiere.push({
+          id: f.id, tabelId: f.tabelId, recId: f.recId, fid: f.fid, mime: f.mime || f.blob?.type || '',
+          w: f.w, h: f.h, created: f.created, data: await blobToB64(f.blob), ...(f.thumb ? { thumb: await blobToB64(f.thumb) } : {}),
+        });
+      }
+    }
+    out.tabele.push(ot);
+  }
+  if (data) out.fisiere = fisiere;
+  return { json: out, nRec, nFiles: fisiere.length, name: c.name };
+}
+
+// Fișierele din JSON pentru înregistrările încărcate. recMap: idVechi -> idNou, tabMap: idTabelVechi -> idTabelNou.
+// Întoarce { files, fileMap } (fileMap: idFișierVechi -> idFișierNou).
+function importFiles(j, recMap, tabMap) {
+  const files = [], fileMap = {};
+  for (const f of j.fisiere || []) {
+    if (!recMap[f.recId] || !tabMap[f.tabelId]) continue;
+    const id = uid();
+    fileMap[f.id] = id;
+    files.push({
+      id, tabelId: tabMap[f.tabelId], recId: recMap[f.recId], fid: f.fid, mime: f.mime, w: f.w, h: f.h,
+      created: f.created || Date.now(), blob: b64ToBlob(f.data, f.mime), thumb: f.thumb ? b64ToBlob(f.thumb, 'image/jpeg') : null,
+    });
+  }
+  return { files, fileMap };
+}
+
+// Valorile câmpurilor imagine / semnătură care sunt id-uri de fișiere trec pe noile id-uri.
+function remapFileValues(rec, mediaFields, fileMap) {
+  for (const fid of mediaFields) {
+    const v = rec.data[fid];
+    if (Array.isArray(v)) rec.data[fid] = v.map(x => fileMap[x] || x);
+    else if (typeof v === 'string' && fileMap[v]) rec.data[fid] = fileMap[v];
+  }
+}
+
+// Colecție nouă din JSON (structură sau complet). Tabelele primesc id-uri noi; câmpurile își păstrează id-urile.
+// opts: { name } – numele colecției (implicit cel din fișier, făcut unic); { withData } – încarcă și înregistrările.
+// -> { c, idMap, nRec }
+export async function createCollection(j, { name = null, withData = hasData(j) } = {}) {
+  if (!hasStructure(j)) throw new Error('Fișierul nu conține structura unei colecții.');
+  const existing = await db.listColectii();
+  const c = {
+    id: uid(), name: uniqueName(name || j.colectie?.name || 'Colecție', existing.map(x => x.name)), created: Date.now(),
+    ...(j.colectie?.crypto ? { crypto: j.colectie.crypto } : {}),
+  };
+  const idMap = {};
+  const tabs = (j.tabele || []).map((t, i) => {
+    const nt = normTable({
+      ...t, id: uid(), colectieId: c.id, name: t.name || `Tabel ${i + 1}`, order: t.order ?? i,
+      autoNext: withData ? (t.autoNext || {}) : {}, created: Date.now(),
+    });
+    delete nt.records;
+    // șablonul de partajare (id-uri de câmpuri; valorile asociate sunt „idCâmp>idCâmpSursă”)
+    if (Array.isArray(t.shareTpl)) nt.shareTpl = t.shareTpl.filter(x => typeof x === 'string'); else delete nt.shareTpl;
+    if (t.id) idMap[t.id] = nt.id;
+    return nt;
+  });
+  for (const t of tabs) if (t.parentTid) t.parentTid = idMap[t.parentTid] || '';
+  remapLookups(tabs, idMap);
+  await db.saveColectie(c);
+  for (const t of tabs) await db.saveTabel(t);
+  let nRec = 0;
+  if (withData) {
+    const recMap = {}, all = [];
+    for (const ft of j.tabele || []) {
+      if (!idMap[ft.id]) continue;
+      for (const r of ft.records || []) {
+        const nr = { id: uid(), tabelId: idMap[ft.id], data: structuredClone(r.data || {}), seq: r.seq || 0, created: r.created || Date.now(), updated: r.updated || Date.now() };
+        recMap[r.id] = nr.id;
+        all.push(nr);
+      }
+    }
+    const { files, fileMap } = importFiles(j, recMap, idMap);
+    const media = Object.fromEntries(tabs.map(t => [t.id, t.fields.filter(f => MEDIA.includes(f.type)).map(f => f.id)]));
+    for (const r of all) remapFileValues(r, media[r.tabelId], fileMap);
+    if (all.length) await db.saveInregMany(all);
+    if (files.length) await db.saveFiles(files);
+    nRec = all.length;
+  }
+  return { c, idMap, nRec };
+}
+
+// Încarcă datele din JSON (date sau complet) într-o colecție existentă.
+// Tabelele și câmpurile se potrivesc după id, apoi după nume. mode: 'add' | 'replace'.
+// -> { nT, nR, skipped: [numele tabelelor din fișier care nu există] }
+export async function importData(j, targetCid, mode) {
+  if (!hasData(j)) throw new Error('Fișierul nu conține datele unei colecții.');
+  const tabs = await db.listTabele(targetCid);
+  let nT = 0, nR = 0;
+  const skipped = [];
+  const recMap = {}, tabMap = {}, media = {};
+  const loaded = [];
+  for (const ft of j.tabele || []) {
+    const t = tabs.find(x => x.id === ft.id) || tabs.find(x => norm(x.name) === norm(ft.name));
+    if (!t) { skipped.push(ft.name); continue; }
+    tabMap[ft.id] = t.id;
+    media[t.id] = t.fields.filter(f => MEDIA.includes(f.type)).map(f => f.id);
+    const map = {};
+    for (const ff of ft.fields || []) {
+      const tf = t.fields.find(x => x.id === ff.id) || t.fields.find(x => norm(x.name) === norm(ff.name));
+      if (tf) map[ff.id] = tf.id;
+    }
+    const existing = mode === 'add' ? await db.listInreg(t.id) : [];
+    let seq = existing.reduce((m, r) => Math.max(m, r.seq || 0), 0);
+    const recs = (ft.records || []).slice().sort((a, b) => (a.seq || 0) - (b.seq || 0)).map(r => {
+      const data = {};
+      for (const [k, v] of Object.entries(r.data || {})) if (map[k]) data[map[k]] = v;
+      const nr = { id: uid(), tabelId: t.id, data, seq: ++seq, created: r.created || Date.now(), updated: r.updated || Date.now() };
+      recMap[r.id] = nr.id;
+      return nr;
+    });
+    loaded.push({ t, recs, existing });
+  }
+  const { files, fileMap } = importFiles(j, recMap, tabMap);
+  for (const { t, recs, existing } of loaded) {
+    for (const r of recs) remapFileValues(r, media[t.id], fileMap);
+    if (mode === 'replace') await db.replaceInreg(t.id, recs);
+    else await db.saveInregMany(recs);
+    const all = existing.concat(recs);
+    t.autoNext = t.autoNext || {};
+    for (const f of t.fields.filter(x => x.type === 'autonumber')) {
+      t.autoNext[f.id] = all.reduce((m, r) => Math.max(m, Number(r.data[f.id]) || 0), 0) + 1;
+    }
+    await db.saveTabel(t);
+    nT++;
+    nR += recs.length;
+  }
+  if (files.length) await db.saveFiles(files);
+  return { nT, nR, skipped };
+}
+
+// Copie a structurii unei colecții (fără date), cu numele dat.
+export async function duplicateCollection(cid, name) {
+  const { json } = await exportCollection(cid, { structure: true, data: false });
+  return createCollection(json, { name, withData: false });
+}
