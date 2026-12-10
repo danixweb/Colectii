@@ -62,7 +62,7 @@ try {
   let s = await screen('#/t/TC/camp/fc', d => d.querySelector('optgroup'));
   ok(!s.timeout && !s.txt.includes('A apărut o eroare'), 'ecranul câmpului se deschide');
   ok([...s.d.querySelectorAll('optgroup')].some(g => g.label === 'Agenda'), 'câmpul: tabelele altei colecții apar în listă');
-  ok(s.d.body.innerText.includes('Agenda › Persoane › Nume'), 'câmpul: sursa arată colecția');
+  ok(s.d.body.textContent.includes('Agenda › Persoane › Nume'), 'câmpul: sursa arată colecția (și cu grupa strânsă)');
   s = await screen('#/t/TC/design', d => d.querySelector('.flist'));
   ok(!s.timeout && s.txt.includes('Agenda › Persoane'), 'design: sursa din altă colecție în descrierea câmpului');
   s = await screen('#/t/TC/r/c1', d => d.querySelector('.form'));
