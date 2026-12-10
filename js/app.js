@@ -9,6 +9,7 @@ import { screenImport, startCsvImport } from './csv.js';
 import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
 import { duplicateCollection } from './serialize.js';
+import { copyImages, migrateImages } from './media.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -129,7 +130,10 @@ async function duplicateTabel(t, withData) {
   await db.saveTabel(nt);
   if (withData) {
     const recs = await db.listInreg(t.id);
-    await db.saveInregMany(recs.map(r => ({ ...r, id: uid(), tabelId: nt.id })));
+    const recMap = {};
+    const copies = recs.map(r => (recMap[r.id] = { ...r, data: { ...r.data }, id: uid(), tabelId: nt.id }));
+    await copyImages(nt, recMap); // imaginile se copiază, ca fiecare tabel să le aibă pe ale lui
+    await db.saveInregMany(copies);
   }
   toast('Tabelul a fost duplicat');
   rerender();
@@ -167,6 +171,9 @@ document.addEventListener('focusin', e => {
   el.addEventListener('click', again);
   setTimeout(() => el.removeEventListener('click', again), 600);
 });
+
+// imaginile vechi (păstrate ca text în înregistrări) se mută o singură dată în „fisiere”; apoi pornește aplicația
+await migrateImages().then(n => { if (n) toast(`${n} ${n === 1 ? 'imagine a fost mutată' : 'imagini au fost mutate'} în noul format`); }).catch(e => console.error('Migrare imagini:', e));
 
 start([
   [/^#?\/?$/, screenColectii],

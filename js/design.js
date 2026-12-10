@@ -10,6 +10,7 @@ import { norm } from './format.js';
 import { ALIGNS, MAX_ROWS, cardLayout, renderCardRows, renderTotals } from './layout.js';
 import { ruleOps, ruleValueField, ruleLabel, DEFAULT_COLORS } from './rules.js';
 import { allTables, findTable, fillRefNames, tableLabel, tableSelect } from './tableref.js';
+import { PDF_PRESETS, pdfSize } from './media.js';
 
 export function notFound(ctx, el) {
   ctx.setTitle('Negăsit');
@@ -179,6 +180,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     'Validare': () => yes(fd.min !== '' && `min ${fd.min}`, fd.max !== '' && `max ${fd.max}`, fd.maxLength !== '' && `max. ${fd.maxLength} caractere`),
     'Afișare': () => yes(fd.showInList ? 'în listă' : 'ascuns în listă', +fd.listRow >= 1 && `rândul ${fd.listRow}`, fd.group && 'grupat', fd.listEdit && 'editabil în listă'),
     'Evidențiere cu culori': () => (fd.rules?.length ? `${fd.rules.length} ${fd.rules.length === 1 ? 'regulă' : 'reguli'}` : ''),
+    'Imagini': () => yes(+fd.images.max > 0 ? `max. ${fd.images.max}` : 'oricâte', (PDF_PRESETS.find(p => p[0] === fd.images.pdf.preset)?.[1] || '').split(' (')[0].replace(/ \d.*$/, '') + (fd.images.pdf.preset === 'custom' ? ` ${pdfSize(fd).w} × ${pdfSize(fd).h} mm` : '')),
     'Totaluri la finalul listei': () => yes(...Object.entries(fd.totals).filter(([, v]) => v).map(([k]) => ({ count: 'Count', sum: 'Sum', avg: 'AVG', min: 'Min', max: 'Max' })[k])),
   };
   const setAll = open => {
@@ -501,6 +503,24 @@ export async function screenCamp(ctx, el, tid, fid) {
     }
     if (can.maxLength(T)) val.push(fieldRow('Lungime maximă (caractere)', txt(fd, 'maxLength', { inputmode: 'numeric' })));
     if (val.length) out.push(sec('Validare', ...val));
+
+    // --- Imagini: câte se pot adăuga și mărimea lor în PDF
+    if (T === 'photo') {
+      const I = fd.images, P = I.pdf;
+      const custom = P.preset === 'custom';
+      const num = (obj, key, attrs = {}) => h('input', { type: 'text', inputmode: 'numeric', value: obj[key] ?? '', ...attrs, oninput: e => { obj[key] = e.target.value.replace(/[^\d]/g, ''); } });
+      out.push(sec('Imagini',
+        fieldRow('Număr maxim de imagini (gol sau 0 = oricâte)', num(I, 'max', { placeholder: 'oricâte' })),
+        fieldRow('Mărimea în PDF', h('select', {
+          onchange: e => { P.preset = e.target.value; if (P.preset === 'custom') { const z = pdfSize({ images: { pdf: { preset: 'small' } } }); P.w = P.w || z.w; P.h = P.h || z.h; } draw(); },
+        }, PDF_PRESETS.map(([k, l]) => h('option', { value: k, selected: P.preset === k }, l)))),
+        custom ? h('div', { class: 'two' }, fieldRow('Lățime (mm)', num(P, 'w')), fieldRow('Înălțime (mm)', num(P, 'h'))) : null,
+        fieldRow('Potrivire în chenar', h('select', { onchange: e => { P.fit = e.target.value; } },
+          h('option', { value: 'contain', selected: P.fit !== 'cover' }, 'Încadrată (toată imaginea, fără tăiere)'),
+          h('option', { value: 'cover', selected: P.fit === 'cover' }, 'Decupată (umple tot chenarul)'))),
+        fieldRow('Imagini pe rând în PDF (gol = câte încap)', num(P, 'perRow', { placeholder: 'câte încap' })),
+        h('p', { class: 'muted small' }, 'A4 are 210 × 297 mm; cu marginile, lățimea utilă e de aproximativ 186 mm în portret și 273 mm în vedere (landscape).')));
+    }
 
     // --- Afișare
     const disp = [swRow('Vizibil în listă', fd, 'showInList', draw)];

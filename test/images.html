@@ -1,0 +1,110 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test imagini</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Test E1.8–E1.11: imagini multiple păstrate în „fisiere”, migrarea imaginilor vechi, setările PDF.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const png = (color, w = 40, h = 30) => new Promise(res => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, w, h); c.toBlob(res, 'image/png'); });
+const dataUrl = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.removeItem('colectii.imgMigrated');
+  const db = await import('../js/db.js');
+  const M = await import('../js/media.js');
+  const { normField, show } = await import('../js/fields.js');
+  const F = o => normField(o);
+  // ---- funcții
+  const old = await dataUrl(await png('red'));
+  const b = M.dataToBlob(old);
+  ok(b.type === 'image/png' && b.size > 50, 'imaginea veche (text) → Blob');
+  ok(M.imageRefs(['a', 'b']).length === 2 && M.imageRefs('x').join() === 'x' && M.imageRefs(null).length === 0, 'imageRefs');
+  ok(M.pdfSize({ images: { pdf: { preset: 'p-half' } } }).w === 90 && M.pdfSize({ images: { pdf: { preset: 'custom', w: '55', h: '20' } } }).h === 20, 'mărimea în PDF: presetare și personalizat');
+  ok(show({ type: 'photo' }, ['a', 'b', 'c']) === '3 imagini' && show({ type: 'photo' }, ['a']) === 'Imagine', 'afișare text: „3 imagini”');
+  // ---- migrare
+  await db.saveColectie({ id: 'C', name: 'Album', created: 1 });
+  const t = { id: 'T', colectieId: 'C', name: 'Poze', order: 0, fields: [F({ id: 'n', name: 'Nume', type: 'text' }), F({ id: 'p', name: 'Poze', type: 'photo' })] };
+  await db.saveTabel(t);
+  await db.saveInregMany([
+    { id: 'r1', tabelId: 'T', seq: 1, data: { n: 'Unu', p: old } },
+    { id: 'r2', tabelId: 'T', seq: 2, data: { n: 'Doi' } },
+  ]);
+  const n = await M.migrateImages();
+  let r1 = (await db.listInreg('T')).find(r => r.id === 'r1');
+  const f1 = await db.getFile(r1.data.p[0]);
+  ok(n === 1 && Array.isArray(r1.data.p) && r1.data.p.length === 1 && f1?.recId === 'r1' && f1.tabelId === 'T' && f1.fid === 'p', 'migrare: imaginea veche devine fișier al înregistrării');
+  ok((await f1.blob.arrayBuffer()).byteLength === b.size, 'migrare: conținutul imaginii e identic');
+  const bk = await db.listFilesTable('__rezerva');
+  ok(bk.length === 1 && JSON.parse(await bk[0].blob.text()).records[0].data.p === old, 'migrare: copie de siguranță cu înregistrarea neschimbată');
+  ok((await M.migrateImages()) === 0, 'migrarea se face o singură dată');
+  // ---- salvare: imagini noi, copiate, șterse
+  const tt = await db.getTabel('T');
+  const id1 = M.addPending(await M.makeImage(await png('blue', 2000, 1000)));
+  const pf = await M.fileOf(id1);
+  ok(pf.w === 1280 && pf.h === 640 && pf.thumb && pf.thumb.size < pf.blob.size, 'imagine nouă: micșorată la 1280 px + miniatură');
+  let data = await M.persistImages(tt, 'r2', { n: 'Doi', p: [id1, r1.data.p[0]] });
+  ok(data.p[0] === id1 && data.p[1] !== r1.data.p[0] && !M.isPending(id1), 'salvare: imaginea nouă se păstrează, cea a altei înregistrări se copiază');
+  await db.saveInreg({ id: 'r2', tabelId: 'T', seq: 2, data });
+  ok((await db.listFilesRec('r2')).length === 2 && (await db.listFilesRec('r1')).length === 1, 'fiecare înregistrare are fișierele ei');
+  data = await M.persistImages(tt, 'r2', { ...data, p: [data.p[1]] });
+  await M.cleanupImages(tt, 'r2', data);
+  ok((await db.listFilesRec('r2')).length === 1 && !(await db.getFile(id1)), 'imaginea scoasă se șterge după salvare');
+  // ---- duplicare tabel (copyImages)
+  const nr = { id: 'r9', tabelId: 'T2', data: { ...r1.data } };
+  await M.copyImages({ ...tt, id: 'T2' }, { r1: nr });
+  ok(nr.data.p[0] !== r1.data.p[0] && (await db.getFile(nr.data.p[0]))?.recId === 'r9', 'duplicare: imaginile se copiază pentru înregistrarea nouă');
+
+  // ---- în aplicație: listă și formular
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(300);
+    return fr.contentDocument;
+  };
+  await db.saveTabel({ ...tt, fields: tt.fields.map(f => (f.id === 'p' ? { ...f, showInList: true, images: { ...f.images, max: 3 } } : f)) });
+  const firstId = r1.data.p[0];
+  let d = await go('#/t/T', '.lrow');
+  await wait(1500);
+  const th = d.querySelector('.thumbwrap img');
+  ok([...d.querySelectorAll('.thumbwrap img')].every(i => i.src.startsWith('blob:')), 'listă: miniaturi (și când prima imagine lipsește): ' + (th ? th.src.slice(0, 20) : 'fără .thumbwrap; carduri: ' + d.querySelectorAll('.card').length + ' ' + d.getElementById('view').innerText.slice(0, 120)));
+  d = await go('#/t/T/r/r1', '.form');
+  ok(d.querySelectorAll('.imgcell').length === 1, 'formular: grila cu imaginile înregistrării');
+  const inp = d.querySelector('.media input[type=file]');
+  const dt = new DataTransfer();
+  for (const c of ['green', 'yellow', 'black']) dt.items.add(new File([await png(c)], c + '.png', { type: 'image/png' }));
+  inp.files = dt.files; inp.dispatchEvent(new Event('change'));
+  await wait(800);
+  ok(d.querySelectorAll('.imgcell').length === 3 && !d.querySelector('.media .btn'), 'limita de 3 imagini: se iau primele 2, butonul dispare');
+  d.querySelectorAll('.imgbar button')[d.querySelectorAll('.imgbar button').length - 2].click(); // mută ultima înainte
+  [...d.querySelectorAll('button')].find(x => x.textContent.includes('Salvează')).click();
+  await wait(800);
+  r1 = (await db.listInreg('T')).find(r => r.id === 'r1');
+  const files = await db.listFilesRec('r1');
+  ok(r1.data.p.length === 3 && files.length === 3 && r1.data.p.every(id => files.some(f => f.id === id)), 'salvare: 3 imagini în „fisiere”');
+  ok(r1.data.p[0] === firstId, 'ordinea se păstrează (prima imagine rămâne prima)');
+  d.querySelector('.imgcell img').click(); await wait(300);
+  ok(d.querySelector('.iv img')?.src.startsWith('blob:') && d.querySelector('.iv-count').textContent === '1 / 3', 'vizualizare pe tot ecranul cu „1 / 3”');
+  d.querySelector('.iv-nav.next').click(); await wait(200);
+  ok(d.querySelector('.iv-count').textContent === '2 / 3', 'trecere la imaginea următoare');
+  d.querySelector('.iv-close').click(); await wait(400);
+  d.querySelectorAll('.imgbar button')[0].click(); // șterge prima
+  [...d.querySelectorAll('button')].find(x => x.textContent.includes('Salvează')).click();
+  await wait(800);
+  ok((await db.listFilesRec('r1')).length === 2, 'ștergerea unei imagini din formular șterge fișierul la salvare');
+  // design: grupa Imagini
+  localStorage.setItem('colectii.secOpen', JSON.stringify({ 'Imagini': true }));
+  d = await go('#/t/T/camp/p', '.sec');
+  const sec = [...d.querySelectorAll('.sec')].find(s => s.querySelector('h3').textContent === 'Imagini');
+  ok(sec && sec.querySelector('.sec-sum').textContent.startsWith('max. 3'), 'design: grupa Imagini cu rezumat: ' + sec?.querySelector('.sec-sum').textContent);
+  const ps = [...sec.querySelectorAll('select')][0];
+  ps.value = 'custom'; ps.dispatchEvent(new Event('change')); await wait(100);
+  const sec2 = [...d.querySelectorAll('.sec')].find(s => s.querySelector('h3').textContent === 'Imagini');
+  ok(sec2.textContent.includes('Lățime (mm)'), 'design: „Personalizat” arată lățimea și înălțimea');
+  // ștergerea înregistrării șterge și imaginile
+  await db.deleteInreg('r1');
+  ok((await db.listFilesRec('r1')).length === 0, 'ștergerea înregistrării șterge imaginile');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

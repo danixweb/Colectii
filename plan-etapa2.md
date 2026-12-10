@@ -93,10 +93,10 @@ Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișar
 - [x] E1.7 *(făcut: la citire, câmpurile cu listă sau din alt tabel sunt marcate Alegere; datele nu se modifică; testat în `test/model.html`.)* Migrare: câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin `choice` (valorile rămân neschimbate; numerele păstrează `valType: 'number'`). Filtrele salvate, sortările recente, șablonul de partajare și gruparea continuă să funcționeze.
 
 **Imagini multiple**
-- [ ] E1.8 Câmpul Imagine primește oricâte imagini (opțional limită maximă): miniaturi în grilă, + Foto / galerie (selecție multiplă din galerie), ștergere, reordonare prin tragere, vizualizare pe tot ecranul cu glisare între imagini. Stocare în `fisiere` (E0.1), miniatură generată la salvare.
-- [ ] E1.9 În listă: opțional prima imagine ca miniatură în card (cu poziție ca orice câmp) și numărul de imagini.
-- [ ] E1.10 Totaluri / filtre: „are imagini / nu are”, Count = numărul de înregistrări cu imagini.
-- [ ] E1.11 Setările PDF ale câmpului (mărime, potrivire, câte pe rând) – definite aici în design, folosite în E6.
+- [x] E1.8 *(făcut în `media.js`: imaginile noi se salvează odată cu înregistrarea; „Duplică înregistrarea” și duplicarea tabelului copiază imaginile; imaginile vechi se mută la pornire, cu copie de siguranță a înregistrărilor în „fisiere” (`__rezerva`), și după încărcarea fișierelor vechi; reordonare cu butonul ‹, nu prin tragere; semnăturile rămân deocamdată ca text; testat în `test/images.html`)* Câmpul Imagine primește oricâte imagini (opțional limită maximă): miniaturi în grilă, + Foto / galerie (selecție multiplă din galerie), ștergere, reordonare prin tragere, vizualizare pe tot ecranul cu glisare între imagini. Stocare în `fisiere` (E0.1), miniatură generată la salvare.
+- [x] E1.9 *(făcut: miniatura primei imagini existente, în dreapta cardului ca până acum, cu numărul imaginilor; poziția liberă în card rămâne pentru E2)* În listă: opțional prima imagine ca miniatură în card (cu poziție ca orice câmp) și numărul de imagini.
+- [x] E1.10 *(funcționa deja: filtrul „există / lipsește”, Count)* Totaluri / filtre: „are imagini / nu are”, Count = numărul de înregistrări cu imagini.
+- [x] E1.11 *(făcut: grupa „Imagini” – număr maxim, mărimea în PDF cu presetări A4 portret / vedere și personalizat, potrivire, imagini pe rând)* Setările PDF ale câmpului (mărime, potrivire, câte pe rând) – definite aici în design, folosite în E6.
 
 **Parolă**
 - [ ] E1.12 Modul `crypto.js` (Web Crypto): setarea parolei principale a colecției (cu confirmare și avertisment), deblocare pe sesiune, blocare automată după X minute de inactivitate și la ieșirea din aplicație, schimbarea parolei principale (re-criptează toate valorile).

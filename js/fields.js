@@ -205,7 +205,7 @@ export function show(f, v) {
     case 'time': return String(v);
     case 'datetime': return fmtDateTime(v);
     case 'bool': return v ? 'Da' : 'Nu';
-    case 'photo': return 'Imagine';
+    case 'photo': { const n = Array.isArray(v) ? v.length : 1; return n === 1 ? 'Imagine' : `${n} imagini`; }
     case 'signature': return 'Semnat';
     // valorile multiple ale unui câmp Alegere „vertical” stau una sub alta (listă, partajare, PDF)
     default: return Array.isArray(v) ? v.join(f.choice?.on && f.choice.orient === 'v' ? '\n' : ', ') : String(v);

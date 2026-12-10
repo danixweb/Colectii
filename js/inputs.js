@@ -4,6 +4,7 @@
 import { h, icon, modal, toast, switchEl, viewImage, promptBox, choose } from './ui.js';
 import { parseValue, show, isEmpty, can, mapsUrl, isChoice, isMulti, choiceGroups } from './fields.js';
 import { norm } from './format.js';
+import { imageRefs, makeImage, addPending, dropPending, isPending, urlOf } from './media.js';
 
 let dlCounter = 0;
 
@@ -407,27 +408,69 @@ export async function compressImage(file, max = 1280, q = 0.75) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+// Câmpul Imagine: oricâte imagini (sau până la limita din design), miniaturi în grilă.
+// Valoarea = lista id-urilor (vezi media.js); imaginile noi se salvează odată cu înregistrarea.
 function photoInput(f, value, o) {
-  let val = value || null;
+  let refs = imageRefs(value);
+  const max = +f.images?.max > 0 ? +f.images.max : Infinity;
   const wrap = h('div', { class: 'ctl media' });
-  const file = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
-  const draw = () => {
-    wrap.replaceChildren(file);
-    if (val) wrap.append(h('img', { class: 'thumb', src: val, alt: '', onclick: () => viewImage(val) }));
-    if (!o.readOnly) {
-      wrap.append(h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, icon('camera'), val ? 'Schimbă' : 'Foto / galerie'));
-      if (val) wrap.append(h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge imaginea', onclick: () => { val = null; draw(); o.onChange?.(); } }, icon('trash')));
-    } else if (!val) wrap.append(h('span', { class: 'muted' }, '—'));
-  };
+  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
+  const changed = () => { draw(); o.onChange?.(); };
+  const move = (i, d) => { const j = i + d; if (j < 0 || j >= refs.length) return; [refs[i], refs[j]] = [refs[j], refs[i]]; changed(); };
+  const remove = i => { const [r] = refs.splice(i, 1); if (isPending(r)) dropPending(r); changed(); };
+  function draw() {
+    const grid = h('div', { class: 'imgs' });
+    refs.forEach((r, i) => {
+      const img = h('img', { class: 'thumb', alt: `Imaginea ${i + 1}`, onclick: () => viewImages(refs, i) });
+      urlOf(r).then(u => { if (u) img.src = u; else img.classList.add('missing'); });
+      grid.append(h('div', { class: 'imgcell' }, img,
+        o.readOnly ? null : h('div', { class: 'imgbar' },
+          i > 0 ? h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': 'Mută înainte', onclick: () => move(i, -1) }, '‹') : null,
+          h('button', { type: 'button', class: 'icon-btn sm', 'aria-label': `Șterge imaginea ${i + 1}`, onclick: () => remove(i) }, icon('trash')))));
+    });
+    const kids = [file];
+    if (refs.length) kids.push(grid);
+    if (!o.readOnly && refs.length < max) {
+      kids.push(h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, icon('camera'), refs.length ? 'Adaugă imagini' : 'Foto / galerie'));
+    } else if (!refs.length) kids.push(h('span', { class: 'muted' }, '—'));
+    if (refs.length > 1) kids.push(h('span', { class: 'muted small' }, `${refs.length} imagini`));
+    wrap.replaceChildren(...kids);
+  }
   file.addEventListener('change', async () => {
-    const fl = file.files[0];
+    const list = [...file.files];
     file.value = '';
-    if (!fl) return;
-    try { val = await compressImage(fl); draw(); o.onChange?.(); }
-    catch { toast('Imaginea nu a putut fi încărcată', 'err'); }
+    if (!list.length) return;
+    const room = max - refs.length;
+    if (list.length > room) toast(`Se pot adăuga cel mult ${max} imagini; s-au luat primele ${room}`);
+    for (const fl of list.slice(0, room)) {
+      try { refs.push(addPending(await makeImage(fl))); }
+      catch { toast('O imagine nu a putut fi încărcată', 'err'); }
+    }
+    changed();
   });
   draw();
-  return { el: wrap, get: () => ({ value: val }), set: v => { val = v || null; draw(); } };
+  return { el: wrap, get: () => ({ value: refs.length ? refs.slice() : null }), set: v => { refs = imageRefs(v); draw(); } };
+}
+
+// Vizualizare pe tot ecranul, cu trecere între imagini (butoane și glisare).
+export function viewImages(refs, start = 0) {
+  if (!refs.length) return;
+  let i = start;
+  const img = h('img', { alt: '' });
+  const count = h('div', { class: 'iv-count' });
+  const show1 = async () => { count.textContent = refs.length > 1 ? `${i + 1} / ${refs.length}` : ''; img.src = (await urlOf(refs[i], true)) || ''; };
+  const go = d => { i = (i + d + refs.length) % refs.length; show1(); };
+  let x0 = null;
+  img.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  img.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); });
+  show1();
+  return modal({
+    cls: 'image-view',
+    body: close => h('div', { class: 'iv' }, img, count,
+      refs.length > 1 ? h('button', { type: 'button', class: 'iv-nav prev', 'aria-label': 'Imaginea precedentă', onclick: () => go(-1) }, '‹') : null,
+      refs.length > 1 ? h('button', { type: 'button', class: 'iv-nav next', 'aria-label': 'Imaginea următoare', onclick: () => go(1) }, '›') : null,
+      h('button', { type: 'button', class: 'iv-close', 'aria-label': 'Închide', onclick: () => close() }, icon('x'))),
+  });
 }
 
 // ---- Semnătură

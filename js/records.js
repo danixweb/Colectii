@@ -16,6 +16,7 @@ import { recordColors } from './rules.js';
 import { listRelated } from './related.js';
 import { importIntoTable } from './csv.js';
 import { computeView as view } from './rows.js';
+import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
 
 // ================= Filtre și sortare =================
 const OPS_TEXT = [['contains', 'conține'], ['eq', 'este egal cu'], ['empty', 'este gol'], ['notempty', 'nu este gol']];
@@ -290,7 +291,13 @@ export async function screenLista(ctx, el, tid) {
 
   // alt = fond alternant (pentru urmărirea ușoară a rândurilor)
   function card(r, alt = false) {
-    const img = photoF && r.data[photoF.id];
+    const refs = photoF ? imageRefs(r.data[photoF.id]) : [];
+    let img = null;
+    if (refs.length) {
+      img = h('div', { class: 'thumbwrap' }, h('img', { class: 'thumb sm', alt: '', loading: 'lazy' }), refs.length > 1 ? h('span', { class: 'imgn' }, String(refs.length)) : null);
+      // prima imagine care există (una lipsă nu lasă miniatura goală)
+      (async () => { for (const r of refs) { const u = await urlOf(r); if (u) { img.firstChild.src = u; return; } } img.firstChild.classList.add('missing'); })();
+    }
     // câmpurile „editabile în listă”: atingerea valorii deschide editarea doar a acelui câmp
     const onEdit = async f => {
       if (!(await quickEdit(t, r, f))) return;
@@ -318,7 +325,7 @@ export async function screenLista(ctx, el, tid) {
     h('div', { class: 'grow' },
       renderCardRows(t, r, layout, { onEdit: sel ? null : onEdit, rel }),
       isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
-    img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
+    img);
     el._rec = r;
     el._alt = alt;
     // apăsare lungă pe un card: intră în modul selecție cu acel card bifat
@@ -748,16 +755,19 @@ export async function screenForm(ctx, el, tid, rid) {
       for (const f of autos) { const n = t.autoNext[f.id] || 1; data[f.id] = n; t.autoNext[f.id] = n + 1; }
       if (autos.length) await db.saveTabel(t);
     }
-    rec.data = data;
+    // imaginile noi / copiate devin fișiere ale înregistrării; cele scoase se șterg după salvare
+    rec.data = await persistImages(t, rec.id, data);
     rec.updated = now;
     await db.saveInreg(rec);
+    await cleanupImages(t, rec.id, rec.data);
+    for (const c of ctrls) if (c.f.type === 'photo') c.c.set(rec.data[c.f.id]);
     if (wasNew) {
       recs.push(rec);
       isNew = false;
       for (const c of ctrls) if (c.f.type === 'autonumber') c.c.set(data[c.f.id]);
       setHashSilently(`#/t/${tid}/r/${rec.id}`);
     }
-    saved = JSON.stringify(data);
+    saved = JSON.stringify(rec.data);
     touched = false;
     order = state.order[tid] = computeRows(t, recs, vs).map(r => r.id);
     updateTitle();

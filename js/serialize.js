@@ -10,6 +10,7 @@ import * as db from './db.js';
 import { normTable, remapLookups } from './fields.js';
 import { allTables, fillRefNames } from './tableref.js';
 import { uid, norm, uniqueName } from './format.js';
+import { needMigration, migrateImages } from './media.js';
 
 export const F_STRUCT = 'colectii-structura';
 export const F_DATA = 'colectii-date';
@@ -155,6 +156,8 @@ export async function createCollection(j, { name = null, withData = hasData(j) }
     if (all.length) await db.saveInregMany(all);
     if (files.length) await db.saveFiles(files);
     nRec = all.length;
+    needMigration(); // fișierele vechi pot conține imagini ca text: se mută în „fisiere”
+    await migrateImages();
   }
   return { c, idMap, nRec };
 }
@@ -205,6 +208,8 @@ export async function importData(j, targetCid, mode) {
     nR += recs.length;
   }
   if (files.length) await db.saveFiles(files);
+  needMigration();
+  await migrateImages();
   return { nT, nR, skipped };
 }
 
