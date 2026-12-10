@@ -1,0 +1,98 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test Alegere din alt tabel</title><pre id="out">rulează…</pre><div id="overlays"></div><div id="tmp"></div>
+<script type="module">
+// Test E1.4 / E1.6 / selecție multiplă din alt tabel.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  const { normField, isMulti } = await import('../js/fields.js');
+  const { buildInput } = await import('../js/inputs.js');
+  const F = o => normField(o);
+  const multiDd = F({ id: 'm', name: 'Membri', type: 'text', list: { multi: true }, lookup: { on: true, tid: 'P', fid: 'pn', combo: true }, choice: { on: true, style: 'dropdown' } });
+  ok(isMulti(multiDd) && !multiDd.list.on, 'alegere multiplă din alt tabel (fără listă proprie)');
+  // ---- fereastra de alegere cu valorile tabelului + adăugare în sursă
+  const added = [];
+  const lk = { values: ['Ana', 'Dan'], add: async raw => { added.push(raw); return true; } };
+  let c = buildInput(multiDd, ['Dan'], { lookup: lk });
+  document.getElementById('tmp').replaceChildren(c.el);
+  c.el.querySelector('.picker').click(); await wait(100);
+  ok([...document.querySelectorAll('#overlays .opt')].map(o => o.textContent).join() === 'Ana,Dan', 'fereastra arată valorile tabelului');
+  document.querySelectorAll('#overlays .opt')[0].click();
+  const q = document.querySelector('#overlays input[type=search]');
+  q.value = 'Ion'; q.dispatchEvent(new Event('input'));
+  const addBtn = document.querySelector('#overlays .opt.add');
+  ok(addBtn && addBtn.textContent.includes('Ion'), 'fereastra propune adăugarea valorii noi');
+  addBtn.click(); await wait(100);
+  [...document.querySelectorAll('#overlays .modal-btns button')].find(b => b.textContent === 'OK').click(); await wait(300);
+  ok(added.join() === 'Ion' && JSON.stringify(c.get().value) === '["Ana","Dan","Ion"]', 'valoarea nouă se adaugă în sursă și se bifează: ' + JSON.stringify(c.get().value));
+  // fără add: fără propunere
+  c = buildInput(multiDd, null, { lookup: { values: ['Ana'] } });
+  document.getElementById('tmp').replaceChildren(c.el);
+  c.el.querySelector('.picker').click(); await wait(100);
+  const q2 = document.querySelector('#overlays input[type=search]');
+  ok(!q2 || (q2.value = 'Zed', q2.dispatchEvent(new Event('input')), !document.querySelector('#overlays .opt.add')), 'fără permisiune: nu se propune adăugarea');
+  document.querySelector('#overlays .modal-back').click(); await wait(300);
+  // bife din alt tabel cu „Nouă”
+  const cb = { ...multiDd, choice: { ...multiDd.choice, style: 'checkbox' } };
+  c = buildInput(cb, null, { lookup: lk });
+  ok(c.el.querySelectorAll('.ch-opt[role=checkbox]').length === 2 && c.el.querySelector('.ch-add'), 'bife cu valorile tabelului și buton „Nouă”');
+
+  // ---- în aplicație
+  const db = await import('../js/db.js');
+  await db.saveColectie({ id: 'C', name: 'Club', created: 1 });
+  await db.saveTabel({ id: 'P', colectieId: 'C', name: 'Persoane', order: 0, autoNext: { pa: 3 }, fields: [
+    F({ id: 'pa', name: 'Nr', type: 'autonumber' }), F({ id: 'pn', name: 'Nume', type: 'text' }), F({ id: 'pt', name: 'Telefon', type: 'phone' })] });
+  await db.saveInregMany([{ id: 'p1', tabelId: 'P', seq: 1, data: { pa: 1, pn: 'Ana', pt: '0722' } }, { id: 'p2', tabelId: 'P', seq: 2, data: { pa: 2, pn: 'Dan', pt: '0744' } }]);
+  await db.saveTabel({ id: 'E', colectieId: 'C', name: 'Echipe', order: 1, fields: [
+    F({ id: 'en', name: 'Echipa', type: 'text' }),
+    F({ id: 'em', name: 'Membri', type: 'text', list: { multi: true }, lookup: { on: true, tid: 'P', fid: 'pn', allowAdd: true, show: ['pt'] }, choice: { on: true, style: 'checkbox' } }),
+    F({ id: 'ec', name: 'Căpitan', type: 'text', lookup: { on: true, tid: 'P', fid: 'pn', allowAdd: true, combo: false }, choice: { on: true, style: 'search' } })] });
+  await db.saveInregMany([{ id: 'e1', tabelId: 'E', seq: 1, data: { en: 'Roșii', em: ['Ana', 'Dan'] } }]);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(250);
+    return fr.contentDocument;
+  };
+  let d = await go('#/t/E', '.lrow');
+  ok(d.querySelector('.relv')?.textContent === 'Telefon: 0722, 0744', 'listă: valorile asociate ale tuturor membrilor: ' + d.querySelector('.relv')?.textContent);
+  d = await go('#/t/E/r/e1', '.form');
+  const opts = [...d.querySelectorAll('.form .ch-opt')];
+  ok(opts.length === 2 && opts.every(o => o.getAttribute('aria-checked') === 'true'), 'formular: bifele cu membrii salvați');
+  const prompt = async (btn, text) => {
+    btn.click(); await wait(150);
+    const inp = d.querySelector('#overlays .modal input');
+    inp.value = text;
+    [...d.querySelectorAll('#overlays .modal-btns button')].pop().click();
+    await wait(500);
+  };
+  await prompt(d.querySelector('.form .ch-add'), 'Ion');
+  let pers = await db.listInreg('P');
+  const ion = pers.find(r => r.data.pn === 'Ion');
+  ok(ion && ion.data.pa === 3 && (await db.getTabel('P')).autoNext.pa === 4, 'butonul + creează înregistrarea în Persoane, cu auto-număr 3');
+  ok([...d.querySelectorAll('.form .ch-opt[aria-checked=true]')].map(o => o.textContent).join() === 'Ana,Dan,Ion', 'valoarea nouă apare bifată');
+  // căpitan: căutare cu adăugare
+  const capInput = [...d.querySelectorAll('.form .frow')].find(r => r.textContent.startsWith('Căpitan')).querySelector('input');
+  capInput.focus(); capInput.value = 'Mihai'; capInput.dispatchEvent(new Event('input')); await wait(100);
+  const acAdd = d.querySelector('.ac-add');
+  ok(acAdd && acAdd.textContent.includes('Mihai') && acAdd.textContent.includes('Persoane'), 'căutare: propune „Adaugă Mihai în Persoane”');
+  acAdd.click(); await wait(500);
+  pers = await db.listInreg('P');
+  ok(pers.some(r => r.data.pn === 'Mihai' && r.data.pa === 4) && capInput.value === 'Mihai', 'căutare: Mihai adăugat în Persoane și ales');
+  [...d.querySelectorAll('button')].find(b => b.textContent.includes('Salvează')).click();
+  await wait(600);
+  const e1 = (await db.listInreg('E')).find(r => r.id === 'e1');
+  ok(JSON.stringify(e1.data.em) === '["Ana","Dan","Ion"]' && e1.data.ec === 'Mihai', 'înregistrarea se salvează: ' + JSON.stringify(e1.data));
+  // design: selecția multiplă rămâne disponibilă pentru sursa „alt tabel”; opțiunea de adăugare există
+  localStorage.setItem('colectii.secOpen', JSON.stringify({ 'Alegere': true, 'Valori din alt tabel': true }));
+  d = await go('#/t/E/camp/em', '.sec');
+  const al = [...d.querySelectorAll('.sec')].find(s => s.querySelector('h3').textContent === 'Alegere');
+  ok([...al.querySelectorAll('select')][2]?.value === 'multi', 'design: „Multiplă” păstrată pentru sursa din alt tabel');
+  ok(d.body.textContent.includes('Permite adăugarea unei valori noi în „Persoane”'), 'design: opțiunea de adăugare în tabelul sursă');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

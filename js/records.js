@@ -513,10 +513,16 @@ function checkValue(f, v, recs, recId, lk) {
     return { error: `Maxim ${f.maxLength} caractere (acum ${String(v).length})` };
   }
   if (lk) {
-    const hit = lk.values.find(x => norm(x) === norm(toRaw(f, v)) || equalVals(parseValue(base, x).value, v));
-    if (hit == null && lk.strict) return { error: `Valoarea nu există în „${lk.source}”` };
-    // scrierea se aliniază la forma din tabelul sursă (majuscule, diacritice)
-    if (hit != null && typeof v === 'string' && hit !== v) v = hit;
+    const fix = x => {
+      const hit = lk.values.find(y => norm(y) === norm(toRaw(f, x)) || equalVals(parseValue(base, y).value, x));
+      if (hit == null && lk.strict) return { error: `„${toRaw(f, x)}” nu există în „${lk.source}”` };
+      // scrierea se aliniază la forma din tabelul sursă (majuscule, diacritice)
+      return { value: hit != null && typeof x === 'string' ? hit : x };
+    };
+    const parts = (Array.isArray(v) ? v : [v]).map(fix);
+    const bad = parts.find(r => r.error);
+    if (bad) return bad;
+    v = Array.isArray(v) ? parts.map(r => r.value) : parts[0].value;
   }
   if (f.unique && can.unique(f.type) && recs.some(r => r.id !== recId && !isEmpty(r.data[f.id]) && equalVals(r.data[f.id], v))) {
     return { error: 'Valoarea există deja în altă înregistrare' };
@@ -589,7 +595,29 @@ async function loadLookups(t) {
     }
     const values = [...seen.values()].sort((a, b) => a.localeCompare(b, 'ro', { numeric: true }));
     // regula „doar valori existente” nu se aplică dacă sursa a dispărut
-    out[f.id] = { values, combo: !!L.combo, strict: !!L.strict && !!sf, source };
+    const lk = out[f.id] = { values, combo: !!L.combo, strict: !!L.strict && !!sf, source };
+    // butonul +: valoarea nouă devine o înregistrare în tabelul sursă (cu auto-numărul completat)
+    if (L.allowAdd && sf && src && !['autonumber', 'formula'].includes(sf.type)) {
+      lk.add = async raw => {
+        const p = parseValue({ ...sf, list: { on: false } }, raw);
+        if (p.error) { toast(p.error, 'err'); return false; }
+        const text = lookupTexts(sf, p.value)[0] ?? String(raw);
+        if (values.some(v => norm(v) === norm(text))) return true;
+        const st = (await db.getTabel(src.t.id)) || src.t;
+        const data = { [sf.id]: p.value };
+        st.autoNext = st.autoNext || {};
+        for (const af of st.fields.filter(x => x.type === 'autonumber')) { const n = st.autoNext[af.id] || 1; data[af.id] = n; st.autoNext[af.id] = n + 1; }
+        const now = Date.now();
+        const rec = { id: uid(), tabelId: st.id, data, seq: src.recs.reduce((m, r) => Math.max(m, r.seq || 0), 0) + 1, created: now, updated: now };
+        await db.saveTabel(st);
+        await db.saveInreg(rec);
+        src.recs.push(rec);
+        values.push(text);
+        values.sort((a, b) => a.localeCompare(b, 'ro', { numeric: true }));
+        toast(`„${text}” a fost adăugat în „${st.name}”`);
+        return true;
+      };
+    }
   }
   return out;
 }

@@ -4,7 +4,7 @@ import * as db from './db.js';
 import { h, icon, toast, pickFile, alertBox, confirmBox, switchEl, emptyState, modal } from './ui.js';
 import { go, goBack } from './nav.js';
 import { invalidate } from './state.js';
-import { TYPES, GROUPS, newField, parseValue, isEmpty, can, show } from './fields.js';
+import { TYPES, GROUPS, newField, parseValue, isEmpty, can, show, isMulti } from './fields.js';
 import { norm, uid, parseNum, uniqueName } from './format.js';
 
 // ---- Citire fișier (UTF-8, cu fallback pe Windows-1250 pentru fișiere salvate din Excel)
@@ -382,7 +382,8 @@ export async function importIntoTable(t, existingRecs) {
       const i = map[f.id];
       const raw = i >= 0 ? (r[i] ?? '').trim() : '';
       if (!raw) continue;
-      const parts = f.list?.on && f.list.multi ? raw.split(/\s*[,;]\s*/).filter(Boolean) : [raw];
+      const multi = isMulti(f) || (f.list?.on && f.list.multi); // și alegere multiplă din alt tabel
+      const parts = multi ? raw.split(/\s*[,;]\s*/).filter(Boolean) : [raw];
       const vals = [];
       for (const p of parts) {
         const pv = parseValue({ ...f, list: { on: false } }, p);
@@ -396,7 +397,7 @@ export async function importIntoTable(t, existingRecs) {
         }
         vals.push(v);
       }
-      if (vals.length) data[f.id] = f.list?.on && f.list.multi ? vals : vals[0];
+      if (vals.length) data[f.id] = multi ? vals : vals[0];
     }
     for (const f of autos) { const n = t.autoNext[f.id] || 1; data[f.id] = n; t.autoNext[f.id] = n + 1; }
     return { id: uid(), tabelId: t.id, data, seq: ++seq, created: now, updated: now };

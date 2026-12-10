@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal, promptBox } from './ui.js';
 import { go, goBack } from './nav.js';
 import { loadTable, cache } from './state.js';
-import { TYPES, GROUPS, isChoice, choiceStyles, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
+import { TYPES, GROUPS, isChoice, isMulti, choiceStyles, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
 import { formulaEditor } from './formulaeditor.js';
 import { buildInput } from './inputs.js';
 import { norm } from './format.js';
@@ -171,8 +171,8 @@ export async function screenCamp(ctx, el, tid, fid) {
   const yes = (...a) => a.filter(Boolean).join(', ');
   const SUMMARY = {
     'Reguli': () => yes(fd.required && 'necesar', fd.readOnly && 'doar citire', fd.unique && 'unic'),
-    'Alegere': () => yes(fd.lookup.on ? 'din alt tabel' : 'listă proprie', fd.list.on && fd.list.multi ? 'multiplă' : 'simplă', (choiceStyles(fd).find(([k]) => k === fd.choice.style)?.[1] || '').split(' (')[0].toLowerCase()),
-    'Valori din alt tabel': () => yes(fd.lookup.strict && 'doar existente', fd.lookup.show?.length && `+${fd.lookup.show.length} asociate`),
+    'Alegere': () => yes(fd.lookup.on ? 'din alt tabel' : 'listă proprie', isMulti(fd) ? 'multiplă' : 'simplă', (choiceStyles(fd).find(([k]) => k === fd.choice.style)?.[1] || '').split(' (')[0].toLowerCase()),
+    'Valori din alt tabel': () => yes(fd.lookup.strict && 'doar existente', fd.lookup.allowAdd && 'adăugare în sursă', fd.lookup.show?.length && `+${fd.lookup.show.length} asociate`),
     'Valorile listei': () => yes(`${fd.list.values.length} valori`, fd.list.allowNew && 'valori noi'),
     'Valori existente': () => (fd.suggest ? 'sugerează' : ''),
     'Valoare implicită (la înregistrare nouă)': () => (fd.def.mode !== 'none' ? (DEF_LABELS[fd.def.mode] || '').toLowerCase() : ''),
@@ -318,7 +318,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     const L = fd.lookup;
     if (CH) {
       const C = fd.choice;
-      const setSrc = v => { fd.list.on = v === 'list'; L.on = v === 'table'; if (L.on) fd.list.multi = false; fixStyle(); draw(); };
+      const setSrc = v => { fd.list.on = v === 'list'; L.on = v === 'table'; fixStyle(); draw(); };
       const fixStyle = () => { if (!choiceStyles(fd).some(([k]) => k === C.style)) C.style = 'dropdown'; };
       const listTypes = Object.keys(TYPES).filter(k => can.list(k));
       out.push(sec('Alegere',
@@ -327,7 +327,7 @@ export async function screenCamp(ctx, el, tid, fid) {
           h('option', { value: 'table', selected: L.on }, 'Un câmp din alt tabel (din orice colecție)'))),
         fieldRow('Tipul valorii', h('select', { onchange: e => changeType(e.target.value) },
           listTypes.map(k => h('option', { value: k, selected: k === T }, TYPES[k].label)))),
-        fd.list.on && T === 'text' ? fieldRow('Selecție', h('select', {
+        T === 'text' ? fieldRow('Selecție', h('select', {
           onchange: e => { fd.list.multi = e.target.value === 'multi'; if (fd.list.multi) fd.unique = false; fixStyle(); draw(); },
         }, h('option', { value: 'single', selected: !fd.list.multi }, 'Simplă (o singură valoare)'),
         h('option', { value: 'multi', selected: fd.list.multi }, 'Multiplă (mai multe valori)'))) : null,
@@ -354,6 +354,8 @@ export async function screenCamp(ctx, el, tid, fid) {
               srcFields.map(x => h('option', { value: x.id, selected: x.id === L.fid }, `${x.name} (${TYPES[x.type].label})`)))
             : h('p', { class: 'muted small' }, 'Tabelul ales nu are câmpuri potrivite.')) : null,
           swRow('Permite doar valori care există în tabelul ales', L, 'strict'),
+          srcField && !['autonumber', 'formula'].includes(srcField.type)
+            ? swRow(`Permite adăugarea unei valori noi în „${src.name}” la completare (buton +)`, L, 'allowAdd') : null,
           src && srcField && srcFields.length > 1 ? fieldRow('Afișează în listă și (valori asociate)', h('div', { class: 'fieldpick' },
             srcFields.filter(x => x.id !== L.fid).map(x => h('label', { class: 'pickrow' },
               h('input', {
@@ -589,7 +591,7 @@ export async function screenCamp(ctx, el, tid, fid) {
       fd.def.value = r.value;
     }
     // câmpul Alegere: sursa e fie lista proprie, fie alt tabel; celelalte câmpuri nu au nici una
-    if (!isChoice(fd)) { fd.choice.on = false; fd.list.on = false; fd.lookup.on = false; }
+    if (!isChoice(fd)) { fd.choice.on = false; fd.list.on = false; fd.lookup.on = false; fd.list.multi = false; }
     else if (!choiceStyles(fd).some(([k]) => k === fd.choice.style)) fd.choice.style = 'dropdown';
     fd.lookup.combo = fd.choice.style !== 'search'; // valori din alt tabel: săgeată cu toate valorile sau doar căutare
     if (fd.lookup.on && can.lookup(fd.type)) {

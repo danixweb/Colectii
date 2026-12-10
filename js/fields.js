@@ -74,7 +74,8 @@ export function newField(type = 'text') {
     // valori din alt tabel al colecției: tid = tabelul sursă, fid = câmpul sursă,
     // combo = buton săgeată cu toate valorile, strict = sunt permise doar valorile găsite
     // show = câmpurile tabelului sursă afișate în listă lângă valoare (valori asociate)
-    lookup: { on: false, tid: '', fid: '', combo: false, strict: false, show: [] },
+    // allowAdd = la completare, o valoare nouă se poate adăuga ca înregistrare în tabelul sursă (buton +)
+    lookup: { on: false, tid: '', fid: '', combo: false, strict: false, show: [], allowAdd: false },
     suggest: false,
     def: { mode: 'none', value: null },
     min: '', max: '', maxLength: '',
@@ -129,6 +130,8 @@ export function normField(f) {
 
 // Câmp de alegere (din listă sau din alt tabel).
 export const isChoice = f => !!f?.choice?.on && can.list(f.type);
+// Alegere cu mai multe valori (doar pentru tipul valorii Text), din listă sau din alt tabel.
+export const isMulti = f => isChoice(f) && f.type === 'text' && !!f.list?.multi;
 // Categoria unei valori a listei ('' = fără categorie).
 export const choiceCat = (f, label) => {
   const c = f.choice?.catOf?.[norm(label)] || '';
@@ -145,7 +148,7 @@ export function choiceGroups(f, items, labelOf = x => x) {
 
 // Afișările posibile pentru un câmp de alegere: [[cheie, etichetă]]
 export function choiceStyles(f) {
-  const multi = !!f.list?.multi && f.list?.on;
+  const multi = isMulti(f);
   const st = [['dropdown', multi ? 'Listă de alegere (bife într-o fereastră)' : 'Listă de alegere (săgeată)']];
   if (!multi) st.push(['search', 'Căutare la tastare (propuneri după 2 caractere)'], ['radio', 'Butoane radio (toate valorile afișate)']);
   else st.push(['checkbox', 'Casete de bifare (toate valorile afișate)'], ['chips', 'Etichete (cele alese, cu + și ×)']);

@@ -87,9 +87,9 @@ Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișar
   - *Căutare* – câmp de scris cu propuneri după 2 caractere (comportamentul actual „din alt tabel”);
   - *Radio* (doar simplă) și *Bife* (multiplă) – toate valorile afișate, orizontal (se rup pe rânduri) sau vertical, cu subtitluri de categorie;
   - *Etichete* – valorile alese ca „chips” cu × și buton +.
-- [ ] E1.4 **Butonul +**: adaugă o valoare nouă la completare – în lista proprie (întreabă categoria) sau, pentru sursa din tabel, ca înregistrare nouă în tabelul sursă (doar dacă e permis în design).
+- [x] E1.4 *(făcut: listă proprie – întreabă categoria; alt tabel – opțiunea „Permite adăugarea unei valori noi în tabelul sursă”, înregistrarea nouă primește auto-numărul; funcționează la căutare, fereastra de alegere, radio, bife; selecția multiplă e posibilă și din alt tabel; testat în `test/choice-table.html`)* **Butonul +**: adaugă o valoare nouă la completare – în lista proprie (întreabă categoria) sau, pentru sursa din tabel, ca înregistrare nouă în tabelul sursă (doar dacă e permis în design).
 - [x] E1.5 *(făcut: valorile multiple „vertical” sunt despărțite prin rând nou – listă, text partajat, PDF)* Orientarea se aplică și în listă (valorile alese una după alta sau una sub alta), în partajarea WhatsApp și în PDF.
-- [ ] E1.6 Valorile asociate (4.19) trec la câmpul Alegere cu sursă tabel (inclusiv din altă colecție).
+- [x] E1.6 *(făcut: funcționează pentru Alegere din orice colecție; la selecția multiplă se afișează valorile tuturor înregistrărilor alese)* Valorile asociate (4.19) trec la câmpul Alegere cu sursă tabel (inclusiv din altă colecție).
 - [x] E1.7 *(făcut: la citire, câmpurile cu listă sau din alt tabel sunt marcate Alegere; datele nu se modifică; testat în `test/model.html`.)* Migrare: câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin `choice` (valorile rămân neschimbate; numerele păstrează `valType: 'number'`). Filtrele salvate, sortările recente, șablonul de partajare și gruparea continuă să funcționeze.
 
 **Imagini multiple**

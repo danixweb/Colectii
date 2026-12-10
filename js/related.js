@@ -2,7 +2,7 @@
 // și alte câmpuri ale înregistrării găsite în tabelul sursă (ex. Telefon, Adresa).
 // Fiecare valoare asociată e un câmp virtual, doar pentru afișare, cu id-ul „idCâmp>idCâmpSursă”.
 import { cache } from './state.js';
-import { getVal, isEmpty, can, lookupTexts } from './fields.js';
+import { getVal, isEmpty, can, lookupTexts, isMulti, show } from './fields.js';
 import { norm } from './format.js';
 import { resolveRef, sourceRecords } from './tableref.js';
 
@@ -38,13 +38,22 @@ export async function relFields(t, ids) {
     // valoarea câmpului sursă (ca text) -> prima înregistrare găsită
     const index = new Map();
     for (const r of recs) for (const s of lookupTexts(src.sf, getVal(src.st, r, src.sf))) if (!index.has(norm(s))) index.set(norm(s), r);
-    const find = rec => {
+    const findOne = v => (isEmpty(v) ? null : index.get(norm(String(typeof v === 'number' ? String(v).replace('.', ',') : v))) || null);
+    const find = rec => findOne(rec.data?.[src.f.id]);
+    // alegere multiplă: valorile asociate ale fiecărei valori alese, ca text („0722…, 0744…”)
+    const multi = isMulti(src.f);
+    const multiGet = x => rec => {
       const v = rec.data?.[src.f.id];
-      if (isEmpty(v)) return null;
-      return index.get(norm(String(typeof v === 'number' ? String(v).replace('.', ',') : v))) || null;
+      const parts = (Array.isArray(v) ? v : isEmpty(v) ? [] : [v]).map(findOne).filter(Boolean)
+        .map(m => getVal(src.st, m, x)).filter(y => !isEmpty(y)).map(y => show(x, y));
+      return parts.length ? parts.join(', ') : null;
     };
     for (const x of chosen) {
-      out.set(relId(src.f.id, x.id), {
+      out.set(relId(src.f.id, x.id), multi ? {
+        ...x, type: 'text', list: { on: false }, choice: { on: false }, id: relId(src.f.id, x.id), name: `${src.f.name} › ${x.name}`, shortName: x.name,
+        rel: { fid: src.f.id, sid: x.id }, showInList: false, group: false, listEdit: false, readOnly: true,
+        totals: {}, rules: [], listRow: '', lookup: { on: false }, relGet: multiGet(x),
+      } : {
         ...x, id: relId(src.f.id, x.id), name: `${src.f.name} › ${x.name}`, shortName: x.name,
         rel: { fid: src.f.id, sid: x.id }, showInList: false, group: false, listEdit: false, readOnly: true,
         totals: {}, rules: [], listRow: '', lookup: { on: false },

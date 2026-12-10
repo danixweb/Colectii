@@ -2,7 +2,7 @@
 // buildInput(f, value, opts) -> { el, get(): {value}|{error}, set(v) }
 // opts: { readOnly, onChange, suggestions: [..], onListAdd(field, rawText) }
 import { h, icon, modal, toast, switchEl, viewImage, promptBox, choose } from './ui.js';
-import { parseValue, show, isEmpty, can, mapsUrl, isChoice, choiceGroups } from './fields.js';
+import { parseValue, show, isEmpty, can, mapsUrl, isChoice, isMulti, choiceGroups } from './fields.js';
 import { norm } from './format.js';
 
 let dlCounter = 0;
@@ -10,6 +10,8 @@ let dlCounter = 0;
 export function buildInput(f, value, o = {}) {
   // câmp Alegere afișat cu toate valorile (radio, bife) sau ca etichete
   if (isChoice(f) && ['radio', 'checkbox', 'chips'].includes(f.choice.style)) return choiceInput(f, value, o);
+  // mai multe valori din alt tabel: fereastra de alegere cu bife
+  if (isMulti(f) && f.lookup?.on) return listInput(f, value, o);
   if (f.list?.on && can.list(f.type)) return listInput(f, value, o);
   switch (f.type) {
     case 'textarea': return textareaInput(f, value, o);
@@ -108,7 +110,12 @@ function attachLookup(wrap, inp, lk, changed) {
         onclick: () => pick(v),
         'data-i': i,
       }, mark(v, all ? '' : q))),
-      !items.length ? h('div', { class: 'ac-empty' }, lk.values.length ? 'Nicio valoare găsită' : `Tabelul „${lk.source}” nu are valori`) : null,
+      !items.length && !(lk.add && raw) ? h('div', { class: 'ac-empty' }, lk.values.length ? 'Nicio valoare găsită' : `Tabelul „${lk.source}” nu are valori`) : null,
+      // valoare nouă: se adaugă ca înregistrare în tabelul sursă (dacă e permis în design)
+      lk.add && raw && !lk.values.some(v => norm(v) === q) ? h('div', {
+        class: 'ac-item ac-add', role: 'option', onpointerdown: e => e.preventDefault(),
+        onclick: async () => { if (await lk.add(raw)) pick(raw); },
+      }, icon('plus'), ` Adaugă „${raw}” în ${lk.source.split(' › ').slice(0, -1).join(' › ') || 'tabelul sursă'}`) : null,
       more > 0 ? h('div', { class: 'ac-empty' }, `încă ${more} valori – scrie mai mult pentru a restrânge`) : null,
     );
     box.hidden = false;
@@ -195,7 +202,7 @@ function staticInput(f, value, placeholder) {
 
 // ---- Alege din listă
 function listInput(f, value, o) {
-  const multi = !!f.list.multi;
+  const multi = isMulti(f) || (!!f.list.multi && !!f.list.on);
   let val = multi
     ? (Array.isArray(value) ? value.slice() : isEmpty(value) ? [] : [value])
     : (Array.isArray(value) ? value[0] ?? null : value ?? null);
@@ -224,7 +231,10 @@ function pickFromList(f, current, multi, o) {
   const opts = [];
   const seen = new Set();
   const addOpt = v => { const k = norm(show(base, v)); if (v != null && !seen.has(k)) { seen.add(k); opts.push(v); } };
-  (f.list.values || []).forEach(s => addOpt(parseValue(base, s).value));
+  // valorile: lista proprie sau, pentru sursa „alt tabel”, valorile tabelului (o.lookup.values)
+  const fromTable = !!f.lookup?.on;
+  (fromTable ? (o.lookup?.values || []) : (f.list.values || [])).forEach(s => addOpt(parseValue(base, s).value));
+  const canAdd = fromTable ? !!o.lookup?.add : !!f.list.allowNew;
   (multi ? current : [current]).forEach(v => { if (!isEmpty(v)) addOpt(v); });
   const sel = new Set(multi ? current : []);
   const same = (a, b) => norm(show(base, a)) === norm(show(base, b));
@@ -232,7 +242,7 @@ function pickFromList(f, current, multi, o) {
   return modal({
     title: f.name, cls: 'sheet picker-modal',
     body: close => {
-      const q = h('input', { type: 'search', placeholder: f.list.allowNew ? 'Caută sau scrie o valoare nouă…' : 'Caută…', enterkeyhint: 'done' });
+      const q = h('input', { type: 'search', placeholder: canAdd ? 'Caută sau scrie o valoare nouă…' : 'Caută…', enterkeyhint: 'done' });
       const ul = h('div', { class: 'opts' });
       const draw = () => {
         const s = norm(q.value.trim());
@@ -256,14 +266,14 @@ function pickFromList(f, current, multi, o) {
           }
         }
         const raw = q.value.trim();
-        if (raw && f.list.allowNew && !opts.some(v => norm(show(base, v)) === norm(raw))) {
+        if (raw && canAdd && !opts.some(v => norm(show(base, v)) === norm(raw))) {
           ul.append(h('button', {
             type: 'button', class: 'opt add',
             onclick: async () => {
               const p = parseValue(base, raw);
               if (p.error) return toast(p.error, 'err');
+              if (fromTable) { if (!(await o.lookup.add(raw))) return; } else await o.onListAdd?.(f, raw, await askCat(f));
               addOpt(p.value);
-              await o.onListAdd?.(f, raw, await askCat(f));
               if (!multi) return close(p.value);
               sel.add(p.value);
               q.value = '';
@@ -282,7 +292,7 @@ function pickFromList(f, current, multi, o) {
       });
       draw();
       if (!opts.length) setTimeout(() => q.focus(), 60);
-      return h('div', { class: 'stack' }, opts.length > 6 || f.list.allowNew ? q : null, ul);
+      return h('div', { class: 'stack' }, opts.length > 6 || canAdd ? q : null, ul);
     },
     buttons: multi
       ? [{ label: 'Golește', value: () => [], cls: 'ghost' }, { label: 'OK', value: () => opts.filter(v => [...sel].some(x => same(x, v))), cls: 'primary' }]
@@ -302,7 +312,7 @@ async function askCat(f) {
 // Valorile vin din lista proprie sau, pentru sursa „alt tabel”, din o.lookup.values.
 function choiceInput(f, value, o) {
   const style = f.choice.style;
-  const multi = style !== 'radio' && !!f.list.on && !!f.list.multi;
+  const multi = style !== 'radio' && isMulti(f);
   const base = { ...f, list: { ...f.list, on: false } };
   const label = v => show(base, v);
   const same = (a, b) => norm(label(a)) === norm(label(b));
@@ -313,7 +323,8 @@ function choiceInput(f, value, o) {
   src.forEach(x => addOpt(parseValue(base, x).value));
   (multi ? val : [val]).forEach(v => { if (!isEmpty(v)) addOpt(v); });
   const isOn = v => (multi ? val.some(x => same(x, v)) : !isEmpty(val) && same(val, v));
-  const allowNew = !o.readOnly && !!f.list.on && !!f.list.allowNew;
+  // valoare nouă: în lista proprie sau, dacă e permis, ca înregistrare nouă în tabelul sursă
+  const allowNew = !o.readOnly && (f.lookup?.on ? !!o.lookup?.add : !!f.list.allowNew);
   const wrap = h('div', { class: 'ctl choice' });
   const changed = () => { draw(); o.onChange?.(); };
 
@@ -329,7 +340,10 @@ function choiceInput(f, value, o) {
     const p = parseValue(base, raw);
     if (p.error) return toast(p.error, 'err');
     const known = opts.find(x => same(x, p.value));
-    if (!known) { addOpt(p.value); await o.onListAdd?.(f, raw, await askCat(f)); }
+    if (!known) {
+      if (f.lookup?.on) { if (!(await o.lookup.add(raw))) return; } else await o.onListAdd?.(f, raw, await askCat(f));
+      addOpt(p.value);
+    }
     const v = known ?? p.value;
     if (multi) { if (!isOn(v)) val = opts.filter(x => isOn(x) || same(x, v)); } else val = v;
     changed();

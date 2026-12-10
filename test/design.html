@@ -70,7 +70,7 @@ try {
   const src2 = secs(d)['Alegere'].querySelector('select');
   src2.value = 'table'; src2.dispatchEvent(new Event('change')); await wait(50);
   S = secs(d);
-  ok(S['Valori din alt tabel'] && !S['Valorile listei'] && [...S['Alegere'].querySelectorAll('select')].length === 3, 'sursa „alt tabel”: grupa tabelului, fără selecție multiplă');
+  ok(S['Valori din alt tabel'] && !S['Valorile listei'] && [...S['Alegere'].querySelectorAll('select')].length === 4, 'sursa „alt tabel”: grupa tabelului; selecția multiplă rămâne posibilă');
   // înapoi la un tip simplu: nu mai e Alegere
   const ts2 = d.querySelector('.sec select');
   ts2.value = 'int'; ts2.dispatchEvent(new Event('change')); await wait(50);
