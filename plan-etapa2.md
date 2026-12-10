@@ -141,14 +141,14 @@ Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca 
 
 ## Faza E6 – PDF: imagini și fișa înregistrării (cerința 8)
 
-- [ ] E6.1 Mărimea imaginilor din setările câmpului (E1.11), cu presetări:
+- [x] E6.1 *(făcut în E1.11; folosite acum în PDF)* Mărimea imaginilor din setările câmpului (E1.11), cu presetări:
   - Miniatură 20×20 mm · Mică 40×30 mm · Medie 60×45 mm
   - A4 portret: ½ lățime (90×68 mm), lățime întreagă (186×140 mm)
   - A4 vedere (landscape): ⅓ lățime (88×66 mm), ½ lățime (133×100 mm), lățime întreagă (273×180 mm)
   - Personalizat: lățime × înălțime în mm; potrivire „încadrat” / „decupat”; câte imagini pe rând.
-- [ ] E6.2 **PDF-ul listei**: coloana imaginii are lățimea din setări, rândul crește la înălțimea imaginilor, imaginile multiple se așază pe rânduri în celulă; rândul nu se rupe între pagini. Rezoluție mai mare pentru imagini (≈ 200 dpi) față de text.
-- [ ] E6.3 **PDF-ul fișei înregistrării** (din formular și din selecție: o fișă per înregistrare) după macheta de tipărire E5; fără machetă – așezare automată, imaginile la mărimea din setări.
-- [ ] E6.4 Fișele se pot trimite / salva ca până acum (`deliverFile`); „Tipărește” folosește aceleași pagini.
+- [x] E6.2 *(făcut: imaginile sunt obiecte separate în PDF, la ≈ 200 dpi, peste pagina de text; coloana are lățimea din setări (micșorate împreună dacă depășesc 70% din pagină); „decupat” umple caseta)* **PDF-ul listei**: coloana imaginii are lățimea din setări, rândul crește la înălțimea imaginilor, imaginile multiple se așază pe rânduri în celulă; rândul nu se rupe între pagini. Rezoluție mai mare pentru imagini (≈ 200 dpi) față de text.
+- [x] E6.3 *(făcut: din formular „Fișă PDF (A4)”, din listă și din selecție „Fișe PDF (o fișă pe înregistrare)”; fără machetă, așezare automată pe două coloane, cu înălțimea imaginii din setări)* **PDF-ul fișei înregistrării** (din formular și din selecție: o fișă per înregistrare) după macheta de tipărire E5; fără machetă – așezare automată, imaginile la mărimea din setări.
+- [x] E6.4 *(făcut: la fișierul gata apare și „Tipărește”; „Tipărește” din listă folosește aceleași pagini ca PDF-ul, nu mai e tabelul HTML de dinainte)* Fișele se pot trimite / salva ca până acum (`deliverFile`); „Tipărește” folosește aceleași pagini.
 
 ## Faza E7 – Duplicare / mutare tabel în altă colecție (cerința 6)
 

@@ -394,52 +394,80 @@ function zip(files) {
 }
 
 // ================= PDF (pagină de tipărire; pe telefon: „Salvează ca PDF”) =================
+// Tipărirea folosește aceleași pagini ca PDF-ul (imaginile separate se suprapun la locul lor).
 export async function printList(t, rows, desc) {
-  const fs = await pickFields(t, 'Câmpuri în PDF');
-  if (!fs) return;
-  const tot = computeTotals(t, rows).filter(x => fs.includes(x.field));
-  const num = f => ['int', 'decimal', 'currency', 'formula', 'autonumber'].includes(ftype(f));
-  const page = h('div', { id: 'print' },
-    h('h1', {}, t.name),
-    h('div', { class: 'p-meta' }, [`${rows.length} înregistrări`, desc, `generat ${stamp()}`].filter(Boolean).join(' · ')),
-    h('table', {},
-      h('thead', {}, h('tr', {}, h('th', { class: 'n' }, '#'), fs.map(f => h('th', { class: num(f) ? 'n' : '' }, f.name)))),
-      h('tbody', {}, rows.map((r, i) => h('tr', {}, h('td', { class: 'n muted' }, i + 1),
-        fs.map(f => h('td', { class: num(f) ? 'n' : '' }, show(f, getVal(t, r, f)))))))),
-    tot.length ? h('div', { class: 'p-tot' }, h('h2', {}, 'Totaluri'),
-      tot.map(x => h('div', {}, h('b', {}, x.field.name + ': '), x.items.map(([k, v]) => `${k} ${v}`).join(' · ')))) : null);
-  const pageStyle = h('style', {}, `@page { size: A4 ${fs.length > 6 ? 'landscape' : 'portrait'}; margin: 12mm; }`);
+  const r = await listPages(t, rows, desc);
+  if (r) printPages(r.pages);
+}
+
+// Paginile (JPEG + imaginile lor) puse în pagina de tipărit, câte una pe foaie A4.
+export function printPages(pages) {
+  const land = pages[0] && pages[0].w > pages[0].h;
+  const url = b => URL.createObjectURL(new Blob([b], { type: 'image/jpeg' }));
+  const urls = [];
+  const page = h('div', { id: 'print', class: 'pp' }, pages.map(p => {
+    const [pw, ph] = p.w > p.h ? [297, 210] : [210, 297];
+    const u = url(p.bytes); urls.push(u);
+    return h('div', { class: 'pp-page', style: `width:${pw}mm;height:${ph}mm` },
+      h('img', { src: u, alt: '', style: 'width:100%;height:100%' }),
+      (p.images || []).map(m => { const v = url(m.bytes); urls.push(v); return h('img', { src: v, alt: '', style: `position:absolute;left:${m.x}mm;top:${m.y}mm;width:${m.w}mm;height:${m.h}mm` }); }));
+  }));
+  const pageStyle = h('style', {}, `@page { size: A4 ${land ? 'landscape' : 'portrait'}; margin: 0; }`);
   document.body.append(page, pageStyle);
   document.body.classList.add('printing');
-  const cleanup = () => { page.remove(); pageStyle.remove(); document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
+  const cleanup = () => { page.remove(); pageStyle.remove(); urls.forEach(u => URL.revokeObjectURL(u)); document.body.classList.remove('printing'); window.removeEventListener('afterprint', cleanup); };
   window.addEventListener('afterprint', cleanup);
-  setTimeout(() => {
+  // tipărirea pornește după ce s-au încărcat imaginile paginilor
+  Promise.all([...page.querySelectorAll('img')].map(i => (i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })))).then(() => setTimeout(() => {
     window.print();
-    // pe unele telefoane „afterprint” nu vine; curățăm la revenirea în aplicație
     setTimeout(() => document.addEventListener('pointerdown', cleanup, { once: true }), 500);
-  }, 50);
+  }, 50));
 }
 
 // ================= PDF generat în aplicație =================
-export async function exportPdf(t, rows, desc) {
+// Paginile PDF-ului listei (câmpurile alese de utilizator). -> { pages, landscape } sau null
+async function listPages(t, rows, desc) {
   const fs = await pickFields(t, 'Câmpuri în PDF');
-  if (!fs) return;
-  toast('Se creează PDF-ul…');
-  const { makeListPdf } = await import('./pdf.js');
+  if (!fs) return null;
+  toast('Se creează paginile…');
+  const { listPdfPages } = await import('./pdf.js');
   const meta = [`${rows.length} înregistrări`, desc].filter(Boolean).join(' · ');
-  const blob = await makeListPdf(t, rows, fs, { title: t.name, meta, footer: `${t.name} · generat ${stamp()}`, subs: subSections(t, rows, fs) });
-  return deliverFile(blob, safeFileName(t.name) + '.pdf', t.name);
+  return listPdfPages(t, rows, fs, { title: t.name, meta, footer: `${t.name} · generat ${stamp()}`, subs: subSections(t, rows, fs) });
+}
+export async function exportPdf(t, rows, desc) {
+  const r = await listPages(t, rows, desc);
+  if (!r) return;
+  const { buildPdf } = await import('./pdf.js');
+  return deliverFile(buildPdf(r.pages, r.landscape, t.name), safeFileName(t.name) + '.pdf', t.name, r.pages);
+}
+
+// Fișele înregistrărilor (câte una, de la pagină nouă), după o machetă de tipărire sau așezate automat.
+export async function exportSheets(t, rows) {
+  const prints = (t.forms || []).filter(x => x.kind === 'print');
+  let pf = prints[0] || null;
+  if (prints.length > 1) {
+    const it = await sheet('Fișe PDF – macheta', prints.map(x => ({ label: x.name, icon: 'save', value: x })));
+    if (!it) return;
+    pf = it.value;
+  }
+  toast(rows.length === 1 ? 'Se creează fișa…' : `Se creează ${rows.length} fișe…`);
+  const { renderSheets, newPrintForm } = await import('./sheetpdf.js');
+  const { buildPdf } = await import('./pdf.js');
+  const r = await renderSheets(t, rows, pf || newPrintForm('Fișă', t, 2), { title: t.name });
+  return deliverFile(buildPdf(r.pages, r.landscape, t.name), safeFileName(t.name + (rows.length === 1 ? ' - fișă' : ' - fișe')) + '.pdf', t.name, r.pages);
 }
 
 // Fișier gata: pe telefon se poate trimite (WhatsApp, e-mail…) sau salva; altfel se descarcă.
 // Alegerea dintr-un meniu dă și „atingerea” de care are nevoie partajarea după o operație mai lungă.
-export async function deliverFile(blob, name, title) {
+// pages: paginile unui PDF generat în aplicație – apare și „Tipărește” (aceleași pagini).
+export async function deliverFile(blob, name, title, pages = null) {
   const file = new File([blob], name, { type: blob.type });
   let canShare = false;
   try { canShare = !!navigator.canShare?.({ files: [file] }); } catch { /* fără partajare de fișiere */ }
-  if (!canShare) { download(name, blob); toast(`Fișier salvat: ${name}`); return; }
+  if (!canShare && !pages) { download(name, blob); toast(`Fișier salvat: ${name}`); return; }
   await sheet(name, [
-    {
+    pages ? { label: 'Tipărește', icon: 'save', run: () => printPages(pages) } : null,
+    canShare && {
       label: 'Trimite (WhatsApp, e-mail…)', icon: 'share',
       run: async () => {
         try { await navigator.share({ files: [file], title }); }

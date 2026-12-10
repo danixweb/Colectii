@@ -9,6 +9,7 @@
 import { h } from './ui.js';
 import { uid } from './format.js';
 import { isChoice } from './fields.js';
+import { pdfSize } from './media.js';
 
 export const FINE = 4; // un element se poate așeza pe sfert de celulă (fără „aliniere la grilă”)
 export const REF_W = 360;
@@ -88,7 +89,8 @@ export function effectiveItems(fm, t) {
   return items;
 }
 // înălțimile pe hârtie (aceleași ca printH din sheetpdf.js; aici fără import, ca să nu se încarce modulul PDF)
-export const printHOf = f => (f.type === 'textarea' ? 4 : f.type === 'photo' ? 8 : f.type === 'signature' ? 5 : f.type === 'subtable' ? 6 : 2);
+// imaginea: înălțimea din setările PDF ale câmpului (rânduri de 6 mm, plus numele)
+export const printHOf = f => (f.type === 'textarea' ? 4 : f.type === 'photo' ? Math.min(30, Math.ceil(pdfSize(f).h / 6) + 1) : f.type === 'signature' ? 5 : f.type === 'subtable' ? 6 : 2);
 export const bottom = items => items.reduce((m, it) => Math.max(m, it.y + it.h), 0);
 
 // Stilul unui element ca variabile CSS (folosite de .fcell în formular și de editor).

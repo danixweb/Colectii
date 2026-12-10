@@ -3,7 +3,7 @@
 // ca la ecran: o coloană = lățimea utilă / cols, un rând = rowH mm. Mărimile textului sunt în puncte tipografice.
 // Subformularul (câmp Subtabel) devine un tabel cu înregistrările copil; dacă nu încape, crește în jos și împinge
 // elementele de sub el, iar tabelul continuă pe pagina următoare (cu antetul repetat).
-import { PX, FONT, buildPdf } from './pdf.js';
+import { PX, FONT, buildPdf, pdfImage, loadImg } from './pdf.js';
 import { show, getVal, isEmpty, computeTotals, childRows, subTable } from './fields.js';
 import { imageRefs, urlOf } from './media.js';
 import { subCols } from './subtable.js';
@@ -41,7 +41,6 @@ export function printFromScreen(sf, t, name) {
   return fm;
 }
 
-const loadImg = src => new Promise(res => { if (!src) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
 
 // Paginile (JPEG) pentru înregistrările date, fiecare începând pe o pagină nouă.
 export async function renderSheets(t, recs, fm, { title = t.name } = {}) {
@@ -68,6 +67,7 @@ export async function renderSheets(t, recs, fm, { title = t.name } = {}) {
     return out;
   };
   const allPages = [];
+  let pageImgs = [];
   for (const rec of recs) {
     // ---- așezare: operații de desenat pe o „bandă” continuă (y în px de la începutul zonei utile)
     const ops = [];
@@ -160,12 +160,10 @@ export async function renderSheets(t, recs, fm, { title = t.name } = {}) {
           g.textAlign = 'left';
         }
         if (imgs.length) {
+          // imaginile se pun separat în PDF (≈ 200 dpi), în casetele lor, una lângă alta
           const gap = mm(1), n = imgs.length, iw = (vw - gap * (n - 1)) / n;
-          imgs.forEach((im, k) => {
-            const s = Math.min(iw / im.width, vh / im.height);
-            const dw = im.width * s, dh = im.height * s;
-            g.drawImage(im, vx + k * (iw + gap) + (iw - dw) / 2, vy + (vh - dh) / 2, dw, dh);
-          });
+          const fit = f.images?.pdf?.fit === 'cover' ? 'cover' : 'contain';
+          imgs.forEach((im, k) => pageImgs.push({ im, fit, box: { x: G.m + (vx + k * (iw + gap)) / PX, y: G.m + vy / PX, w: iw / PX, h: vh / PX } }));
         } else if (!isEmpty(text)) {
           font(vpt, vs.b, vs.i);
           const lh = mm(vpt * PT * 1.3);
@@ -189,6 +187,7 @@ export async function renderSheets(t, recs, fm, { title = t.name } = {}) {
       g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
       if (rowColor) { g.fillStyle = rowColor.bg; g.fillRect(0, 0, W, mm(3)); } // culoarea înregistrării: bandă sus
       g.translate(mm(G.m), mm(G.m));
+      pageImgs = [];
       for (const o of ops) {
         if (Math.floor(o.y / chPx) !== p) continue;
         o.draw(o.y - p * chPx);
@@ -199,7 +198,9 @@ export async function renderSheets(t, recs, fm, { title = t.name } = {}) {
       g.fillText(title, mm(G.m), H - mm(G.m) - mm(3));
       if (nPages > 1) { g.textAlign = 'right'; g.fillText(`Pagina ${p + 1} / ${nPages}`, W - mm(G.m), H - mm(G.m) - mm(3)); g.textAlign = 'left'; }
       const jpg = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9));
-      allPages.push({ bytes: new Uint8Array(await jpg.arrayBuffer()), w: W, h: H });
+      const images = [];
+      for (const q of pageImgs) images.push(await pdfImage(q.im, q.box, q.fit));
+      allPages.push({ bytes: new Uint8Array(await jpg.arrayBuffer()), w: W, h: H, images });
     }
   }
   return { pages: allPages, landscape: (fm.page === 'A4L') };

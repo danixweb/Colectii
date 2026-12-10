@@ -1,0 +1,80 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test imagini în PDF</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E6: imaginile în PDF-ul listei și în fișe (mărimea din setări, ~200 dpi), fișe din selecție, tipărire.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const png = (color, w = 800, h = 600) => new Promise(res => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, w, h); c.toBlob(res, 'image/png'); });
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const P = await import('../js/pdf.js');
+  const SP = await import('../js/sheetpdf.js');
+  const F = o => Fm.normField(o);
+  await db.saveColectie({ id: 'C', name: 'Album', created: 1 });
+  const photo = F({ id: 'p', name: 'Poze', type: 'photo', images: { pdf: { preset: 'small', perRow: 2 } } });
+  const t = { id: 'T', colectieId: 'C', name: 'Plante', order: 0, fields: [F({ id: 'n', name: 'Nume', type: 'text' }), photo] };
+  await db.saveTabel(t);
+  const ids = [];
+  for (const c of ['red', 'green', 'blue']) {
+    const b = await png(c);
+    const id = 'f' + c;
+    await db.saveFile({ id, tabelId: 'T', recId: 'r1', fid: 'p', blob: b, thumb: b, mime: 'image/png', w: 800, h: 600, created: 1 });
+    ids.push(id);
+  }
+  const r1 = { id: 'r1', tabelId: 'T', seq: 1, data: { n: 'Trandafir', p: ids } };
+  const r2 = { id: 'r2', tabelId: 'T', seq: 2, data: { n: 'Lalea' } };
+  await db.saveInregMany([r1, r2]);
+  // ---- PDF-ul listei
+  const T = await db.getTabel('T');
+  let r = await P.listPdfPages(T, [r1, r2], T.fields, { title: 'Plante', meta: '', footer: '' });
+  const im = r.pages[0].images;
+  ok(im.length === 3, 'lista: cele 3 imagini sunt obiecte separate în pagină: ' + im.length);
+  ok(Math.abs(im[0].w - 40) < 0.5 && Math.abs(im[0].h - 30) < 0.5, `mărimea din setări (40 × 30 mm): ${im[0].w.toFixed(1)} × ${im[0].h.toFixed(1)}`);
+  ok(Math.abs(im[1].y - im[0].y) < 0.1 && im[1].x > im[0].x + 39 && im[2].y > im[0].y + 30, 'câte 2 pe rând, a treia pe rândul următor');
+  ok(im[0].pw >= 300 && im[0].pw <= 330, 'rezoluție ≈ 200 dpi (40 mm ≈ 315 px): ' + im[0].pw);
+  const cover = F({ ...photo, images: { pdf: { preset: 'custom', w: 30, h: 30, fit: 'cover' } } });
+  r = await P.listPdfPages({ ...T, fields: [T.fields[0], cover] }, [r1], [T.fields[0], cover], { title: 'x', meta: '', footer: '' });
+  const c0 = r.pages[0].images[0];
+  ok(Math.abs(c0.w - 30) < 0.1 && Math.abs(c0.h - 30) < 0.1, 'potrivire „decupat”: imaginea umple caseta 30 × 30');
+  const big = F({ ...photo, images: { pdf: { preset: 'p-full', perRow: 1 } } });
+  r = await P.listPdfPages({ ...T, fields: [T.fields[0], big] }, [r1], [T.fields[0], big], { title: 'x', meta: '', footer: '' });
+  ok(r.pages.every(p => p.images.every(m => m.y + m.h <= 297 - 12)), 'imaginile mari nu ies din pagină; rândul nu se rupe');
+  const pdf = P.buildPdf(r.pages, false, 'x');
+  const txt = new TextDecoder('latin1').decode(await pdf.arrayBuffer());
+  ok(txt.includes('/Im1 Do') && /\/Count \d+/.test(txt) && txt.trim().endsWith('%%EOF'), 'PDF cu imaginile separate');
+  // ---- fișa
+  const pf = SP.newPrintForm('Fișă', T, 1);
+  ok(pf.items.find(i => i.fid === 'p').h === 6, 'fișa automată: înălțimea imaginii după setări (30 mm → 6 rânduri)');
+  const s = await SP.renderSheets(T, [r1, r2], pf);
+  ok(s.pages.length === 2 && s.pages[0].images.length === 3 && s.pages[1].images.length === 0, 'fișe: o pagină pe înregistrare, imaginile separate');
+  ok(s.pages[0].images.every(m => m.x >= 12 && m.x + m.w <= 198.1), 'fișa: imaginile în marginile paginii');
+  // ---- în aplicație: fișe din selecție, tipărirea
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/T';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.card.rec'); i++) await wait(150);
+  await wait(500);
+  const d = fr.contentDocument, W = fr.contentWindow;
+  let printed = 0;
+  W.print = () => { printed++; };
+  W.navigator.canShare = () => false;
+  [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Meniu').click(); await wait(300);
+  const it = [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Fișe PDF'));
+  ok(!!it, 'listă: „Fișe PDF (o fișă pe înregistrare)”');
+  it.click();
+  for (let i = 0; i < 50 && ![...d.querySelectorAll('.sheet-item')].some(b => b.textContent.includes('Salvează pe telefon')); i++) await wait(200);
+  const items = () => [...d.querySelectorAll('.sheet-item')].filter(b => b.closest('.sheet')?.textContent.includes('Salvează pe telefon'));
+  const pr = items().find(b => b.textContent === 'Tipărește');
+  ok(!!pr && items().some(b => b.textContent.includes('Salvează')), 'fișierul gata: Tipărește / Salvează');
+  pr.click();
+  for (let i = 0; i < 30 && !printed; i++) await wait(150);
+  const pages = d.querySelectorAll('#print.pp .pp-page');
+  const nimg = d.querySelectorAll('#print.pp img').length;
+  ok(printed === 1 && pages.length === 2 && nimg === 5, `tipărirea: aceleași pagini, cu imaginile (${pages.length} pagini, ${nimg} imagini: 2 pagini + 3 poze)`);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
