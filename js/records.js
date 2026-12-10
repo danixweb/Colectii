@@ -1,0 +1,529 @@
+// Lista de înregistrări (căutare, filtre, sortare, totaluri) și formularul de completare.
+import * as db from './db.js';
+import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState } from './ui.js';
+import { go, replace, goBack, render as rerender, setHashSilently } from './nav.js';
+import { state, cache, loadTable, viewState } from './state.js';
+import {
+  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue,
+} from './fields.js';
+import { buildInput } from './inputs.js';
+import { norm, uid, todayISO, nowTime } from './format.js';
+import { notFound } from './design.js';
+
+// ================= Filtre și sortare =================
+const OPS_TEXT = [['contains', 'conține'], ['eq', 'este egal cu'], ['empty', 'este gol'], ['notempty', 'nu este gol']];
+const OPS_NUM = [['eq', '='], ['gte', '≥ (cel puțin)'], ['lte', '≤ (cel mult)'], ['between', 'între'], ['empty', 'este gol'], ['notempty', 'nu este gol']];
+const OPS_BOOL = [['true', 'Da'], ['false', 'Nu']];
+const OPS_MEDIA = [['notempty', 'există'], ['empty', 'lipsește']];
+const NO_VALUE = ['empty', 'notempty', 'true', 'false'];
+
+function opsFor(f) {
+  if (f.type === 'bool') return OPS_BOOL;
+  if (['photo', 'signature'].includes(f.type)) return OPS_MEDIA;
+  if (['int', 'decimal', 'currency', 'autonumber', 'formula', 'date', 'time', 'datetime'].includes(f.type)) return OPS_NUM;
+  return OPS_TEXT;
+}
+
+function matchFilter(t, r, fl) {
+  const f = t.fields.find(x => x.id === fl.fid);
+  if (!f) return true;
+  const v = getVal(t, r, f);
+  switch (fl.op) {
+    case 'empty': return isEmpty(v);
+    case 'notempty': return !isEmpty(v);
+    case 'true': return v === true;
+    case 'false': return v !== true;
+    case 'contains': return !isEmpty(v) && norm(show(f, v)).includes(norm(toRaw(f, fl.a)));
+    case 'eq':
+      if (isEmpty(v)) return false;
+      if (Array.isArray(v)) return v.some(x => equalVals(x, fl.a));
+      return equalVals(v, fl.a);
+    case 'gte': return !isEmpty(v) && compareVals(v, fl.a) >= 0;
+    case 'lte': return !isEmpty(v) && compareVals(v, fl.a) <= 0;
+    case 'between': return !isEmpty(v) && (isEmpty(fl.a) || compareVals(v, fl.a) >= 0) && (isEmpty(fl.b) || compareVals(v, fl.b) <= 0);
+    default: return true;
+  }
+}
+
+export function computeRows(t, recs, vs) {
+  let rows = recs.slice();
+  const q = norm((vs.q || '').trim());
+  if (q) rows = rows.filter(r => t.fields.some(f => norm(show(f, getVal(t, r, f))).includes(q)));
+  for (const fl of vs.filters) rows = rows.filter(r => matchFilter(t, r, fl));
+  const s = vs.sort;
+  if (!s) rows.sort((a, b) => (b.seq || 0) - (a.seq || 0));
+  else if (s.fid === '_seq') rows.sort((a, b) => (a.seq || 0) - (b.seq || 0));
+  else {
+    const f = t.fields.find(x => x.id === s.fid);
+    if (f) {
+      const pairs = rows.map(r => [r, getVal(t, r, f)]);
+      pairs.sort((A, B) => {
+        const ea = isEmpty(A[1]), eb = isEmpty(B[1]);
+        if (ea || eb) return ea && eb ? 0 : ea ? 1 : -1;
+        return compareVals(A[1], B[1]) * s.dir || (A[0].seq || 0) - (B[0].seq || 0);
+      });
+      rows = pairs.map(p => p[0]);
+    }
+  }
+  return rows;
+}
+
+function filterLabel(t, fl) {
+  const f = t.fields.find(x => x.id === fl.fid);
+  if (!f) return '?';
+  const op = opsFor(f).find(o => o[0] === fl.op)?.[1] || fl.op;
+  if (fl.op === 'true' || fl.op === 'false') return `${f.name}: ${op}`;
+  if (NO_VALUE.includes(fl.op)) return `${f.name} ${op}`;
+  const vf = filterField(f, fl.op);
+  if (fl.op === 'between') return `${f.name} între ${show(vf, fl.a) || '…'} și ${show(vf, fl.b) || '…'}`;
+  return `${f.name} ${op} ${show(vf, fl.a)}`;
+}
+
+// Câmpul folosit pentru a introduce valoarea filtrului.
+function filterField(f, op) {
+  let type = f.type;
+  if (['formula', 'autonumber'].includes(type)) type = 'decimal';
+  if (['textarea', 'gps', 'email', 'url'].includes(type)) type = 'text';
+  const list = f.list?.on && op === 'eq' ? { ...f.list, multi: false, allowNew: false } : { on: false };
+  return { ...f, type, list, required: false, readOnly: false, def: { mode: 'none' }, prefix: '', suffix: '' };
+}
+
+async function filterDialog(t, existing) {
+  let fid = existing?.fid || t.fields[0].id;
+  let op = existing?.op || null;
+  let ca = null, cb = null;
+  const box = h('div', { class: 'stack' });
+  const draw = () => {
+    const f = t.fields.find(x => x.id === fid);
+    const ops = opsFor(f);
+    if (!ops.some(o => o[0] === op)) op = ops[0][0];
+    const fsel = h('select', { onchange: e => { fid = e.target.value; op = null; draw(); } },
+      t.fields.map(x => h('option', { value: x.id, selected: x.id === fid }, x.name)));
+    const osel = h('select', { onchange: e => { op = e.target.value; draw(); } },
+      ops.map(([k, l]) => h('option', { value: k, selected: k === op }, l)));
+    box.replaceChildren(h('label', { class: 'flabel' }, 'Câmp'), fsel, h('label', { class: 'flabel' }, 'Condiție'), osel);
+    ca = cb = null;
+    if (!NO_VALUE.includes(op)) {
+      const vf = filterField(f, op);
+      const keep = existing && existing.fid === fid && existing.op === op;
+      ca = buildInput(vf, keep ? existing.a : null, {});
+      box.append(h('label', { class: 'flabel' }, op === 'between' ? 'De la' : 'Valoare'), ca.el);
+      if (op === 'between') {
+        cb = buildInput(vf, keep ? existing.b : null, {});
+        box.append(h('label', { class: 'flabel' }, 'Până la'), cb.el);
+      }
+    }
+  };
+  draw();
+  let result = null;
+  const ok = await modal({
+    title: existing ? 'Modifică filtrul' : 'Filtru nou',
+    body: box,
+    buttons: [
+      { label: 'Renunță', value: false, cls: 'ghost' },
+      {
+        label: 'Aplică', cls: 'primary', value: true,
+        check: () => {
+          const a = ca ? ca.get() : { value: null };
+          const b = cb ? cb.get() : { value: null };
+          if (a.error || b.error) { toast(a.error || b.error, 'err'); return false; }
+          if (ca && op !== 'between' && isEmpty(a.value)) { toast('Introdu o valoare', 'err'); return false; }
+          result = { fid, op, a: a.value, b: b.value };
+          return true;
+        },
+      },
+    ],
+  });
+  return ok ? result : null;
+}
+
+function sortSheet(t, vs, after) {
+  const items = [
+    { label: 'Cele mai noi primele', on: !vs.sort, run: () => { vs.sort = null; after(); } },
+    { label: 'Ordinea adăugării', on: vs.sort?.fid === '_seq', run: () => { vs.sort = { fid: '_seq', dir: 1 }; after(); } },
+  ];
+  for (const f of t.fields) {
+    if (['photo', 'signature'].includes(f.type)) continue;
+    const on = vs.sort?.fid === f.id;
+    items.push({
+      label: f.name + (on ? (vs.sort.dir > 0 ? '  ↑ crescător' : '  ↓ descrescător') : ''), on,
+      run: () => { vs.sort = { fid: f.id, dir: on ? -vs.sort.dir : 1 }; after(); },
+    });
+  }
+  return sheet('Sortează după', items);
+}
+
+// ================= Lista de înregistrări =================
+export async function screenLista(ctx, el, tid) {
+  const t = await loadTable(tid);
+  if (!t) return notFound(ctx, el);
+  ctx.setTitle(t.name);
+  ctx.back = '#/c/' + t.colectieId;
+  const design = () => go(`#/t/${tid}/design`);
+
+  if (!t.fields.length) {
+    ctx.setActions([{ icon: 'design', label: 'Design', run: design }]);
+    el.append(emptyState('Tabelul nu are câmpuri', 'Definește mai întâi structura tabelului.'),
+      h('div', { class: 'center' }, h('button', { type: 'button', class: 'btn primary', onclick: design }, icon('design'), 'Deschide designul')));
+    return;
+  }
+
+  const vs = viewState(tid);
+  const searchInp = h('input', { type: 'search', placeholder: 'Caută în toate câmpurile…', value: vs.q, enterkeyhint: 'search' });
+  const searchBar = h('div', { class: 'searchbar', hidden: !vs.q && !vs.searchOpen }, icon('search'), searchInp,
+    h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Închide căutarea', onclick: () => { vs.q = ''; vs.searchOpen = false; searchInp.value = ''; searchBar.hidden = true; refresh(); } }, icon('x')));
+  let deb;
+  searchInp.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(() => { vs.q = searchInp.value; refresh(); }, 200); });
+
+  const chips = h('div', { class: 'chips' });
+  const countEl = h('div', { class: 'count muted small' });
+  const listEl = h('div', { class: 'rlist' });
+  const foot = h('div', { class: 'totals', hidden: true });
+  el.append(searchBar, chips, countEl, listEl, foot, fab(() => go(`#/t/${tid}/r/new`), 'plus', 'Înregistrare nouă'));
+
+  const addFilter = async () => { const r = await filterDialog(t); if (r) { vs.filters.push(r); refresh(); } };
+  ctx.setActions([
+    { icon: 'search', label: 'Caută', run: () => { vs.searchOpen = true; searchBar.hidden = false; searchInp.focus(); } },
+    { icon: 'filter', label: 'Filtru', run: addFilter },
+    { icon: 'sort', label: 'Sortare', run: () => sortSheet(t, vs, refresh) },
+    {
+      icon: 'more', label: 'Meniu', run: () => sheet(t.name, [
+        { label: 'Design tabel', icon: 'design', run: design },
+        vs.filters.length || vs.q ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
+      ]),
+    },
+  ]);
+
+  let io = null;
+  ctx.destroy = () => io?.disconnect();
+  const visible = t.fields.filter(f => f.showInList);
+  const fs = visible.length ? visible : t.fields.slice(0, 3);
+  const textFs = fs.filter(f => !['photo', 'signature'].includes(f.type));
+  const photoF = fs.find(f => f.type === 'photo');
+
+  function card(r) {
+    const first = textFs[0];
+    const title = first ? show(first, getVal(t, r, first)) : '';
+    const lines = textFs.slice(1).map(f => {
+      const s = show(f, getVal(t, r, f));
+      return s ? h('div', { class: 'line' }, h('span', { class: 'k' }, f.name + ': '), s) : null;
+    });
+    const img = photoF && r.data[photoF.id];
+    return h('div', { class: 'card rec tap', onclick: () => go(`#/t/${tid}/r/${r.id}`) },
+      h('div', { class: 'grow' },
+        h('div', { class: 'ttl' }, title || h('span', { class: 'muted' }, '(gol)'), isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
+        lines),
+      img ? h('img', { class: 'thumb sm', src: img, alt: '', loading: 'lazy' }) : null);
+  }
+
+  function renderRows(rows) {
+    io?.disconnect();
+    listEl.replaceChildren();
+    if (!rows.length) {
+      listEl.append(cache.records.length
+        ? emptyState('Niciun rezultat', 'Modifică filtrele sau căutarea.')
+        : emptyState('Nicio înregistrare', 'Apasă + pentru a adăuga prima înregistrare.'));
+      return;
+    }
+    let n = 0;
+    const more = () => {
+      const frag = document.createDocumentFragment();
+      rows.slice(n, n + 60).forEach(r => frag.append(card(r)));
+      n += 60;
+      listEl.append(frag);
+      if (n < rows.length) {
+        const s = h('div', { class: 'sentinel' });
+        listEl.append(s);
+        io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); s.remove(); more(); } }, { rootMargin: '600px' });
+        io.observe(s);
+      }
+    };
+    more();
+  }
+
+  function renderTotals(rows) {
+    const tot = computeTotals(t, rows);
+    foot.hidden = !tot.length;
+    foot.replaceChildren(...tot.map(x => h('div', { class: 'trow' },
+      h('span', { class: 'tname' }, x.field.name),
+      h('span', { class: 'tvals' }, x.items.map(([k, v]) => h('span', { class: 'tv' }, h('small', {}, k), h('b', {}, v)))))));
+    requestAnimationFrame(() => document.body.style.setProperty('--foot', (foot.hidden ? 0 : foot.offsetHeight) + 'px'));
+  }
+
+  function renderChips() {
+    chips.replaceChildren(...vs.filters.map((fl, i) => h('span', { class: 'chip on' },
+      h('span', { class: 'tap', onclick: async () => { const r = await filterDialog(t, fl); if (r) { vs.filters[i] = r; refresh(); } } }, filterLabel(t, fl)),
+      h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Elimină filtrul', onclick: () => { vs.filters.splice(i, 1); refresh(); } }, icon('x')))));
+    if (vs.sort) {
+      const f = t.fields.find(x => x.id === vs.sort.fid);
+      const label = vs.sort.fid === '_seq' ? 'Ordinea adăugării' : f ? `${f.name} ${vs.sort.dir > 0 ? '↑' : '↓'}` : null;
+      if (label) chips.append(h('span', { class: 'chip' }, icon('sort'), h('span', { class: 'tap', onclick: () => sortSheet(t, vs, refresh) }, label),
+        h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Sortare implicită', onclick: () => { vs.sort = null; refresh(); } }, icon('x'))));
+    }
+    chips.hidden = !chips.children.length;
+  }
+
+  function refresh() {
+    const rows = computeRows(t, cache.records, vs);
+    state.order[tid] = rows.map(r => r.id);
+    renderChips();
+    const total = cache.records.length;
+    countEl.textContent = rows.length === total ? `${total} înregistrări` : `${rows.length} din ${total} înregistrări`;
+    renderRows(rows);
+    renderTotals(rows);
+  }
+  refresh();
+}
+
+// ================= Formular =================
+function initialData(t, recs) {
+  const prev = recs.reduce((m, r) => (!m || (r.seq || 0) > (m.seq || 0) ? r : m), null);
+  const data = {};
+  for (const f of t.fields) {
+    const d = f.def || {};
+    let v = null;
+    if (d.mode === 'fixed') v = d.value;
+    else if (d.mode === 'previous' && prev) v = prev.data[f.id];
+    else if (d.mode === 'now') {
+      if (f.type === 'date') v = todayISO();
+      else if (f.type === 'time') v = nowTime();
+      else if (f.type === 'datetime') v = todayISO() + 'T' + nowTime();
+    }
+    if (!isEmpty(v)) data[f.id] = Array.isArray(v) ? v.slice() : v;
+  }
+  return data;
+}
+
+function suggestionsFor(f, recs) {
+  const freq = new Map();
+  for (const r of recs) {
+    const v = r.data[f.id];
+    if (isEmpty(v)) continue;
+    const s = String(v);
+    freq.set(s, (freq.get(s) || 0) + 1);
+  }
+  return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 300).map(e => e[0]);
+}
+
+export async function screenForm(ctx, el, tid, rid) {
+  const t = await loadTable(tid);
+  if (!t) return notFound(ctx, el);
+  if (!t.fields.length) { replace('#/t/' + tid); return; }
+  const recs = cache.records;
+  const vs = viewState(tid);
+  let order = state.order[tid] || (state.order[tid] = computeRows(t, recs, vs).map(r => r.id));
+  let isNew = rid === 'new';
+  let rec;
+  let touched = false;
+  if (isNew) {
+    rec = { id: null, tabelId: tid, data: state.dup || initialData(t, recs) };
+    if (state.dup) touched = true;
+    state.dup = null;
+  } else {
+    rec = recs.find(r => r.id === rid);
+    if (!rec) { toast('Înregistrarea nu mai există'); replace('#/t/' + tid); return; }
+  }
+  let saved = JSON.stringify(rec.data);
+  let skip = false;
+
+  ctx.back = '#/t/' + tid;
+  const updateTitle = () => {
+    const i = order.indexOf(rec.id);
+    ctx.setTitle(isNew ? `${t.name} · nou` : `${t.name} · ${i >= 0 ? `${i + 1}/${order.length}` : ''}`);
+  };
+  updateTitle();
+
+  // --- câmpuri
+  const form = h('div', { class: 'form' });
+  const ctrls = [];
+  const refreshFormulas = () => {
+    const tmp = { data: collect().data };
+    for (const c of ctrls) if (c.f.type === 'formula') c.c.set(getVal(t, tmp, c.f));
+  };
+  for (const f of t.fields) {
+    const ro = f.type === 'autonumber' || f.type === 'formula' || (f.readOnly && !isNew);
+    const c = buildInput(f, f.type === 'formula' ? getVal(t, rec, f) : rec.data[f.id], {
+      readOnly: ro,
+      onChange: () => { touched = true; row.classList.remove('err'); err.textContent = ''; refreshFormulas(); },
+      suggestions: f.suggest && can.suggest(f.type) && !f.list?.on ? suggestionsFor(f, recs) : null,
+      onListAdd: async (ff, raw) => {
+        if (!ff.list.values.some(v => norm(v) === norm(raw))) { ff.list.values.push(raw); await db.saveTabel(t); }
+      },
+    });
+    const err = h('div', { class: 'err-msg' });
+    const row = h('div', { class: 'frow' + (ro ? ' ro' : '') },
+      h('div', { class: 'flabel' }, f.name, f.required && can.require(f.type) ? h('span', { class: 'req' }, ' *') : null),
+      c.el, f.hint ? h('div', { class: 'hint' }, f.hint) : null, err);
+    ctrls.push({ f, c, row, err, ro });
+    form.append(row);
+    if (isNew && f.type === 'gps' && f.def?.mode === 'now' && c.locate) c.locate();
+  }
+
+  function collect() {
+    const data = { ...rec.data };
+    const errors = [];
+    for (const { f, c, ro } of ctrls) {
+      if (f.type === 'formula') { delete data[f.id]; continue; }
+      if (f.type === 'autonumber' || ro) continue;
+      const r = c.get();
+      if (r.error) { errors.push([f, r.error]); continue; }
+      if (isEmpty(r.value)) delete data[f.id]; else data[f.id] = r.value;
+    }
+    return { data, errors };
+  }
+
+  function validate(data, errors) {
+    const bad = new Set(errors.map(e => e[0].id));
+    for (const { f, ro } of ctrls) {
+      if (bad.has(f.id) || ro || ['formula', 'autonumber'].includes(f.type)) continue;
+      const v = data[f.id];
+      const base = { ...f, list: { on: false } };
+      if (isEmpty(v)) {
+        if (f.required && can.require(f.type)) errors.push([f, 'Câmpul este obligatoriu']);
+        continue;
+      }
+      if (can.minmax(f.type)) {
+        const mn = f.min !== '' && f.min != null ? parseValue(base, String(f.min)).value : null;
+        const mx = f.max !== '' && f.max != null ? parseValue(base, String(f.max)).value : null;
+        if (!isEmpty(mn) && compareVals(v, mn) < 0) { errors.push([f, `Minim ${show(f, mn)}`]); continue; }
+        if (!isEmpty(mx) && compareVals(v, mx) > 0) { errors.push([f, `Maxim ${show(f, mx)}`]); continue; }
+      }
+      if (can.maxLength(f.type) && +f.maxLength > 0 && String(v).length > +f.maxLength) {
+        errors.push([f, `Maxim ${f.maxLength} caractere (acum ${String(v).length})`]);
+        continue;
+      }
+      if (f.unique && can.unique(f.type) && recs.some(r => r.id !== rec.id && !isEmpty(r.data[f.id]) && equalVals(r.data[f.id], v))) {
+        errors.push([f, 'Valoarea există deja în altă înregistrare']);
+      }
+    }
+  }
+
+  // Salvează dacă e cazul. Întoarce false dacă înregistrarea nu poate fi părăsită.
+  async function commit(silent = false) {
+    if (skip) return true;
+    if (isNew && !touched) return true; // înregistrare nouă neatinsă: se renunță la ea
+    const { data, errors } = collect();
+    if (!isNew && !errors.length && JSON.stringify(data) === saved) return true;
+    validate(data, errors);
+    for (const c of ctrls) { c.row.classList.remove('err'); c.err.textContent = ''; }
+    if (errors.length) {
+      if (!silent) {
+        for (const [f, msg] of errors) {
+          const c = ctrls.find(x => x.f.id === f.id);
+          c.row.classList.add('err');
+          c.err.textContent = msg;
+        }
+        ctrls.find(x => x.f.id === errors[0][0].id).row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        toast(errors.length === 1 ? errors[0][0].name + ': ' + errors[0][1] : `Corectează câmpurile marcate (${errors.length})`, 'err');
+        navigator.vibrate?.(80);
+      }
+      return false;
+    }
+    const now = Date.now();
+    const wasNew = isNew;
+    if (isNew) {
+      rec.id = uid();
+      rec.created = now;
+      rec.seq = recs.reduce((m, r) => Math.max(m, r.seq || 0), 0) + 1;
+      const autos = t.fields.filter(f => f.type === 'autonumber');
+      for (const f of autos) { const n = t.autoNext[f.id] || 1; data[f.id] = n; t.autoNext[f.id] = n + 1; }
+      if (autos.length) await db.saveTabel(t);
+    }
+    rec.data = data;
+    rec.updated = now;
+    await db.saveInreg(rec);
+    if (wasNew) {
+      recs.push(rec);
+      isNew = false;
+      for (const c of ctrls) if (c.f.type === 'autonumber') c.c.set(data[c.f.id]);
+      setHashSilently(`#/t/${tid}/r/${rec.id}`);
+    }
+    saved = JSON.stringify(data);
+    touched = false;
+    order = state.order[tid] = computeRows(t, recs, vs).map(r => r.id);
+    updateTitle();
+    return true;
+  }
+  ctx.canLeave = () => commit();
+
+  async function nav(delta) {
+    if (!(await commit())) return;
+    if (!order.length) return toast('Nu există alte înregistrări');
+    const i = order.indexOf(rec.id);
+    const target = i < 0 ? (delta > 0 ? order[0] : order[order.length - 1]) : order[i + delta];
+    if (!target) return toast(delta > 0 ? 'Aceasta este ultima înregistrare' : 'Aceasta este prima înregistrare');
+    replace(`#/t/${tid}/r/${target}`);
+  }
+  const newRec = async () => {
+    if (isNew && !touched) return toast('Ești deja pe o înregistrare nouă');
+    if (await commit()) replace(`#/t/${tid}/r/new`);
+  };
+  const saveNow = async () => {
+    const wasNew = isNew;
+    if (!isNew && !touched && JSON.stringify(collect().data) === saved) return toast('Nimic de salvat');
+    if (isNew && !touched) return toast('Completează întâi câmpurile');
+    if (await commit()) { toast('Salvat'); if (wasNew) rerender(); }
+  };
+  const duplicate = async () => {
+    if (!(await commit())) return;
+    const d = structuredClone(rec.data);
+    t.fields.forEach(f => { if (f.type === 'autonumber' || (f.unique && can.unique(f.type))) delete d[f.id]; });
+    state.dup = d;
+    replace(`#/t/${tid}/r/new`);
+  };
+  const remove = async () => {
+    if (isNew) { skip = true; goBack('#/t/' + tid); return; }
+    if (!(await confirmBox('Ștergi această înregistrare?', 'Șterge', true))) return;
+    const i = order.indexOf(rec.id);
+    await db.deleteInreg(rec.id);
+    const k = recs.indexOf(rec);
+    if (k >= 0) recs.splice(k, 1);
+    order = state.order[tid] = order.filter(x => x !== rec.id);
+    skip = true;
+    toast('Înregistrare ștearsă');
+    const next = order[i] || order[i - 1];
+    replace(next ? `#/t/${tid}/r/${next}` : '#/t/' + tid);
+  };
+  const discard = async () => {
+    skip = true;
+    if (isNew) goBack('#/t/' + tid);
+    else rerender();
+  };
+
+  ctx.setActions([
+    { icon: 'check', label: 'Salvează', run: saveNow },
+    {
+      icon: 'more', label: 'Meniu', run: () => sheet(isNew ? 'Înregistrare nouă' : 'Înregistrare', [
+        !isNew ? { label: 'Duplică înregistrarea', icon: 'copy', run: duplicate } : null,
+        { label: isNew ? 'Renunță la înregistrare' : 'Renunță la modificări', icon: 'undo', run: discard },
+        !isNew ? { label: 'Șterge înregistrarea', icon: 'trash', danger: true, run: remove } : null,
+        { label: 'Design tabel', icon: 'design', run: () => go(`#/t/${tid}/design`) },
+      ]),
+    },
+  ]);
+
+  const bar = h('div', { class: 'formbar' },
+    h('button', { type: 'button', class: 'fbtn', onclick: () => nav(-1) }, icon('left'), h('span', {}, 'Precedent')),
+    h('button', { type: 'button', class: 'fbtn', onclick: newRec }, icon('plus'), h('span', {}, 'Nou')),
+    h('button', { type: 'button', class: 'fbtn primary', onclick: saveNow }, icon('check'), h('span', {}, 'Salvează')),
+    h('button', { type: 'button', class: 'fbtn', onclick: () => nav(1) }, icon('right'), h('span', {}, 'Următor')));
+  el.append(form, bar);
+
+  // Swipe stânga/dreapta între înregistrări
+  let sx = 0, sy = 0, st = 0, ok = false;
+  form.addEventListener('touchstart', e => {
+    const tg = e.target;
+    ok = e.touches.length === 1 && !tg.closest('input, textarea, select, canvas, .picker');
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+  }, { passive: true });
+  form.addEventListener('touchend', e => {
+    if (!ok) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy) && Date.now() - st < 600) nav(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  // Salvare automată când aplicația trece în fundal (doar dacă e validă)
+  const onHide = () => { if (document.visibilityState === 'hidden') commit(true); };
+  document.addEventListener('visibilitychange', onHide);
+  ctx.destroy = () => document.removeEventListener('visibilitychange', onHide);
+}

@@ -1,0 +1,394 @@
+// Ecranul de design al tabelului și editorul de câmp (la runtime).
+import * as db from './db.js';
+import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl } from './ui.js';
+import { go, goBack } from './nav.js';
+import { loadTable, cache } from './state.js';
+import { TYPES, GROUPS, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, evalFormula, show } from './fields.js';
+import { buildInput } from './inputs.js';
+import { norm } from './format.js';
+
+export function notFound(ctx, el) {
+  ctx.setTitle('Negăsit');
+  ctx.back = '#/';
+  el.append(emptyState('Elementul nu mai există', 'Poate a fost șters.'));
+}
+
+// ================= Design tabel =================
+export async function screenDesign(ctx, el, tid) {
+  const t = await loadTable(tid);
+  if (!t) return notFound(ctx, el);
+  ctx.setTitle('Design · ' + t.name);
+  ctx.back = '#/t/' + tid;
+  ctx.setActions([{ icon: 'table', label: 'Vezi datele', run: () => go('#/t/' + tid) }]);
+
+  el.append(h('p', { class: 'muted small pad-x' }, 'Atinge un câmp pentru a-i edita proprietățile. Trage de ⋮⋮ pentru a schimba ordinea.'));
+  if (!t.fields.length) el.append(emptyState('Niciun câmp', 'Apasă + pentru a adăuga primul câmp.'));
+  const list = h('div', { class: 'flist' });
+  el.append(list);
+
+  for (const f of t.fields) {
+    const flags = [];
+    if (f.list?.on) flags.push(f.list.multi ? 'listă multiplă' : 'listă');
+    if (f.def?.mode && f.def.mode !== 'none') flags.push('implicit');
+    if (f.unique) flags.push('unic');
+    if (f.readOnly) flags.push('doar citire');
+    if (Object.values(f.totals || {}).some(Boolean)) flags.push('Σ');
+    if (!f.showInList) flags.push('ascuns în listă');
+    const open = () => go(`#/t/${tid}/camp/${f.id}`);
+    const item = h('div', { class: 'card fitem', 'data-id': f.id },
+      h('span', { class: 'drag', 'aria-label': 'Mută' }, icon('drag')),
+      h('div', { class: 'grow tap', onclick: open },
+        h('div', { class: 'ttl' }, f.name, f.required && can.require(f.type) ? h('span', { class: 'req' }, ' *') : null),
+        h('div', { class: 'sub' }, TYPES[f.type]?.label + (flags.length ? ' · ' + flags.join(' · ') : ''))),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Editează', onclick: open }, icon('edit')));
+    makeDraggable(item, list, async () => {
+      const ids = [...list.children].map(c => c.dataset.id);
+      t.fields.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      await db.saveTabel(t);
+    });
+    list.append(item);
+  }
+  el.append(fab(() => go(`#/t/${tid}/camp/new`), 'plus', 'Câmp nou'));
+}
+
+function makeDraggable(item, list, onDrop) {
+  const handle = item.querySelector('.drag');
+  handle.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    item.classList.add('dragging');
+    const startOrder = [...list.children].map(c => c.dataset.id).join();
+    const move = ev => {
+      const y = ev.clientY;
+      let before = null;
+      for (const s of list.children) {
+        if (s === item) continue;
+        const r = s.getBoundingClientRect();
+        if (y < r.top + r.height / 2) { before = s; break; }
+      }
+      if (before !== item.nextSibling) list.insertBefore(item, before);
+      // derulare automată la margini
+      if (y < 90) window.scrollBy(0, -12);
+      else if (y > window.innerHeight - 60) window.scrollBy(0, 12);
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      item.classList.remove('dragging');
+      if ([...list.children].map(c => c.dataset.id).join() !== startOrder) onDrop();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  });
+}
+
+// ================= Editor câmp =================
+export async function screenCamp(ctx, el, tid, fid) {
+  const t = await loadTable(tid);
+  if (!t) return notFound(ctx, el);
+  const isNewF = fid === 'new';
+  const orig = isNewF ? null : t.fields.find(f => f.id === fid);
+  if (!isNewF && !orig) { location.replace(`#/t/${tid}/design`); return; }
+  const fd = isNewF
+    ? { ...newField('text'), showInList: t.fields.filter(f => f.showInList).length < 4 }
+    : structuredClone(orig);
+  const start = JSON.stringify(fd);
+  let done = false;
+  let defCtl = null;
+
+  ctx.setTitle(isNewF ? 'Câmp nou' : 'Câmp · ' + orig.name);
+  ctx.back = `#/t/${tid}/design`;
+  ctx.setActions([{ icon: 'check', label: 'Salvează', run: save }]);
+  ctx.canLeave = async () => done || JSON.stringify(fd) === start
+    || confirmBox('Ai modificări nesalvate. Ieși fără să le salvezi?', 'Ieși fără salvare', true);
+
+  const box = h('div', { class: 'editor' });
+  el.append(box, h('div', { class: 'savebar' },
+    h('button', { type: 'button', class: 'btn primary block', onclick: save }, icon('check'), 'Salvează câmpul')));
+
+  const sec = (title, ...children) => h('section', { class: 'sec' }, h('h3', {}, title), ...children);
+  const txt = (obj, key, attrs = {}) => h('input', { type: 'text', value: obj[key] ?? '', ...attrs, oninput: e => { obj[key] = e.target.value; } });
+
+  function changeType(nt) {
+    fd.type = nt;
+    if (!can.list(nt)) fd.list.on = false;
+    if (nt !== 'text') fd.list.multi = false;
+    if (!can.suggest(nt)) fd.suggest = false;
+    if (!can.require(nt)) fd.required = false;
+    if (!can.readOnly(nt)) fd.readOnly = false;
+    if (!can.unique(nt)) fd.unique = false;
+    fd.def = { mode: defModes(nt).includes(fd.def.mode) ? fd.def.mode : 'none', value: null };
+    if (fd.def.mode === 'fixed') fd.def.mode = 'none';
+    if (!can.sumavg(nt)) { fd.totals.sum = false; fd.totals.avg = false; }
+    if (!can.minmaxTotal(nt)) { fd.totals.min = false; fd.totals.max = false; }
+    fd.min = fd.max = '';
+    draw();
+  }
+
+  function draw() {
+    const T = fd.type;
+    const out = [];
+
+    // --- General
+    const typeSel = h('select', { onchange: e => changeType(e.target.value) },
+      GROUPS.map(g => h('optgroup', { label: g },
+        Object.entries(TYPES).filter(([, v]) => v.grp === g).map(([k, v]) => h('option', { value: k, selected: k === T }, v.label)))));
+    out.push(sec('General',
+      fieldRow('Nume', txt(fd, 'name', { placeholder: 'ex. Preț', maxlength: 60 })),
+      fieldRow('Tip', typeSel),
+      fieldRow('Text ajutător', txt(fd, 'hint', { placeholder: 'Opțional – apare sub câmp' }))));
+
+    // --- Reguli
+    const rules = [];
+    if (can.require(T)) rules.push(swRow('Necesar (nu se poate trece mai departe fără el)', fd, 'required'));
+    if (can.readOnly(T)) rules.push(swRow('Doar citire după salvare', fd, 'readOnly'));
+    if (can.unique(T) && !fd.list.multi) rules.push(swRow('Valoare unică (fără duplicate)', fd, 'unique'));
+    if (rules.length) out.push(sec('Reguli', ...rules));
+
+    // --- Alege din listă
+    if (can.list(T)) {
+      const s = sec('Alege din listă', swRow('Alege din listă', fd.list, 'on', draw));
+      if (fd.list.on) {
+        const vals = h('div', { class: 'vals' });
+        const drawVals = () => {
+          vals.replaceChildren(...fd.list.values.map((v, i) => h('div', { class: 'valrow' },
+            h('input', { type: 'text', value: v, oninput: e => { fd.list.values[i] = e.target.value; } }),
+            h('button', {
+              type: 'button', class: 'icon-btn', 'aria-label': 'Mută sus',
+              onclick: () => { if (i > 0) { const a = fd.list.values; [a[i - 1], a[i]] = [a[i], a[i - 1]]; drawVals(); } },
+            }, icon('up')),
+            h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge', onclick: () => { fd.list.values.splice(i, 1); drawVals(); } }, icon('x')))));
+          if (!fd.list.values.length) vals.append(h('p', { class: 'muted small' }, 'Nicio valoare încă.'));
+        };
+        drawVals();
+        const add = h('input', { type: 'text', placeholder: 'Valoare nouă', enterkeyhint: 'done' });
+        const addIt = () => {
+          const v = add.value.trim();
+          if (!v) return;
+          if (fd.list.values.some(x => norm(x) === norm(v))) return toast('Valoarea există deja');
+          const p = parseValue({ ...fd, list: { on: false } }, v);
+          if (p.error) return toast(p.error, 'err');
+          fd.list.values.push(v);
+          add.value = '';
+          drawVals();
+          add.focus();
+        };
+        add.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addIt(); } });
+        const fromData = () => {
+          const found = new Set(fd.list.values.map(norm));
+          let n = 0;
+          for (const r of cache.records) {
+            const v = r.data[fd.id];
+            for (const x of Array.isArray(v) ? v : [v]) {
+              if (isEmpty(x)) continue;
+              const s2 = toRaw(fd, x);
+              if (!found.has(norm(s2))) { found.add(norm(s2)); fd.list.values.push(s2); n++; }
+            }
+          }
+          drawVals();
+          toast(n ? `Au fost adăugate ${n} valori` : 'Nu s-au găsit valori noi');
+        };
+        const sortVals = () => { fd.list.values.sort((a, b) => a.localeCompare(b, 'ro', { numeric: true })); drawVals(); };
+        s.append(
+          h('div', { class: 'muted small' }, 'Valorile listei:'),
+          vals,
+          h('div', { class: 'addrow' }, add, h('button', { type: 'button', class: 'btn', onclick: addIt }, icon('plus'))),
+          h('div', { class: 'btnrow' },
+            isNewF ? null : h('button', { type: 'button', class: 'btn ghost sm', onclick: fromData }, 'Preia valorile din date'),
+            h('button', { type: 'button', class: 'btn ghost sm', onclick: sortVals }, 'Sortează A–Z')),
+          swRow('Permite adăugarea de valori noi la completare', fd.list, 'allowNew'),
+          T === 'text' ? swRow('Selecție multiplă', fd.list, 'multi', v => { if (v) fd.unique = false; draw(); }) : null);
+      }
+      out.push(s);
+    }
+
+    // --- Sugestii
+    if (can.suggest(T) && !fd.list.on) {
+      out.push(sec('Valori existente', swRow('La completare, sugerează valorile deja introduse', fd, 'suggest')));
+    }
+
+    // --- Valoare implicită
+    const modes = defModes(T);
+    defCtl = null;
+    if (modes.length > 1) {
+      const s = sec('Valoare implicită (la înregistrare nouă)',
+        h('select', { onchange: e => { fd.def.mode = e.target.value; draw(); } },
+          modes.map(m => h('option', { value: m, selected: fd.def.mode === m }, T === 'gps' && m === 'now' ? 'Locația curentă' : DEF_LABELS[m]))));
+      if (fd.def.mode === 'fixed') {
+        const df = { ...fd, required: false, readOnly: false, def: { mode: 'none' } };
+        defCtl = buildInput(df, fd.def.value, {
+          onChange: () => { const r = defCtl.get(); if (!r.error) fd.def.value = r.value; },
+          onListAdd: (ff, raw) => { fd.list.values.push(raw); setTimeout(draw, 300); },
+        });
+        s.append(defCtl.el);
+      }
+      if (fd.def.mode === 'previous') s.append(h('p', { class: 'muted small' }, 'Câmpul se completează cu valoarea din ultima înregistrare adăugată.'));
+      out.push(s);
+    }
+
+    // --- Validare
+    const val = [];
+    if (can.minmax(T)) {
+      const typ = { date: 'date', time: 'time', datetime: 'datetime-local' }[T] || 'text';
+      const mm = key => h('input', { type: typ, inputmode: typ === 'text' ? 'decimal' : null, value: fd[key] ?? '', oninput: e => { fd[key] = e.target.value; } });
+      val.push(h('div', { class: 'two' }, fieldRow('Minim', mm('min')), fieldRow('Maxim', mm('max'))));
+    }
+    if (can.maxLength(T)) val.push(fieldRow('Lungime maximă (caractere)', txt(fd, 'maxLength', { inputmode: 'numeric' })));
+    if (val.length) out.push(sec('Validare', ...val));
+
+    // --- Afișare
+    const disp = [swRow('Vizibil în listă', fd, 'showInList')];
+    if (can.decimals(T)) {
+      disp.push(fieldRow('Zecimale', h('select', { onchange: e => { fd.decimals = e.target.value; } },
+        ['', '0', '1', '2', '3', '4'].map(d => h('option', { value: d, selected: String(fd.decimals) === d }, d === '' ? 'Automat' : d)))));
+    }
+    if (can.affix(T)) disp.push(h('div', { class: 'two' }, fieldRow('Prefix', txt(fd, 'prefix')), fieldRow('Sufix', txt(fd, 'suffix', { placeholder: 'ex. kg' }))));
+    if (T === 'currency') disp.push(fieldRow('Monedă', txt(fd, 'currency', { placeholder: 'lei' })));
+    out.push(sec('Afișare', ...disp));
+
+    // --- Formulă
+    if (T === 'formula') {
+      const ta = h('textarea', { rows: 2, value: fd.formula, placeholder: 'ex. [Cantitate] * [Preț]', oninput: e => { fd.formula = e.target.value; } });
+      const insert = s2 => {
+        const p = ta.selectionStart ?? ta.value.length;
+        ta.value = ta.value.slice(0, p) + s2 + ta.value.slice(ta.selectionEnd ?? p);
+        fd.formula = ta.value;
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = p + s2.length;
+      };
+      const others = t.fields.filter(x => x.id !== fd.id && (can.sumavg(x.type) || ['autonumber', 'date', 'datetime', 'time', 'bool'].includes(x.type)));
+      out.push(sec('Formulă', ta,
+        h('div', { class: 'chips' },
+          others.map(x => h('button', { type: 'button', class: 'chip', onclick: () => insert(`[${x.name}]`) }, x.name)),
+          ['+', '-', '*', '/', '(', ')'].map(op => h('button', { type: 'button', class: 'chip op', onclick: () => insert(` ${op} `) }, op))),
+        h('p', { class: 'muted small' },
+          'Folosește numele câmpurilor între paranteze drepte. Funcții: round(x; zecimale), abs(x), min(a; b), max(a; b), sqrt(x), int(x). ',
+          'Datele calendaristice se transformă în zile, deci [Sfârșit] - [Început] dă numărul de zile.')));
+    }
+    if (T === 'autonumber') {
+      out.push(sec('Auto-număr', h('p', { class: 'muted small' }, 'Fiecare înregistrare nouă primește automat următorul număr (1, 2, 3…). Înregistrările existente vor fi numerotate în ordinea adăugării.')));
+    }
+
+    // --- Totaluri
+    const tot = [['count', 'Count (nr. valori)']];
+    if (can.sumavg(T)) tot.push(['sum', 'Sum (sumă)'], ['avg', 'AVG (medie)']);
+    if (can.minmaxTotal(T)) tot.push(['min', 'Min'], ['max', 'Max']);
+    out.push(sec('Totaluri la finalul listei',
+      h('div', { class: 'checks' }, tot.map(([k, l]) => h('label', { class: 'checkrow' },
+        switchEl(fd.totals[k], v => { fd.totals[k] = v; }), h('span', {}, l)))),
+      T === 'bool' ? h('p', { class: 'muted small' }, 'Pentru Da/Nu, Count numără valorile „Da”.') : null));
+
+    // --- Ștergere
+    if (!isNewF) {
+      out.push(h('div', { class: 'danger-zone' },
+        h('button', { type: 'button', class: 'btn danger ghost block', onclick: removeField }, icon('trash'), 'Șterge câmpul')));
+    }
+    box.replaceChildren(...out);
+  }
+
+  async function save() {
+    const name = (fd.name || '').trim();
+    if (!name) return toast('Introdu numele câmpului', 'err');
+    if (/[[\]]/.test(name)) return toast('Numele nu poate conține [ sau ]', 'err');
+    if (t.fields.some(f => f.id !== fd.id && norm(f.name) === norm(name))) return toast('Există deja un câmp cu acest nume', 'err');
+    fd.name = name;
+    fd.hint = (fd.hint || '').trim();
+
+    if (fd.def.mode === 'fixed' && defCtl) {
+      const r = defCtl.get();
+      if (r.error) return toast('Valoare implicită: ' + r.error, 'err');
+      fd.def.value = r.value;
+    }
+    if (fd.list.on) {
+      const seen = new Set();
+      fd.list.values = fd.list.values.map(v => String(v).trim()).filter(v => v && !seen.has(norm(v)) && seen.add(norm(v)));
+      const base = { ...fd, list: { on: false } };
+      for (const v of fd.list.values) {
+        if (parseValue(base, v).error) return toast(`Valoare invalidă în listă: „${v}”`, 'err');
+      }
+    }
+    for (const k of ['min', 'max']) {
+      if (fd[k] !== '' && fd[k] != null && can.minmax(fd.type) && parseValue({ ...fd, list: { on: false } }, String(fd[k])).error) {
+        return toast(`Valoarea ${k === 'min' ? 'minimă' : 'maximă'} este invalidă`, 'err');
+      }
+    }
+    if (fd.maxLength !== '' && !(+fd.maxLength > 0)) return toast('Lungimea maximă trebuie să fie un număr pozitiv', 'err');
+    if (fd.type === 'formula') {
+      if (!fd.formula.trim()) return toast('Scrie formula', 'err');
+      try {
+        evalFormula(fd.formula, n => {
+          const g = t.fields.find(x => x.id !== fd.id && norm(x.name) === norm(n));
+          if (!g) throw new Error(`câmp necunoscut [${n}]`);
+          return 1;
+        });
+      } catch (e) { return toast('Formulă: ' + e.message, 'err'); }
+    }
+
+    // Conversia valorilor existente la schimbarea tipului sau a selecției multiple
+    const recs = cache.records;
+    const changed = new Set();
+    const typeChanged = orig && orig.type !== fd.type;
+    const multiChanged = orig && !!orig.list?.multi !== !!fd.list.multi;
+    if (orig && (typeChanged || multiChanged) && recs.length) {
+      const conv = [];
+      let lost = 0;
+      for (const r of recs) {
+        const v = r.data[fd.id];
+        if (isEmpty(v)) continue;
+        let nv = null;
+        if (fd.type === 'autonumber') nv = null;
+        else if (fd.type === 'formula') { nv = null; lost++; }
+        else if (fd.list.multi) nv = Array.isArray(v) ? v.map(String) : toRaw(orig, v).split(/\s*[,;]\s*/).filter(Boolean);
+        else {
+          const p = parseValue({ ...fd, list: { on: false } }, Array.isArray(v) ? v.join(', ') : toRaw(orig, v));
+          nv = p.error ? null : p.value;
+          if (nv == null) lost++;
+        }
+        conv.push([r, nv]);
+      }
+      if (lost && !(await confirmBox(`${lost} valori existente nu pot fi convertite în tipul „${TYPES[fd.type].label}” și vor fi șterse. Continui?`, 'Continuă', true))) return;
+      for (const [r, nv] of conv) {
+        if (isEmpty(nv)) delete r.data[fd.id]; else r.data[fd.id] = nv;
+        changed.add(r);
+      }
+    }
+    // Auto-număr nou: numerotează înregistrările existente
+    if (fd.type === 'autonumber' && (isNewF || typeChanged)) {
+      const sorted = recs.slice().sort((a, b) => (a.seq || 0) - (b.seq || 0));
+      sorted.forEach((r, i) => { r.data[fd.id] = i + 1; changed.add(r); });
+      t.autoNext[fd.id] = sorted.length + 1;
+    }
+    // Redenumire: actualizează formulele care foloseau vechiul nume
+    if (orig && orig.name !== name) {
+      const re = new RegExp('\\[\\s*' + orig.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\]', 'gi');
+      for (const f of t.fields) if (f.type === 'formula' && f.id !== fd.id) f.formula = f.formula.replace(re, `[${name}]`);
+    }
+
+    if (isNewF) t.fields.push(fd);
+    else t.fields[t.fields.findIndex(f => f.id === fd.id)] = fd;
+    await db.saveTabel(t);
+    if (changed.size) await db.saveInregMany([...changed]);
+    done = true;
+    toast('Câmp salvat');
+    goBack(`#/t/${tid}/design`);
+  }
+
+  async function removeField() {
+    if (!(await confirmBox(`Ștergi câmpul „${orig.name}”? Valorile lui din toate înregistrările se pierd.`, 'Șterge', true))) return;
+    t.fields = t.fields.filter(f => f.id !== orig.id);
+    delete t.autoNext[orig.id];
+    const changed = cache.records.filter(r => orig.id in r.data);
+    changed.forEach(r => delete r.data[orig.id]);
+    await db.saveTabel(t);
+    if (changed.length) await db.saveInregMany(changed);
+    done = true;
+    toast('Câmpul a fost șters');
+    goBack(`#/t/${tid}/design`);
+  }
+
+  draw();
+}
+
+export { show };

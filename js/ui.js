@@ -1,0 +1,215 @@
+// Componente UI comune: creare elemente, iconițe, dialoguri, meniu de jos, mesaje.
+
+const PROPS = new Set(['value', 'checked', 'disabled', 'selected', 'readOnly', 'hidden', 'multiple', 'indeterminate']);
+
+export function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (PROPS.has(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+const IC = {
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  left: '<path d="M15 18l-6-6 6-6"/>',
+  right: '<path d="M9 6l6 6-6 6"/>',
+  up: '<path d="M18 15l-6-6-6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  more: '<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
+  sort: '<path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  drag: '<path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01" stroke-width="3.2"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',
+  design: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
+  db: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  pen: '<path d="M3 19c3 0 4-5 7-5s2 4 5 4 4-3 6-4"/><path d="M14 4l3 3-7 7H7v-3z"/>',
+  scan: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 12h10"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 012-2h10"/>',
+  share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-4M8.2 13l7.6 4"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>',
+  link: '<path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/>',
+  undo: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>',
+  save: '<path d="M5 4h11l4 4v12H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+  folder: '<path d="M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+};
+
+export function icon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('class', 'i');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = IC[name] || '';
+  return s;
+}
+
+// ---- Mesaje scurte
+export function toast(msg, kind = '') {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = h('div', { class: 'toast ' + kind, role: 'status' }, msg);
+  document.body.append(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, kind === 'err' ? 3500 : 2400);
+}
+
+// ---- Dialoguri. Fiecare dialog deschis adaugă o intrare în istoric,
+// astfel încât butonul „Înapoi” al telefonului închide dialogul, nu pagina.
+const stack = [];
+let popWaiter = null;
+window.addEventListener('popstate', () => {
+  if (popWaiter) { const w = popWaiter; popWaiter = null; w(); return; }
+  const top = stack[stack.length - 1];
+  if (top) top.close(undefined, true);
+});
+export const isModalOpen = () => stack.length > 0;
+
+// buttons: [{label, value, cls, check}] — value poate fi funcție; check() întoarce false pentru a bloca închiderea.
+export function modal({ title, body, buttons = [], cls = '', onClose } = {}) {
+  return new Promise(resolve => {
+    const back = h('div', { class: 'modal-back ' + cls });
+    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' });
+    back.append(box);
+    let closed = false;
+    const entry = {
+      async close(v, fromPop) {
+        if (closed) return;
+        closed = true;
+        stack.splice(stack.indexOf(entry), 1);
+        try { onClose?.(); } catch { /* ignorat */ }
+        back.classList.remove('show');
+        setTimeout(() => back.remove(), 200);
+        if (!fromPop) await new Promise(r => { popWaiter = r; history.back(); });
+        resolve(v);
+      },
+    };
+    const close = v => entry.close(v);
+    if (title) box.append(h('h2', { class: 'modal-title' }, title));
+    if (body) box.append(typeof body === 'function' ? body(close) : body);
+    if (buttons.length) {
+      box.append(h('div', { class: 'modal-btns' }, buttons.map(b => h('button', {
+        type: 'button', class: 'btn ' + (b.cls || ''),
+        onclick: async () => {
+          if (b.check && !(await b.check())) return;
+          close(typeof b.value === 'function' ? b.value() : b.value);
+        },
+      }, b.label))));
+    }
+    back.addEventListener('click', e => { if (e.target === back) close(undefined); });
+    stack.push(entry);
+    history.pushState({ modal: true }, '');
+    document.getElementById('overlays').append(back);
+    requestAnimationFrame(() => back.classList.add('show'));
+  });
+}
+
+export const alertBox = (msg, title) =>
+  modal({ title, body: h('p', { class: 'msg' }, msg), buttons: [{ label: 'OK', value: true, cls: 'primary' }] });
+
+export const confirmBox = (msg, okLabel = 'OK', danger = false) =>
+  modal({
+    body: h('p', { class: 'msg' }, msg),
+    buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: okLabel, value: true, cls: danger ? 'danger' : 'primary' }],
+  }).then(v => !!v);
+
+export function promptBox(title, value = '', { placeholder = '', okLabel = 'OK' } = {}) {
+  const inp = h('input', { type: 'text', value, placeholder, enterkeyhint: 'done' });
+  return modal({
+    title,
+    body: close => {
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); close(inp.value.trim() || null); } });
+      setTimeout(() => { inp.focus(); inp.select(); }, 60);
+      return h('div', { class: 'stack' }, inp);
+    },
+    buttons: [{ label: 'Renunță', value: null, cls: 'ghost' }, { label: okLabel, value: () => inp.value.trim() || null, cls: 'primary' }],
+  });
+}
+
+// Meniu de jos. items: [{label, icon, danger, run, value, on}] — întoarce elementul ales după ce l-a rulat.
+export async function sheet(title, items) {
+  const chosen = await modal({
+    title, cls: 'sheet',
+    body: close => h('div', { class: 'sheet-list' }, items.filter(Boolean).map(it => h('button', {
+      type: 'button', class: 'sheet-item' + (it.danger ? ' danger' : '') + (it.on ? ' on' : ''), onclick: () => close(it),
+    }, it.icon ? icon(it.icon) : h('span', { class: 'i' }), h('span', { class: 'grow' }, it.label), it.on ? icon('check') : null))),
+  });
+  if (chosen?.run) await chosen.run();
+  return chosen;
+}
+
+export const choose = (title, options) => sheet(title, options).then(it => it?.value);
+
+// ---- Elemente mici
+export const fab = (onclick, name = 'plus', label = 'Adaugă') =>
+  h('button', { class: 'fab', type: 'button', 'aria-label': label, onclick }, icon(name));
+
+export const emptyState = (title, text) =>
+  h('div', { class: 'empty' }, h('div', { class: 'empty-t' }, title), text ? h('div', { class: 'empty-s' }, text) : null);
+
+export function switchEl(checked, onchange) {
+  const cb = h('input', { type: 'checkbox', checked: !!checked });
+  cb.addEventListener('change', () => onchange?.(cb.checked));
+  const el = h('span', { class: 'switch' }, cb, h('span', { class: 'track' }));
+  el.input = cb;
+  return el;
+}
+
+// Rând cu etichetă + comutator, legat la obj[key].
+export const swRow = (label, obj, key, after) =>
+  h('label', { class: 'swrow' }, h('span', { class: 'grow' }, label), switchEl(obj[key], v => { obj[key] = v; after?.(v); }));
+
+export const fieldRow = (label, ...ctl) => h('div', { class: 'frow' }, h('label', { class: 'flabel' }, label), ...ctl);
+
+export function listItem({ title, sub, ic, onclick, menu, extra }) {
+  return h('div', { class: 'card tap', onclick },
+    ic ? h('div', { class: 'card-ic' }, icon(ic)) : null,
+    h('div', { class: 'grow' }, h('div', { class: 'ttl' }, title), sub ? h('div', { class: 'sub' }, sub) : null),
+    extra || null,
+    menu ? h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': 'Opțiuni',
+      onclick: e => { e.stopPropagation(); menu(); },
+    }, icon('more')) : null);
+}
+
+export function viewImage(src) {
+  return modal({ cls: 'image-view', body: close => h('img', { src, onclick: () => close() }) });
+}
+
+export function download(name, text, mime = 'application/json') {
+  const blob = text instanceof Blob ? text : new Blob([text], { type: mime });
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
+export function pickFile(accept = '.json,application/json') {
+  return new Promise(res => {
+    const inp = h('input', { type: 'file', accept, style: 'display:none' });
+    inp.addEventListener('change', () => { res(inp.files[0] || null); inp.remove(); });
+    document.body.append(inp);
+    inp.click();
+  });
+}

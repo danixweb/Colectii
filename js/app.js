@@ -1,0 +1,170 @@
+// Punctul de pornire: rute, ecranele Colecții și Tabele.
+import * as db from './db.js';
+import { h, toast, confirmBox, promptBox, sheet, fab, emptyState, listItem, alertBox } from './ui.js';
+import { start, go, render as rerender } from './nav.js';
+import { cache, invalidate } from './state.js';
+import { screenDesign, screenCamp, notFound } from './design.js';
+import { screenLista, screenForm } from './records.js';
+import { screenImport, startCsvImport } from './csv.js';
+import * as files from './files.js';
+import { uid, uniqueName } from './format.js';
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// ================= Colecții =================
+async function screenColectii(ctx, el) {
+  ctx.setTitle('Colecții');
+  ctx.setActions([{
+    icon: 'more', label: 'Meniu', run: () => sheet('Colecții', [
+      { label: 'Deschide structură…', icon: 'folder', run: () => files.openStructure() },
+      { label: 'Deschide date…', icon: 'upload', run: () => files.openData() },
+      { label: 'Despre aplicație', icon: 'info', run: about },
+    ]),
+  }]);
+  const cols = (await db.listColectii()).sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+  if (!cols.length) {
+    el.append(emptyState('Nicio colecție încă',
+      'O colecție este o bază de date cu unul sau mai multe tabele. Apasă + pentru a crea una sau deschide o structură salvată din meniul ⋮.'));
+  }
+  for (const c of cols) {
+    const n = (await db.listTabele(c.id)).length;
+    el.append(listItem({ title: c.name, sub: plural(n, 'tabel', 'tabele'), ic: 'db', onclick: () => go('#/c/' + c.id), menu: () => colMenu(c) }));
+  }
+  el.append(fab(async () => {
+    const name = await promptBox('Colecție nouă', '', { placeholder: 'Nume colecție', okLabel: 'Creează' });
+    if (!name) return;
+    const c = { id: uid(), name: uniqueName(name, cols.map(x => x.name)), created: Date.now() };
+    await db.saveColectie(c);
+    go('#/c/' + c.id);
+  }, 'plus', 'Colecție nouă'));
+}
+
+function colMenu(c) {
+  return sheet(c.name, [
+    { label: 'Salvează structura (fișier)', icon: 'save', run: () => files.saveStructure(c) },
+    { label: 'Salvează datele (fișier)', icon: 'download', run: () => files.saveData(c) },
+    { label: 'Încarcă date în colecție…', icon: 'upload', run: () => files.openData(c.id) },
+    { label: 'Importă tabel din CSV…', icon: 'table', run: () => startCsvImport(c.id) },
+    { label: 'Redenumește', icon: 'edit', run: () => renameColectie(c) },
+    { label: 'Duplică structura', icon: 'copy', run: () => duplicateColectie(c) },
+    { label: 'Șterge colecția', icon: 'trash', danger: true, run: () => deleteColectie(c) },
+  ]);
+}
+
+async function renameColectie(c) {
+  const name = await promptBox('Redenumește colecția', c.name);
+  if (!name || name === c.name) return;
+  c.name = name;
+  await db.saveColectie(c);
+  rerender();
+}
+
+async function duplicateColectie(c) {
+  const all = await db.listColectii();
+  const nc = { id: uid(), name: uniqueName(c.name + ' (copie)', all.map(x => x.name)), created: Date.now() };
+  await db.saveColectie(nc);
+  for (const t of await db.listTabele(c.id)) {
+    await db.saveTabel({ ...structuredClone(t), id: uid(), colectieId: nc.id, autoNext: {}, created: Date.now() });
+  }
+  toast('Structura a fost duplicată');
+  rerender();
+}
+
+async function deleteColectie(c) {
+  const tabs = await db.listTabele(c.id);
+  let n = 0;
+  for (const t of tabs) n += await db.countInreg(t.id);
+  if (!(await confirmBox(`Ștergi colecția „${c.name}” cu ${plural(tabs.length, 'tabel', 'tabele')} și ${plural(n, 'înregistrare', 'înregistrări')}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+  await db.deleteColectie(c.id);
+  invalidate();
+  toast('Colecția a fost ștearsă');
+  if (location.hash === '#/' || location.hash === '') rerender(); else go('#/');
+}
+
+// ================= Tabele =================
+async function screenTabele(ctx, el, cid) {
+  const c = await db.getColectie(cid);
+  if (!c) return notFound(ctx, el);
+  ctx.setTitle(c.name);
+  ctx.back = '#/';
+  ctx.setActions([{ icon: 'more', label: 'Meniu', run: () => colMenu(c) }]);
+  const tabs = await db.listTabele(cid);
+  if (!tabs.length) {
+    el.append(emptyState('Niciun tabel', 'Apasă + pentru a crea un tabel sau importă unul din CSV (meniul ⋮).'));
+  }
+  for (const t of tabs) {
+    const n = await db.countInreg(t.id);
+    el.append(listItem({
+      title: t.name,
+      sub: `${plural(t.fields.length, 'câmp', 'câmpuri')} · ${plural(n, 'înregistrare', 'înregistrări')}`,
+      ic: 'table',
+      onclick: () => go(t.fields.length ? '#/t/' + t.id : `#/t/${t.id}/design`),
+      menu: () => sheet(t.name, [
+        { label: 'Design (câmpuri)', icon: 'design', run: () => go(`#/t/${t.id}/design`) },
+        { label: 'Redenumește', icon: 'edit', run: () => renameTabel(t) },
+        { label: 'Duplică doar structura', icon: 'copy', run: () => duplicateTabel(t, false) },
+        { label: 'Duplică cu date', icon: 'copy', run: () => duplicateTabel(t, true) },
+        { label: 'Șterge tabelul', icon: 'trash', danger: true, run: () => deleteTabel(t, n) },
+      ]),
+    }));
+  }
+  el.append(fab(async () => {
+    const name = await promptBox('Tabel nou', '', { placeholder: 'Nume tabel', okLabel: 'Creează' });
+    if (!name) return;
+    const t = { id: uid(), colectieId: cid, name: uniqueName(name, tabs.map(x => x.name)), order: tabs.length, fields: [], autoNext: {}, created: Date.now() };
+    await db.saveTabel(t);
+    go(`#/t/${t.id}/design`);
+  }, 'plus', 'Tabel nou'));
+}
+
+async function renameTabel(t) {
+  const name = await promptBox('Redenumește tabelul', t.name);
+  if (!name || name === t.name) return;
+  t.name = name;
+  await db.saveTabel(t);
+  if (cache.tid === t.id) cache.table.name = name;
+  rerender();
+}
+
+async function duplicateTabel(t, withData) {
+  const tabs = await db.listTabele(t.colectieId);
+  const nt = { ...structuredClone(t), id: uid(), name: uniqueName(t.name + ' (copie)', tabs.map(x => x.name)), order: tabs.length, created: Date.now() };
+  if (!withData) nt.autoNext = {};
+  await db.saveTabel(nt);
+  if (withData) {
+    const recs = await db.listInreg(t.id);
+    await db.saveInregMany(recs.map(r => ({ ...r, id: uid(), tabelId: nt.id })));
+  }
+  toast('Tabelul a fost duplicat');
+  rerender();
+}
+
+async function deleteTabel(t, n) {
+  if (!(await confirmBox(`Ștergi tabelul „${t.name}”${n ? ` cu ${plural(n, 'înregistrare', 'înregistrări')}` : ''}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
+  await db.deleteTabel(t.id);
+  invalidate();
+  toast('Tabelul a fost șters');
+  rerender();
+}
+
+function about() {
+  return alertBox('Colecții – baze de date simple, direct pe telefon. Datele sunt păstrate doar pe acest dispozitiv; '
+    + 'folosește „Salvează datele” din meniul colecției pentru copii de siguranță.', 'Despre');
+}
+
+// ================= Pornire =================
+start([
+  [/^#?\/?$/, screenColectii],
+  [/^#\/c\/([^/]+)$/, screenTabele],
+  [/^#\/c\/([^/]+)\/import$/, screenImport],
+  [/^#\/t\/([^/]+)$/, screenLista],
+  [/^#\/t\/([^/]+)\/design$/, screenDesign],
+  [/^#\/t\/([^/]+)\/camp\/([^/]+)$/, screenCamp],
+  [/^#\/t\/([^/]+)\/r\/([^/]+)$/, screenForm],
+]);
+
+db.requestPersist();
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW:', e));
+}

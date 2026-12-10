@@ -1,0 +1,361 @@
+// Controale de introducere pentru fiecare tip de câmp.
+// buildInput(f, value, opts) -> { el, get(): {value}|{error}, set(v) }
+// opts: { readOnly, onChange, suggestions: [..], onListAdd(field, rawText) }
+import { h, icon, modal, toast, switchEl, viewImage } from './ui.js';
+import { parseValue, show, isEmpty, can } from './fields.js';
+import { norm } from './format.js';
+
+let dlCounter = 0;
+
+export function buildInput(f, value, o = {}) {
+  if (f.list?.on && can.list(f.type)) return listInput(f, value, o);
+  switch (f.type) {
+    case 'textarea': return textareaInput(f, value, o);
+    case 'date': case 'time': case 'datetime': return dateInput(f, value, o);
+    case 'bool': return boolInput(f, value, o);
+    case 'photo': return photoInput(f, value, o);
+    case 'signature': return signatureInput(f, value, o);
+    case 'gps': return gpsInput(f, value, o);
+    case 'autonumber': return staticInput(f, value, '(automat)');
+    case 'formula': return staticInput(f, value, '—');
+    default: return textInput(f, value, o);
+  }
+}
+
+const numStr = v => (typeof v === 'number' ? String(v).replace('.', ',') : v ?? '');
+
+function textInput(f, value, o) {
+  const TYPE = { email: 'email', phone: 'tel', url: 'url' };
+  const MODE = { int: 'numeric', decimal: 'decimal', currency: 'decimal' };
+  const inp = h('input', {
+    type: TYPE[f.type] || 'text', inputmode: MODE[f.type] || null,
+    readonly: o.readOnly || null, autocomplete: 'off', enterkeyhint: 'next',
+    value: numStr(value),
+  });
+  if (f.type === 'int') inp.setAttribute('inputmode', 'decimal'); // permite semnul minus pe iOS
+  const wrap = h('div', { class: 'ctl' });
+  if (f.prefix && ['int', 'decimal'].includes(f.type)) wrap.append(h('span', { class: 'affix' }, f.prefix));
+  wrap.append(inp);
+  if (f.suffix && ['int', 'decimal'].includes(f.type)) wrap.append(h('span', { class: 'affix' }, f.suffix));
+  if (f.type === 'currency') wrap.append(h('span', { class: 'affix' }, f.currency || 'lei'));
+  if (o.suggestions?.length) {
+    const id = 'dl' + (++dlCounter);
+    wrap.append(h('datalist', { id }, o.suggestions.map(s => h('option', { value: s }))));
+    inp.setAttribute('list', id);
+  }
+  const action = { email: ['mail', 'mailto:'], phone: ['phone', 'tel:'], url: ['link', ''] }[f.type];
+  if (action) {
+    wrap.append(h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': 'Deschide',
+      onclick: () => {
+        const v = inp.value.trim();
+        if (!v) return;
+        let href = action[1] + v;
+        if (f.type === 'url' && !/^[a-z]+:/i.test(v)) href = 'https://' + v;
+        if (f.type === 'phone') href = 'tel:' + v.replace(/[^\d+]/g, '');
+        window.open(href, '_blank');
+      },
+    }, icon(action[0])));
+  }
+  if (f.type === 'barcode' && !o.readOnly) {
+    wrap.append(h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': 'Scanează',
+      onclick: async () => { const code = await scanBarcode(); if (code) { inp.value = code; o.onChange?.(); } },
+    }, icon('scan')));
+  }
+  inp.addEventListener('input', () => o.onChange?.());
+  return { el: wrap, input: inp, get: () => parseValue(f, inp.value), set: v => { inp.value = numStr(v); } };
+}
+
+function textareaInput(f, value, o) {
+  const ta = h('textarea', { rows: 3, readonly: o.readOnly || null, value: value ?? '' });
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 400) + 'px'; };
+  ta.addEventListener('input', () => { fit(); o.onChange?.(); });
+  requestAnimationFrame(fit);
+  return { el: h('div', { class: 'ctl' }, ta), get: () => parseValue(f, ta.value), set: v => { ta.value = v ?? ''; fit(); } };
+}
+
+function dateInput(f, value, o) {
+  const type = { date: 'date', time: 'time', datetime: 'datetime-local' }[f.type];
+  // step=1 păstrează secundele (ex. valori importate din CSV)
+  const inp = h('input', { type, step: f.type === 'date' ? null : '1', readonly: o.readOnly || null, value: value ?? '' });
+  inp.addEventListener('input', () => o.onChange?.());
+  inp.addEventListener('change', () => o.onChange?.());
+  return { el: h('div', { class: 'ctl' }, inp), get: () => parseValue(f, inp.value), set: v => { inp.value = v ?? ''; } };
+}
+
+function boolInput(f, value, o) {
+  const sw = switchEl(!!value, () => o.onChange?.());
+  if (o.readOnly) sw.input.disabled = true;
+  const lab = h('span', { class: 'muted' }, value ? 'Da' : 'Nu');
+  sw.input.addEventListener('change', () => { lab.textContent = sw.input.checked ? 'Da' : 'Nu'; });
+  return {
+    el: h('label', { class: 'ctl boolctl' }, sw, lab),
+    get: () => ({ value: sw.input.checked }),
+    set: v => { sw.input.checked = !!v; lab.textContent = v ? 'Da' : 'Nu'; },
+  };
+}
+
+function staticInput(f, value, placeholder) {
+  const span = h('div', { class: 'static' });
+  const set = v => { span.textContent = isEmpty(v) ? placeholder : show(f, v); };
+  set(value);
+  return { el: h('div', { class: 'ctl' }, span), get: () => ({ value }), set };
+}
+
+// ---- Alege din listă
+function listInput(f, value, o) {
+  const multi = !!f.list.multi;
+  let val = multi
+    ? (Array.isArray(value) ? value.slice() : isEmpty(value) ? [] : [value])
+    : (Array.isArray(value) ? value[0] ?? null : value ?? null);
+  const btn = h('button', { type: 'button', class: 'picker', disabled: !!o.readOnly });
+  const draw = () => {
+    const txt = isEmpty(val) ? '' : show(f, val);
+    btn.replaceChildren(h('span', { class: 'grow' + (txt ? '' : ' muted') }, txt || 'Alege…'), o.readOnly ? null : icon('down'));
+  };
+  btn.addEventListener('click', async () => {
+    const r = await pickFromList(f, val, multi, o);
+    if (r === undefined) return;
+    val = r;
+    draw();
+    o.onChange?.();
+  });
+  draw();
+  return {
+    el: h('div', { class: 'ctl' }, btn),
+    get: () => ({ value: multi ? (val.length ? val : null) : val }),
+    set: v => { val = multi ? (Array.isArray(v) ? v : isEmpty(v) ? [] : [v]) : v; draw(); },
+  };
+}
+
+function pickFromList(f, current, multi, o) {
+  const base = { ...f, list: { ...f.list, on: false } };
+  const opts = [];
+  const seen = new Set();
+  const addOpt = v => { const k = norm(show(base, v)); if (v != null && !seen.has(k)) { seen.add(k); opts.push(v); } };
+  (f.list.values || []).forEach(s => addOpt(parseValue(base, s).value));
+  (multi ? current : [current]).forEach(v => { if (!isEmpty(v)) addOpt(v); });
+  const sel = new Set(multi ? current : []);
+  const same = (a, b) => norm(show(base, a)) === norm(show(base, b));
+
+  return modal({
+    title: f.name, cls: 'sheet picker-modal',
+    body: close => {
+      const q = h('input', { type: 'search', placeholder: f.list.allowNew ? 'Caută sau scrie o valoare nouă…' : 'Caută…', enterkeyhint: 'done' });
+      const ul = h('div', { class: 'opts' });
+      const draw = () => {
+        const s = norm(q.value.trim());
+        ul.replaceChildren();
+        const shown = opts.filter(v => !s || norm(show(base, v)).includes(s));
+        for (const v of shown) {
+          const on = multi ? [...sel].some(x => same(x, v)) : !isEmpty(current) && same(current, v);
+          ul.append(h('button', {
+            type: 'button', class: 'opt' + (on ? ' on' : ''),
+            onclick: () => {
+              if (!multi) return close(v);
+              const ex = [...sel].find(x => same(x, v));
+              if (ex !== undefined) sel.delete(ex); else sel.add(v);
+              draw();
+            },
+          }, multi ? h('span', { class: 'chk' + (on ? ' on' : '') }, on ? icon('check') : null) : null, h('span', { class: 'grow' }, show(base, v)), !multi && on ? icon('check') : null));
+        }
+        const raw = q.value.trim();
+        if (raw && f.list.allowNew && !opts.some(v => norm(show(base, v)) === norm(raw))) {
+          ul.append(h('button', {
+            type: 'button', class: 'opt add',
+            onclick: async () => {
+              const p = parseValue(base, raw);
+              if (p.error) return toast(p.error, 'err');
+              addOpt(p.value);
+              await o.onListAdd?.(f, raw);
+              if (!multi) return close(p.value);
+              sel.add(p.value);
+              q.value = '';
+              draw();
+            },
+          }, icon('plus'), h('span', { class: 'grow' }, `Adaugă „${raw}”`)));
+        }
+        if (!ul.children.length) ul.append(h('p', { class: 'muted pad' }, opts.length ? 'Nicio valoare găsită.' : 'Lista este goală.'));
+      };
+      q.addEventListener('input', draw);
+      q.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const first = ul.querySelector('.opt');
+        first?.click();
+      });
+      draw();
+      if (!opts.length) setTimeout(() => q.focus(), 60);
+      return h('div', { class: 'stack' }, opts.length > 6 || f.list.allowNew ? q : null, ul);
+    },
+    buttons: multi
+      ? [{ label: 'Golește', value: () => [], cls: 'ghost' }, { label: 'OK', value: () => opts.filter(v => [...sel].some(x => same(x, v))), cls: 'primary' }]
+      : [{ label: 'Golește', value: null, cls: 'ghost' }],
+  });
+}
+
+// ---- Imagine
+export async function compressImage(file, max = 1280, q = 0.75) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * sc);
+    c.height = Math.round(img.naturalHeight * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', q);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function photoInput(f, value, o) {
+  let val = value || null;
+  const wrap = h('div', { class: 'ctl media' });
+  const file = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+  const draw = () => {
+    wrap.replaceChildren(file);
+    if (val) wrap.append(h('img', { class: 'thumb', src: val, alt: '', onclick: () => viewImage(val) }));
+    if (!o.readOnly) {
+      wrap.append(h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, icon('camera'), val ? 'Schimbă' : 'Foto / galerie'));
+      if (val) wrap.append(h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge imaginea', onclick: () => { val = null; draw(); o.onChange?.(); } }, icon('trash')));
+    } else if (!val) wrap.append(h('span', { class: 'muted' }, '—'));
+  };
+  file.addEventListener('change', async () => {
+    const fl = file.files[0];
+    file.value = '';
+    if (!fl) return;
+    try { val = await compressImage(fl); draw(); o.onChange?.(); }
+    catch { toast('Imaginea nu a putut fi încărcată', 'err'); }
+  });
+  draw();
+  return { el: wrap, get: () => ({ value: val }), set: v => { val = v || null; draw(); } };
+}
+
+// ---- Semnătură
+function signatureInput(f, value, o) {
+  let val = value || null;
+  const wrap = h('div', { class: 'ctl media' });
+  const draw = () => {
+    wrap.replaceChildren();
+    if (val) wrap.append(h('img', { class: 'thumb sig', src: val, alt: 'Semnătură', onclick: () => viewImage(val) }));
+    if (!o.readOnly) {
+      wrap.append(h('button', {
+        type: 'button', class: 'btn sm',
+        onclick: async () => { const r = await signaturePad(f.name); if (r !== undefined) { val = r; draw(); o.onChange?.(); } },
+      }, icon('pen'), val ? 'Semnează din nou' : 'Semnează'));
+      if (val) wrap.append(h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge semnătura', onclick: () => { val = null; draw(); o.onChange?.(); } }, icon('trash')));
+    } else if (!val) wrap.append(h('span', { class: 'muted' }, '—'));
+  };
+  draw();
+  return { el: wrap, get: () => ({ value: val }), set: v => { val = v || null; draw(); } };
+}
+
+function signaturePad(title) {
+  let canvas, ctx2, drawn = false;
+  return modal({
+    title, cls: 'sigmodal',
+    body: () => {
+      canvas = h('canvas', { class: 'sigpad' });
+      requestAnimationFrame(() => {
+        const r = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = r.width * dpr;
+        canvas.height = r.height * dpr;
+        ctx2 = canvas.getContext('2d');
+        ctx2.scale(dpr, dpr);
+        ctx2.fillStyle = '#fff';
+        ctx2.fillRect(0, 0, r.width, r.height);
+        ctx2.lineWidth = 2.4;
+        ctx2.lineCap = ctx2.lineJoin = 'round';
+        ctx2.strokeStyle = '#111';
+      });
+      let last = null;
+      const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); last = pos(e); });
+      canvas.addEventListener('pointermove', e => {
+        if (!last || !ctx2) return;
+        const p = pos(e);
+        ctx2.beginPath(); ctx2.moveTo(...last); ctx2.lineTo(...p); ctx2.stroke();
+        last = p; drawn = true;
+      });
+      const end = () => { last = null; };
+      canvas.addEventListener('pointerup', end);
+      canvas.addEventListener('pointercancel', end);
+      const clear = () => {
+        const r = canvas.getBoundingClientRect();
+        ctx2.fillStyle = '#fff'; ctx2.fillRect(0, 0, r.width, r.height); drawn = false;
+      };
+      return h('div', { class: 'stack' }, canvas, h('button', { type: 'button', class: 'btn ghost sm', onclick: clear }, icon('undo'), 'Șterge desenul'));
+    },
+    buttons: [
+      { label: 'Renunță', value: undefined, cls: 'ghost' },
+      { label: 'OK', value: () => (drawn ? canvas.toDataURL('image/png') : null), cls: 'primary' },
+    ],
+  });
+}
+
+// ---- Locație GPS
+export function locate() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error('Locația nu este disponibilă pe acest dispozitiv'));
+    navigator.geolocation.getCurrentPosition(
+      p => res(`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`),
+      e => rej(new Error(e.code === 1 ? 'Accesul la locație a fost refuzat' : 'Locația nu a putut fi determinată')),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+  });
+}
+
+function gpsInput(f, value, o) {
+  const inp = h('input', { type: 'text', readonly: o.readOnly || null, value: value ?? '', placeholder: 'lat, long', inputmode: 'decimal' });
+  const wrap = h('div', { class: 'ctl' }, inp);
+  const busy = h('span', { class: 'spinner', hidden: true });
+  const fetchLoc = async () => {
+    busy.hidden = false;
+    try { inp.value = await locate(); o.onChange?.(); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { busy.hidden = true; }
+  };
+  if (!o.readOnly) wrap.append(busy, h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Preia locația', onclick: fetchLoc }, icon('pin')));
+  wrap.append(h('button', {
+    type: 'button', class: 'icon-btn', 'aria-label': 'Vezi pe hartă',
+    onclick: () => { const v = inp.value.trim(); if (v) window.open('https://www.google.com/maps?q=' + encodeURIComponent(v), '_blank'); },
+  }, icon('link')));
+  inp.addEventListener('input', () => o.onChange?.());
+  return { el: wrap, get: () => parseValue(f, inp.value), set: v => { inp.value = v ?? ''; }, locate: fetchLoc };
+}
+
+// ---- Cod de bare / QR
+async function scanBarcode() {
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+    toast('Scanarea nu e disponibilă în acest browser. Introdu codul manual.', 'err');
+    return null;
+  }
+  let stream = null, timer = null;
+  const stop = () => { clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); };
+  return modal({
+    title: 'Scanează codul', cls: 'scanmodal', onClose: stop,
+    body: close => {
+      const video = h('video', { playsinline: true, muted: true, autoplay: true, class: 'scanvideo' });
+      (async () => {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          video.srcObject = stream;
+          await video.play();
+          const det = new window.BarcodeDetector();
+          timer = setInterval(async () => {
+            try {
+              const codes = await det.detect(video);
+              if (codes.length) { navigator.vibrate?.(60); close(codes[0].rawValue); }
+            } catch { /* cadru invalid, se reîncearcă */ }
+          }, 250);
+        } catch {
+          toast('Camera nu a putut fi pornită', 'err');
+          close(null);
+        }
+      })();
+      return h('div', { class: 'stack' }, video, h('p', { class: 'muted small' }, 'Îndreaptă camera spre cod.'));
+    },
+    buttons: [{ label: 'Renunță', value: null, cls: 'ghost' }],
+  });
+}
