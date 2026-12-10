@@ -1,0 +1,104 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test amprentă</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Test E9.3 (P3): deblocarea parolei principale cu amprenta / Face ID (WebAuthn simulat).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// ---- autentificator simulat: PRF = SHA-256(secret || salt), cererile pot fi refuzate
+const secret = crypto.getRandomValues(new Uint8Array(32));
+let withPrf = true, refuse = false, calls = { create: 0, get: 0 };
+const prf = async salt => crypto.subtle.digest('SHA-256', new Uint8Array([...secret, ...new Uint8Array(salt.buffer || salt)]));
+Object.defineProperty(navigator, 'credentials', { configurable: true, value: {
+  async create({ publicKey }) {
+    calls.create++;
+    if (refuse) throw new DOMException('no', 'NotAllowedError');
+    const ext = withPrf ? { prf: { enabled: true } } : {};
+    return { rawId: crypto.getRandomValues(new Uint8Array(16)).buffer, getClientExtensionResults: () => ext };
+  },
+  async get({ publicKey }) {
+    calls.get++;
+    if (refuse) throw new DOMException('no', 'NotAllowedError');
+    const s = publicKey.extensions?.prf?.eval?.first;
+    const r = withPrf && s ? { prf: { results: { first: await prf(s) } } } : {};
+    return { getClientExtensionResults: () => r };
+  },
+} });
+window.PublicKeyCredential ||= function () {};
+PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+const clickBtn = async (txt, ms = 400) => { [...document.querySelectorAll('button')].find(b => b.textContent === txt)?.click(); await wait(ms); };
+const typePass = async v => { const i = document.querySelector('.modal input[type=password]'); i.value = v; };
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-chei'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const CR = await import('../js/crypto.js');
+  const BIO = await import('../js/biometric.js');
+  await db.saveColectie({ id: 'A', name: 'Acasă', created: 1 });
+  await db.saveColectie({ id: 'B', name: 'Birou', created: 2 });
+  await CR.setupMaster('A', 'unu1'); await CR.setupMaster('B', 'doi2');
+  const encA = await CR.encryptText('A', 'secret!');
+  CR.lock();
+  // ---- activare (PRF): confirmarea parolei principale, apoi autentificatorul
+  let p = CR.setupBio('A'); await wait(300);
+  await typePass('unu1'); await clickBtn('OK', 1200);
+  ok(await p && BIO.bioEnabled('A') && BIO.bioInfo('A').mode === 'prf' && calls.create === 1, 'activare cu PRF');
+  const info = BIO.bioInfo('A');
+  ok(!JSON.stringify(info).includes('unu1'), 'parola principală nu e păstrată în clar');
+  // ---- deblocare: dialogul are butonul „Amprentă / Face ID”
+  CR.lock();
+  p = CR.ensureUnlocked('A'); await wait(300);
+  ok(!!document.querySelector('.bio-btn'), 'dialogul de deblocare are butonul Amprentă / Face ID');
+  await clickBtn('Amprentă / Face ID', 900);
+  ok(await p && CR.isUnlocked('A') && (await CR.decryptValue('A', encA)) === 'secret!', 'deblocat cu amprenta');
+  // ---- amprenta refuzată: dialogul rămâne, se poate scrie parola
+  CR.lock(); refuse = true;
+  p = CR.ensureUnlocked('A'); await wait(300);
+  await clickBtn('Amprentă / Face ID', 600);
+  ok(!!document.querySelector('.modal input[type=password]') && !CR.isUnlocked('A'), 'amprenta refuzată: dialogul cu parola rămâne deschis');
+  await typePass('unu1'); await clickBtn('OK', 900);
+  ok(await p && CR.isUnlocked('A'), '…și se deblochează cu parola');
+  refuse = false;
+  // ---- alt autentificator (PRF diferit) nu poate deschide
+  const saved = BIO.bioInfo('A');
+  secret[0] ^= 255;
+  let err = null; try { await BIO.bioPassword('A'); } catch (e) { err = e; }
+  ok(err, 'alt telefon / altă amprentă: parola nu se poate decripta');
+  secret[0] ^= 255;
+  // ---- mod fără PRF (cheie ne-exportabilă)
+  withPrf = false; CR.lock();
+  p = CR.setupBio('B'); await wait(300);
+  await typePass('doi2'); await clickBtn('OK', 1200);
+  ok(await p && BIO.bioInfo('B').mode === 'key', 'telefon fără PRF: modul de bază');
+  CR.lock();
+  ok(await CR.unlockWithBio('B') && CR.isUnlocked('B'), 'deblocare în modul de bază');
+  withPrf = true;
+  // ---- schimbarea parolei principale oprește amprenta
+  CR.lock();
+  p = CR.changeMaster('A'); await wait(300);
+  const ins = [...document.querySelectorAll('.modal input[type=password]')];
+  ins[0].value = 'unu1'; ins[1].value = 'trei3'; ins[2].value = 'trei3';
+  await clickBtn('OK', 1500);
+  await p;
+  ok(!BIO.bioEnabled('A'), 'după schimbarea parolei principale, amprenta trebuie activată din nou');
+  // ---- parolă păstrată care nu mai e valabilă (ex. colecție restaurată): se oprește cu mesaj
+  localStorage.setItem('colectii.bio.A', JSON.stringify(saved));
+  CR.lock();
+  ok(!(await CR.unlockWithBio('A')) && !BIO.bioEnabled('A'), 'parola păstrată nu mai e valabilă: amprenta se oprește, cu mesaj');
+  // ---- oprire
+  p = CR.setupBio('B'); await wait(300);
+  await clickBtn('Oprește', 600);
+  ok(await p && !BIO.bioEnabled('B'), 'oprirea deblocării cu amprenta');
+  // ---- meniul colecției
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/c/A';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#topActions button'); i++) await wait(150);
+  await wait(500);
+  const d = fr.contentDocument;
+  d.querySelector('#topActions button').click(); await wait(300);
+  ok([...d.querySelectorAll('.sheet-item')].some(b => b.textContent === 'Deblocare cu amprentă / Face ID…'), 'meniul colecției: Deblocare cu amprentă / Face ID…');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

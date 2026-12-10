@@ -3,7 +3,8 @@
 // pentru verificarea parolei). Cheia stă doar în memorie, cât timp colecția e deblocată.
 // O valoare criptată: { iv, ct } (base64). Parola principală uitată = valorile nu mai pot fi citite.
 import * as db from './db.js';
-import { h, modal, toast } from './ui.js';
+import { h, modal, toast, alertBox, confirmBox } from './ui.js';
+import { bioEnabled, bioAvailable, bioEnable, bioPassword, bioDisable } from './biometric.js';
 
 const ITER = 310000;
 const CHECK = 'colectii-parola-ok';
@@ -80,7 +81,8 @@ export async function decryptValue(cid, v) {
 
 // ---- Dialoguri
 // Câmpuri de parolă într-o fereastră. fields: [eticheta]; -> [valori] sau null
-function askPasswords(title, labels, note, check) {
+// extra: { label, run } – buton în plus (ex. amprenta); run() întoarce true -> dialogul se închide cu 'extra'.
+function askPasswords(title, labels, note, check, extra = null) {
   const inputs = labels.map(() => h('input', { type: 'password', autocomplete: 'off', enterkeyhint: 'done' }));
   return modal({
     title,
@@ -96,9 +98,10 @@ function askPasswords(title, labels, note, check) {
         labels.map((l, i) => h('label', { class: 'frow' }, h('span', { class: 'flabel' }, l), inputs[i])));
     },
     buttons: [
+      extra ? { label: extra.label, cls: 'ghost bio-btn', check: extra.run, value: 'extra' } : null,
       { label: 'Renunță', value: null, cls: 'ghost' },
       { label: 'OK', cls: 'primary', check: () => check(inputs.map(x => x.value)), value: () => inputs.map(x => x.value) },
-    ],
+    ].filter(Boolean),
   });
 }
 
@@ -121,9 +124,11 @@ export async function ensureUnlocked(cid) {
     toast('Parola principală a fost setată');
     return true;
   }
+  const bio = bioEnabled(cid) ? { label: 'Amprentă / Face ID', run: () => unlockWithBio(cid) } : null;
   for (;;) {
-    const r = await askPasswords(`Deblochează „${c.name}”`, ['Parola principală'], `Câmpurile Parolă se blochează automat după ${LOCK_MINUTES} minute fără activitate.`, () => true);
+    const r = await askPasswords(`Deblochează „${c.name}”`, ['Parola principală'], `Câmpurile Parolă se blochează automat după ${LOCK_MINUTES} minute fără activitate.`, () => true, bio);
     if (!r) return false;
+    if (r === 'extra') return true;
     if (await unlock(cid, r[0])) return true;
     toast('Parolă principală greșită', 'err');
   }
@@ -161,7 +166,9 @@ export async function changeMaster(cid) {
   c.crypto = { salt: b64(salt), iter: ITER, check: await encWith(newKey, CHECK) };
   await db.saveColectie(c);
   keys.set(cid, newKey);
-  toast(`Parola principală a fost schimbată${n ? ` (${n} valori re-criptate)` : ''}`);
+  const hadBio = bioEnabled(cid);
+  if (hadBio) await bioDisable(cid); // parola păstrată pentru amprentă nu mai e valabilă
+  toast(`Parola principală a fost schimbată${n ? ` (${n} valori re-criptate)` : ''}${hadBio ? '. Activează din nou deblocarea cu amprenta.' : ''}`);
   return true;
 }
 
@@ -205,4 +212,63 @@ export async function recrypt(t, recs, from, to) {
     }
   }
   return true;
+}
+
+// Cheia unei colecții din alt loc (ex. fișierul unui tabel), după parola ei principală, sub id-ul temporar tmp.
+// -> true dacă parola e corectă (cheia rămâne până la lock(tmp)), false dacă utilizatorul renunță.
+export async function unlockForeign(tmp, cryptoObj, name) {
+  for (;;) {
+    const r = await askPasswords(`Parolele din „${name}”`, ['Parola principală a colecției „' + name + '”'],
+      'Fișierul conține câmpuri Parolă criptate cu parola principală a colecției din care a fost salvat. Scrie-o pentru a le muta în această colecție.', () => true);
+    if (!r) return false;
+    try {
+      const key = await derive(r[0], unb64(cryptoObj.salt), cryptoObj.iter || ITER);
+      if ((await decWith(key, cryptoObj.check)) === CHECK) { keys.set(tmp, key); touch(); return true; }
+    } catch { /* parolă greșită */ }
+    toast('Parolă principală greșită', 'err');
+  }
+}
+
+// ---- Amprentă / Face ID
+// Deblochează cu amprenta. -> true dacă a reușit (altfel mesaj și false, ca dialogul cu parola să rămână deschis).
+export async function unlockWithBio(cid) {
+  let pass;
+  try { pass = await bioPassword(cid); }
+  catch (e) {
+    if (e?.name !== 'NotAllowedError' && e?.name !== 'AbortError') toast('Deblocarea cu amprenta nu a reușit: ' + (e?.message || e), 'err');
+    return false;
+  }
+  if (pass != null && (await unlock(cid, pass))) return true;
+  // parola principală s-a schimbat (ex. colecție restaurată din altă copie): se cere din nou activarea
+  await bioDisable(cid);
+  toast('Deblocarea cu amprenta nu mai este valabilă: scrie parola principală, apoi activeaz-o din nou.', 'err');
+  return false;
+}
+
+// Pornește / oprește deblocarea cu amprenta pentru colecție (pe acest telefon).
+export async function setupBio(cid) {
+  const c = await db.getColectie(cid);
+  if (!c?.crypto) return;
+  if (bioEnabled(cid)) {
+    if (!(await confirmBox(`Oprești deblocarea cu amprenta / Face ID pentru „${c.name}” pe acest telefon?`, 'Oprește'))) return false;
+    await bioDisable(cid);
+    toast('Deblocarea cu amprenta a fost oprită');
+    return true;
+  }
+  if (!(await bioAvailable())) {
+    await alertBox('Pe acest telefon (sau în acest browser) nu este disponibilă deblocarea cu amprentă / Face ID. Verifică dacă telefonul are amprenta sau Face ID configurate.', 'Amprentă / Face ID');
+    return false;
+  }
+  const r = await askPasswords(`Amprentă / Face ID – ${c.name}`, ['Parola principală'],
+    'Confirmă parola principală. După aceea colecția se va putea debloca pe acest telefon cu amprenta sau Face ID. Parola principală rămâne valabilă.', () => true);
+  if (!r) return false;
+  if (!(await unlock(cid, r[0]))) { toast('Parolă principală greșită', 'err'); return false; }
+  try {
+    const mode = await bioEnable(cid, c.name, r[0]);
+    toast(mode === 'prf' ? 'Deblocarea cu amprenta / Face ID este activă' : 'Deblocarea cu amprenta este activă (protecție de bază pe acest telefon)');
+    return true;
+  } catch (e) {
+    toast(e?.name === 'NotAllowedError' || e?.name === 'AbortError' ? 'Activarea a fost anulată' : 'Nu s-a putut activa: ' + (e?.message || e), 'err');
+    return false;
+  }
 }

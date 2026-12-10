@@ -11,7 +11,8 @@ import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
 import { duplicateCollection, duplicateTable, moveTable } from './serialize.js';
 import { migrateImages } from './media.js';
-import { changeMaster, isUnlocked, lock } from './crypto.js';
+import { changeMaster, isUnlocked, lock, setupBio } from './crypto.js';
+import { bioEnabled, bioSupported, bioDisable } from './biometric.js';
 import * as backup from './backup.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -55,11 +56,13 @@ function colMenu(c) {
     { label: 'Încarcă date în colecție…', icon: 'upload', run: () => files.openData(c.id) },
     { label: 'Salvează în Google Drive', icon: 'cloud', run: () => backup.saveToDrive(c) },
     { label: 'Restaurează din Google Drive…', icon: 'download', run: () => backup.restoreFromDrive(c.id) },
+    { label: 'Deschide tabel din fișier…', icon: 'folder', run: () => files.openTable(c.id) },
     { label: 'Importă tabel din CSV…', icon: 'table', run: () => startCsvImport(c.id) },
     { label: 'Redenumește', icon: 'edit', run: () => renameColectie(c) },
     { label: 'Duplică structura', icon: 'copy', run: () => duplicateColectie(c) },
     // parola principală (câmpurile Parolă): doar după ce a fost setată la prima folosire
     c.crypto ? { label: 'Schimbă parola principală…', icon: 'lock', run: () => changeMaster(c.id) } : null,
+    c.crypto && bioSupported() ? { label: bioEnabled(c.id) ? 'Oprește deblocarea cu amprenta' : 'Deblocare cu amprentă / Face ID…', icon: 'lock', run: () => setupBio(c.id) } : null,
     c.crypto && isUnlocked(c.id) ? { label: 'Blochează parolele acum', icon: 'lock', run: () => { lock(c.id); toast('Parolele sunt blocate'); } } : null,
     { label: 'Șterge colecția', icon: 'trash', danger: true, run: () => deleteColectie(c) },
   ]);
@@ -85,6 +88,7 @@ async function deleteColectie(c) {
   for (const t of tabs) n += await db.countInreg(t.id);
   if (!(await confirmBox(`Ștergi colecția „${c.name}” cu ${plural(tabs.length, 'tabel', 'tabele')} și ${plural(n, 'înregistrare', 'înregistrări')}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
   await db.deleteColectie(c.id);
+  await bioDisable(c.id);
   invalidate();
   toast('Colecția a fost ștearsă');
   if (location.hash === '#/' || location.hash === '') rerender(); else go('#/');
@@ -115,6 +119,7 @@ async function screenTabele(ctx, el, cid) {
         { label: 'Duplică doar structura', icon: 'copy', run: () => duplicateTabel(t, false) },
         { label: 'Duplică cu date', icon: 'copy', run: () => duplicateTabel(t, true) },
         { label: 'Duplică în altă colecție…', icon: 'copy', run: () => copyToCollection(t) },
+        { label: 'Salvează tabelul (fișier)…', icon: 'save', run: () => files.saveTable(t) },
         { label: 'Mută în altă colecție…', icon: 'folder', run: () => moveToCollection(t, n) },
         { label: 'Șterge tabelul', icon: 'trash', danger: true, run: () => deleteTabel(t, n) },
       ]),

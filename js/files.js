@@ -5,7 +5,7 @@ import { toast, alertBox, confirmBox, choose, download, pickFile } from './ui.js
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
 import { norm, safeFileName, todayISO } from './format.js';
-import { exportCollection, createCollection, importData, hasStructure, hasData, F_STRUCT, F_DATA } from './serialize.js';
+import { exportCollection, createCollection, importData, hasStructure, hasData, F_STRUCT, F_DATA, F_TABLE, exportTable, importTable } from './serialize.js';
 
 export async function saveStructure(c) {
   const { json } = await exportCollection(c.id, { structure: true, data: false });
@@ -29,6 +29,7 @@ async function readJson() {
 export async function openStructure() {
   const j = await readJson();
   if (!j) return;
+  if (j.format === F_TABLE) return alertBox('Acesta este fișierul unui singur tabel. Deschide colecția în care vrei să-l adaugi și folosește „Deschide tabel din fișier…” din meniul ei.');
   if (!hasStructure(j)) {
     return alertBox(j.format === F_DATA
       ? 'Acesta este un fișier de date. Folosește „Deschide date…”.'
@@ -71,4 +72,31 @@ export async function openData(targetCid) {
   await alertBox(`Au fost încărcate ${nR} înregistrări în ${nT} ${nT === 1 ? 'tabel' : 'tabele'}.`
     + (skipped.length ? `\nTabele din fișier care nu există în colecție: ${skipped.join(', ')}.` : ''), 'Date încărcate');
   if (location.hash === '#/c/' + target.id) rerender(); else go('#/c/' + target.id);
+}
+
+// ---- Un singur tabel (cu subtabelele lui): Nume.tabel.json
+export async function saveTable(t) {
+  const data = await choose(`Salvează „${t.name}” în fișier`, [
+    { label: 'Doar structura', icon: 'design', value: false },
+    { label: 'Structura și datele (cu imaginile)', icon: 'table', value: true },
+  ]);
+  if (data == null) return;
+  const { json, nRec } = await exportTable(t, { data });
+  download(`${safeFileName(t.name)}.tabel${data ? '.' + todayISO() : ''}.json`, JSON.stringify(json));
+  toast(data ? `Tabelul a fost salvat (${nRec} înregistrări)` : 'Structura tabelului a fost salvată');
+}
+
+export async function openTable(cid) {
+  const j = await readJson();
+  if (!j) return;
+  if (j.format !== F_TABLE) {
+    return alertBox(hasStructure(j) || hasData(j)
+      ? 'Acesta este fișierul unei colecții întregi. Folosește „Deschide structură…” sau „Încarcă date în colecție…”.'
+      : 'Fișierul nu conține un tabel.');
+  }
+  const r = await importTable(j, cid);
+  if (!r) return toast('Deschiderea s-a oprit: parolele din fișier nu au putut fi mutate (nimic nu s-a schimbat)', 'err');
+  invalidate();
+  toast(`Tabelul „${r.t.name}” a fost adăugat${r.nRec ? ` (${r.nRec} înregistrări)` : ''}`);
+  if (location.hash === '#/c/' + cid) rerender(); else go('#/c/' + cid);
 }

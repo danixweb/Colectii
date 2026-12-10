@@ -4,18 +4,20 @@
 //   { format, version: 2, saved, colectie: { id, name, crypto },
 //     tabele: [{ id, name, order, parentTid, link, forms, defForm, shareTpl, fields, autoNext?, records? }],
 //     fisiere?: [{ id, tabelId, recId, fid, mime, w, h, created, data (base64), thumb? (base64) }] }
-// format: 'colectii-structura' (doar structura), 'colectii-date' (doar datele), 'colectii-complet' (ambele).
+// format: 'colectii-structura' (doar structura), 'colectii-date' (doar datele), 'colectii-complet' (ambele),
+// 'colectii-tabel' (un singur tabel cu subtabelele lui; structura și, opțional, datele – vezi exportTable).
 // Versiunea 1 (fără subtabele, formulare, fișiere) se citește în continuare.
 import * as db from './db.js';
 import { normTable, remapLookups } from './fields.js';
 import { allTables, fillRefNames } from './tableref.js';
-import { recrypt, lock } from './crypto.js';
+import { recrypt, lock, unlockForeign } from './crypto.js';
 import { uid, norm, uniqueName } from './format.js';
 import { needMigration, migrateImages, copyImages } from './media.js';
 
 export const F_STRUCT = 'colectii-structura';
 export const F_DATA = 'colectii-date';
 export const F_FULL = 'colectii-complet';
+export const F_TABLE = 'colectii-tabel';
 export const VERSION = 2;
 const MEDIA = ['photo', 'signature'];
 
@@ -198,6 +200,94 @@ export async function replaceCollection(j, cid) {
     }
   }
   return { c, nRec };
+}
+
+// ---- Un singur tabel (cu subtabelele lui), pentru a-l trimite cuiva fără toată colecția.
+// -> { json, nRec, nFiles }
+export async function exportTable(t, { data = true } = {}) {
+  const c = await db.getColectie(t.colectieId);
+  const ids = await db.withSubtables(t.id);
+  const tabs = (await Promise.all(ids.map(id => db.getTabel(id)))).filter(Boolean);
+  const all = await allTables();
+  for (const x of tabs) for (const f of x.fields) if (f.lookup?.on) await fillRefNames(f.lookup, all);
+  const out = {
+    format: F_TABLE, version: VERSION, saved: new Date().toISOString(), withData: !!data,
+    colectie: { id: c.id, name: c.name, ...(c.crypto ? { crypto: c.crypto } : {}) },
+    tabele: [],
+  };
+  let nRec = 0;
+  const fisiere = [];
+  for (const x of tabs) {
+    const ot = tableStructure(x);
+    if (data) {
+      const recs = (await db.listInreg(x.id)).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+      nRec += recs.length;
+      ot.autoNext = x.autoNext || {};
+      ot.records = recs.map(({ id, pid, data: d, seq, created, updated }) => ({ id, ...(pid ? { pid } : {}), data: d, seq, created, updated }));
+      for (const f of await db.listFilesTable(x.id)) {
+        fisiere.push({
+          id: f.id, tabelId: f.tabelId, recId: f.recId, fid: f.fid, mime: f.mime || f.blob?.type || '',
+          w: f.w, h: f.h, created: f.created, data: await blobToB64(f.blob), ...(f.thumb ? { thumb: await blobToB64(f.thumb) } : {}),
+        });
+      }
+    }
+    out.tabele.push(ot);
+  }
+  if (data) out.fisiere = fisiere;
+  return { json: out, nRec, nFiles: fisiere.length };
+}
+
+// Adaugă tabelul din fișier (cu subtabelele lui) în colecția cid. Valorile Parolă se re-criptează pentru
+// colecția destinație (se cere parola principală a colecției din care provine fișierul, dacă e alta).
+// -> { t, nRec } sau null (oprit, nimic scris)
+export async function importTable(j, cid) {
+  if (j?.format !== F_TABLE || !j.tabele?.length) throw new Error('Fișierul nu conține un tabel.');
+  const dest = await db.listTabele(cid);
+  const c = await db.getColectie(cid);
+  const idMap = Object.fromEntries(j.tabele.filter(x => x.id).map(x => [x.id, uid()]));
+  const now = Date.now();
+  const used = dest.map(x => x.name);
+  const tabs = j.tabele.map((x, i) => {
+    const nt = normTable({ ...x, id: idMap[x.id] || uid(), colectieId: cid, name: uniqueName(x.name || `Tabel ${i + 1}`, used), autoNext: x.autoNext || {}, created: now });
+    used.push(nt.name);
+    delete nt.records;
+    if (Array.isArray(x.shareTpl)) nt.shareTpl = x.shareTpl.filter(s => typeof s === 'string'); else delete nt.shareTpl;
+    return nt;
+  });
+  tabs[0].order = dest.filter(x => !x.parentTid).length;
+  for (const nt of tabs) if (nt.parentTid) nt.parentTid = idMap[nt.parentTid] || '';
+  if (tabs[0].parentTid) delete tabs[0].parentTid; // un subtabel salvat singur devine tabel obișnuit
+  remapLookups(tabs, idMap);
+  // înregistrările, pregătite în memorie (cu parolele re-criptate) înainte de orice scriere
+  const recMap = {}, all = [];
+  for (const ft of j.tabele) {
+    for (const r of ft.records || []) {
+      const nr = { id: uid(), tabelId: idMap[ft.id], data: structuredClone(r.data || {}), seq: r.seq || 0, created: r.created || now, updated: r.updated || now };
+      if (r.pid) nr.pid = r.pid;
+      recMap[r.id] = nr.id;
+      all.push(nr);
+    }
+  }
+  const fc = j.colectie?.crypto;
+  const sameKey = fc && c?.crypto && fc.salt === c.crypto.salt && JSON.stringify(fc.check) === JSON.stringify(c.crypto.check);
+  if (all.length && fc && !sameKey) {
+    const tmp = 'fisier:' + uid();
+    const hasPw = tabs.some(nt => nt.fields.some(f => f.type === 'password')) && all.some(r => Object.values(r.data).some(v => v && typeof v === 'object' && typeof v.iv === 'string'));
+    if (hasPw) {
+      if (!(await unlockForeign(tmp, fc, j.colectie?.name || 'fișier'))) return null;
+      try {
+        for (const nt of tabs) if (!(await recrypt(nt, all.filter(r => r.tabelId === nt.id), tmp, cid))) return null;
+      } finally { lock(tmp); }
+    }
+  }
+  remapParents(all, recMap);
+  const { files, fileMap } = importFiles(j, recMap, idMap);
+  const media = Object.fromEntries(tabs.map(nt => [nt.id, nt.fields.filter(f => MEDIA.includes(f.type)).map(f => f.id)]));
+  for (const r of all) remapFileValues(r, media[r.tabelId], fileMap);
+  for (const nt of tabs) await db.saveTabel(nt);
+  if (all.length) await db.saveInregMany(all);
+  if (files.length) await db.saveFiles(files);
+  return { t: tabs[0], nRec: all.length };
 }
 
 // Încarcă datele din JSON (date sau complet) într-o colecție existentă.

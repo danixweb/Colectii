@@ -187,8 +187,8 @@ Propunerile aprobate se fac în faza la care țin (P1 la ștergere, P4 în E3, P
 
 - [x] E9.1 *(făcut: în listă, selecție, grup și formular; după „Anulează” din formular înregistrarea se redeschide)* **P1 Anulare la ștergere**: toast „Anulează” 10 s după ștergerea unei înregistrări, a selecției sau a unui grup (cu subtabele și imagini).
 - [x] E9.2 *(făcut: culoarea se alege din paletă lângă fiecare valoare, în editorul câmpului; valorile fără culoare rămân text simplu)* **P2 Culori pe valorile listei de alegere** (etichetă colorată în listă, formular, taburi).
-- [ ] E9.3 **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală.
-- [ ] E9.4 **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`, cu subtabelele lui).
+- [x] E9.3 *(făcut: meniul colecției → „Deblocare cu amprentă / Face ID…”; cu extensia PRF cheia vine din telefon, altfel mod de bază cu cheie ne-exportabilă; se oprește singură la schimbarea parolei principale)* **P3 Deblocare cu amprenta / Face ID** (WebAuthn) pentru parola principală.
+- [x] E9.4 *(făcut: meniul tabelului „Salvează tabelul (fișier)…”, meniul colecției „Deschide tabel din fișier…”; parolele se re-criptează cu parola colecției sursă)* **P5 Fișier pentru un singur tabel** (`Nume.tabel.json`, cu subtabelele lui).
 - [ ] E9.5 **P6 Indicator de spațiu** pe colecție și pe telefon; recomprimarea imaginilor vechi.
 - [ ] E9.6 **Sortare: favoritele (folosite recent) se pot elimina** din lista de sortare (buton × pe fiecare).
 - [ ] E9.7 **Șabloanele de partajare se pot șterge**, nu doar modifica (cu confirmare).
