@@ -1,0 +1,71 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test carduri</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E9.8 / E9.9: cardurile colecțiilor (2 pe rând, culoare din Setările colecției);
+// totalurile pe cardul tabelului (din Setările tabelului).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const { normField } = await import('../js/fields.js');
+  const F = o => normField(o);
+  await db.saveColectie({ id: 'A', name: 'Acasă', created: 1 });
+  await db.saveColectie({ id: 'B', name: 'Birou', created: 2, color: '#1f4e8c' });
+  await db.saveColectie({ id: 'C', name: 'Club', created: 3 });
+  await db.saveTabel({ id: 'T', colectieId: 'A', name: 'Cheltuieli', order: 0, fields: [
+    F({ id: 'n', name: 'Ce', type: 'text', showInList: true }), F({ id: 's', name: 'Sumă', type: 'currency' }), F({ id: 'd', name: 'Data', type: 'date' }),
+  ] });
+  await db.saveInregMany([
+    { id: 'r1', tabelId: 'T', seq: 1, data: { n: 'Pâine', s: 5, d: '2026-12-01' } },
+    { id: 'r2', tabelId: 'T', seq: 2, data: { n: 'Lapte', s: 7.5, d: '2026-12-05' } },
+  ]);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  let d = await go('#/', '.colcard');
+  const cards = [...d.querySelectorAll('.colgrid .colcard')];
+  const r0 = cards[0].getBoundingClientRect(), r1 = cards[1].getBoundingClientRect(), r2 = cards[2].getBoundingClientRect();
+  ok(cards.length === 3 && Math.abs(r0.top - r1.top) < 2 && r2.top > r0.bottom - 2 && Math.abs(r0.width - r1.width) < 2 && r0.width < 220, `2 carduri pe rând (${Math.round(r0.width)}×${Math.round(r0.height)} px)`);
+  ok(getComputedStyle(cards[1]).backgroundImage.includes('31, 78, 140') && getComputedStyle(cards[1]).color === 'rgb(255, 255, 255)', 'cardul colorat (culoarea colecției, text alb)');
+  // ---- Setările colecției: nume și culoare
+  cards[0].querySelector('.cc-menu').click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Setările colecției…').click(); await wait(400);
+  ok(/Setările colecției/.test(d.querySelector('.modal-title')?.textContent) && d.querySelectorAll('.settings .swatch').length >= 10, 'Setările colecției: nume, culori');
+  const inp = d.querySelector('.settings input[type=text]');
+  inp.value = 'Acasă și grădină'; inp.dispatchEvent(new Event('input'));
+  d.querySelector('.settings .swatch[aria-label="Verde"]').click(); await wait(100);
+  ok(d.querySelector('.colcard.preview').style.getPropertyValue('--cc').trim() === '#2e6b30' && d.querySelector('.colcard.preview .cc-ttl').textContent === 'Acasă și grădină', 'previzualizarea se actualizează');
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Salvează').click(); await wait(900);
+  const ca = await db.getColectie('A');
+  ok(ca.name === 'Acasă și grădină' && ca.color === '#2e6b30', 'salvat: ' + ca.name + ' ' + ca.color);
+  ok([...d.querySelectorAll('.colcard')].some(c => c.textContent.includes('Acasă și grădină') && c.classList.contains('clr')), 'ecranul se reîncarcă cu noua culoare');
+  // ---- Setările tabelului: totaluri pe card
+  d = await go('#/c/A', '#view .card');
+  d.querySelector('#view .card .icon-btn').click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Setările tabelului…').click(); await wait(400);
+  const field = n => [...d.querySelectorAll('.ct-field')].find(x => x.querySelector('.ct-name').textContent === n);
+  ok(field('Sumă') && field('Data') && [...field('Ce').querySelectorAll('.chip')].map(c => c.textContent).join() === 'Nr.', 'opțiunile potrivite fiecărui câmp (text: doar Nr.)');
+  [...field('Sumă').querySelectorAll('.chip')].find(c => c.textContent === 'Total').click(); await wait(100);
+  [...field('Sumă').querySelectorAll('.chip')].find(c => c.textContent === 'Medie').click(); await wait(100);
+  [...field('Data').querySelectorAll('.chip')].find(c => c.textContent === 'Max').click(); await wait(100);
+  [...field('Data').querySelectorAll('.seg button')].find(b => b.textContent === 'Dreapta').click(); await wait(100);
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Salvează').click(); await wait(1200);
+  const t = await db.getTabel('T');
+  ok(t.card?.totals?.s?.sum && t.card.totals.s.avg && t.card.totals.d.max && t.card.totals.d.align === 'right' && !t.card.totals.n, 'salvat: ' + JSON.stringify(t.card));
+  const tot = d.querySelector('#view .card .cardtot');
+  const txt = tot?.textContent.replace(/\s+/g, ' ') || '';
+  ok(/Sumă:.*Total\s?12,50.*Medie\s?6,25/.test(txt) && /Data:.*Max\s?05\.12\.2026/.test(txt), 'cardul tabelului arată totalurile: ' + txt);
+  const cells = [...tot.querySelectorAll('.tcell')];
+  ok(cells.length === 2 && cells[1].classList.contains('al-right') && parseFloat(getComputedStyle(tot).fontSize) < 14, 'așezare stânga / dreapta, font mai mic');
+  ok(JSON.stringify((await (await import('../js/serialize.js')).exportCollection('A', { data: false })).json.tabele[0].card) === JSON.stringify(t.card), 'setările cardului intră în fișierul de structură');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

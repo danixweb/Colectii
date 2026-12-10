@@ -98,7 +98,8 @@ try {
   await wait(500);
   const d = fr.contentDocument;
   d.querySelector('#topActions button').click(); await wait(300);
-  ok([...d.querySelectorAll('.sheet-item')].some(b => b.textContent === 'Deblocare cu amprentă / Face ID…'), 'meniul colecției: Deblocare cu amprentă / Face ID…');
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Setările colecției…')?.click(); await wait(500);
+  ok([...d.querySelectorAll('.settings button')].some(b => b.textContent === 'Amprentă / Face ID…'), 'Setările colecției: Amprentă / Face ID…');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>

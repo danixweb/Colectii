@@ -41,7 +41,7 @@ try {
   fr.style.cssText = 'width:420px;height:900px';
   document.body.append(fr);
   fr.src = '../index.html?' + Math.random() + '#/';
-  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#view .card'); i++) await wait(150);
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#view .colcard'); i++) await wait(150);
   await wait(400);
   const d = fr.contentDocument;
   d.querySelector('#topActions button').click(); await wait(300);

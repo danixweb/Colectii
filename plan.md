@@ -158,15 +158,15 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 
 ## Faza 9 – Șabloane
 - [x] 9.1 Duplicare tabel (doar structură sau structură + date)
-- [ ] 9.2 Șabloane predefinite (ex. Cheltuieli, Inventar, Contacte, Jurnal ore)
-- [ ] 9.3 Salvare tabel propriu ca șablon
+- [ ] 9.2 Șabloane predefinite (ex. Cheltuieli, Inventar, Contacte, Jurnal ore) – *după etapa 2 (P9): includ tipurile noi, taburile, subtabelele și machetele*
+- [ ] 9.3 Salvare tabel propriu ca șablon – *după etapa 2 (P9); fișierul unui tabel (`Nume.tabel.json`, E9.4) este baza*
 
 ## Faza 10 – Finalizare
 - [ ] 10.1 Testare pe Android (Chrome) și iPhone (Safari)
 - [ ] 10.2 Testare instalare PWA și funcționare offline
 - [ ] 10.3 Testare volum mare de date + imagini (limite spațiu)
-- [ ] 10.4 Mesaj de reamintire backup (salvare date) periodic
-- [ ] 10.5 Ghid scurt de utilizare în aplicație
+- [x] 10.4 *(înlocuit de copia automată în Google Drive, etapa 2 – E8.5)* Mesaj de reamintire backup (salvare date) periodic
+- [ ] 10.5 Ghid scurt de utilizare în aplicație – *după etapa 2 (P9), ca să cuprindă taburile, subtabelele, formularele, machetele și Google Drive*
 - [x] 10.6 Publicare pe GitHub Pages: https://danixweb.github.io/Colectii/ (HTTPS, necesar pentru cameră, GPS, PWA)
 
 ---

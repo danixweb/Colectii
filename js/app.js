@@ -1,6 +1,7 @@
 // Punctul de pornire: rute, ecranele Colecții și Tabele.
 import * as db from './db.js';
-import { h, toast, confirmBox, promptBox, sheet, fab, emptyState, listItem, alertBox } from './ui.js';
+import { h, icon, toast, confirmBox, promptBox, sheet, fab, emptyState, listItem, alertBox } from './ui.js';
+import { collectionSettings, tableSettings, cardStyle, cardTotalsEl } from './settings.js';
 import { start, go, render as rerender } from './nav.js';
 import { cache, invalidate } from './state.js';
 import { screenDesign, screenCamp, notFound } from './design.js';
@@ -11,8 +12,8 @@ import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
 import { duplicateCollection, duplicateTable, moveTable } from './serialize.js';
 import { migrateImages } from './media.js';
-import { changeMaster, isUnlocked, lock, setupBio } from './crypto.js';
-import { bioEnabled, bioSupported, bioDisable } from './biometric.js';
+import { isUnlocked, lock } from './crypto.js';
+import { bioDisable } from './biometric.js';
 import * as backup from './backup.js';
 import { storageScreen } from './storage.js';
 
@@ -37,11 +38,22 @@ async function screenColectii(ctx, el) {
     el.append(emptyState('Nicio colecție încă',
       'O colecție este o bază de date cu unul sau mai multe tabele. Apasă + pentru a crea una sau deschide o structură salvată din meniul ⋮.'));
   }
+  // cardurile colecțiilor: câte 2 pe rând, fiecare cu culoarea aleasă în Setările colecției
+  const grid = h('div', { class: 'colgrid' });
   for (const c of cols) {
     const n = (await db.listTabele(c.id)).filter(t => !t.parentTid).length; // subtabelele nu se numără
     const lb = backup.lastBackup(c.id);
-    el.append(listItem({ title: c.name, sub: plural(n, 'tabel', 'tabele') + (lb ? ' · Drive: ' + backup.fmtWhen(lb) : ''), ic: 'db', onclick: () => go('#/c/' + c.id), menu: () => colMenu(c) }));
+    grid.append(h('div', {
+      class: 'colcard tap' + (c.color ? ' clr' : ''), style: cardStyle(c.color), role: 'button', tabindex: '0',
+      onclick: () => go('#/c/' + c.id), onkeydown: e => { if (e.key === 'Enter') go('#/c/' + c.id); },
+    },
+    h('div', { class: 'cc-top' }, h('span', { class: 'cc-ic' }, icon('db')),
+      h('button', { type: 'button', class: 'icon-btn cc-menu', 'aria-label': 'Opțiuni', onclick: e => { e.stopPropagation(); colMenu(c); } }, icon('more'))),
+    h('div', { class: 'cc-ttl' }, c.name),
+    h('div', { class: 'cc-sub' }, plural(n, 'tabel', 'tabele')),
+    lb ? h('div', { class: 'cc-sub cc-drive' }, 'Drive: ' + backup.fmtWhen(lb)) : null));
   }
+  if (cols.length) el.append(grid);
   el.append(fab(async () => {
     const name = await promptBox('Colecție nouă', '', { placeholder: 'Nume colecție', okLabel: 'Creează' });
     if (!name) return;
@@ -53,6 +65,7 @@ async function screenColectii(ctx, el) {
 
 function colMenu(c) {
   return sheet(c.name, [
+    { label: 'Setările colecției…', icon: 'settings', run: async () => { if (await collectionSettings(c)) rerender(); } },
     { label: 'Salvează structura (fișier)', icon: 'save', run: () => files.saveStructure(c) },
     { label: 'Salvează datele (fișier)', icon: 'download', run: () => files.saveData(c) },
     { label: 'Încarcă date în colecție…', icon: 'upload', run: () => files.openData(c.id) },
@@ -60,22 +73,11 @@ function colMenu(c) {
     { label: 'Restaurează din Google Drive…', icon: 'download', run: () => backup.restoreFromDrive(c.id) },
     { label: 'Deschide tabel din fișier…', icon: 'folder', run: () => files.openTable(c.id) },
     { label: 'Importă tabel din CSV…', icon: 'table', run: () => startCsvImport(c.id) },
-    { label: 'Redenumește', icon: 'edit', run: () => renameColectie(c) },
     { label: 'Duplică structura', icon: 'copy', run: () => duplicateColectie(c) },
-    // parola principală (câmpurile Parolă): doar după ce a fost setată la prima folosire
-    c.crypto ? { label: 'Schimbă parola principală…', icon: 'lock', run: () => changeMaster(c.id) } : null,
-    c.crypto && bioSupported() ? { label: bioEnabled(c.id) ? 'Oprește deblocarea cu amprenta' : 'Deblocare cu amprentă / Face ID…', icon: 'lock', run: () => setupBio(c.id) } : null,
+    // blocarea rapidă rămâne în meniu; parola principală și amprenta sunt în Setările colecției
     c.crypto && isUnlocked(c.id) ? { label: 'Blochează parolele acum', icon: 'lock', run: () => { lock(c.id); toast('Parolele sunt blocate'); } } : null,
     { label: 'Șterge colecția', icon: 'trash', danger: true, run: () => deleteColectie(c) },
   ]);
-}
-
-async function renameColectie(c) {
-  const name = await promptBox('Redenumește colecția', c.name);
-  if (!name || name === c.name) return;
-  c.name = name;
-  await db.saveColectie(c);
-  rerender();
 }
 
 async function duplicateColectie(c) {
@@ -110,14 +112,14 @@ async function screenTabele(ctx, el, cid) {
   }
   for (const t of tabs) {
     const n = await db.countInreg(t.id);
-    el.append(listItem({
+    const card = listItem({
       title: t.name,
       sub: `${plural(t.fields.length, 'câmp', 'câmpuri')} · ${plural(n, 'înregistrare', 'înregistrări')}`,
       ic: 'table',
       onclick: () => go(t.fields.length ? '#/t/' + t.id : `#/t/${t.id}/design`),
       menu: () => sheet(t.name, [
         { label: 'Design (câmpuri)', icon: 'design', run: () => go(`#/t/${t.id}/design`) },
-        { label: 'Redenumește', icon: 'edit', run: () => renameTabel(t) },
+        { label: 'Setările tabelului…', icon: 'settings', run: async () => { if (await tableSettings(t)) { if (cache.tid === t.id) cache.table.name = t.name; rerender(); } } },
         { label: 'Duplică doar structura', icon: 'copy', run: () => duplicateTabel(t, false) },
         { label: 'Duplică cu date', icon: 'copy', run: () => duplicateTabel(t, true) },
         { label: 'Duplică în altă colecție…', icon: 'copy', run: () => copyToCollection(t) },
@@ -125,7 +127,11 @@ async function screenTabele(ctx, el, cid) {
         { label: 'Mută în altă colecție…', icon: 'folder', run: () => moveToCollection(t, n) },
         { label: 'Șterge tabelul', icon: 'trash', danger: true, run: () => deleteTabel(t, n) },
       ]),
-    }));
+    });
+    el.append(card);
+    // totalurile alese în Setările tabelului, sub numărul de înregistrări
+    const tot = n ? await cardTotalsEl(t).catch(() => null) : null;
+    if (tot) card.querySelector('.grow').append(tot);
   }
   el.append(fab(async () => {
     const name = await promptBox('Tabel nou', '', { placeholder: 'Nume tabel', okLabel: 'Creează' });
@@ -134,15 +140,6 @@ async function screenTabele(ctx, el, cid) {
     await db.saveTabel(t);
     go(`#/t/${t.id}/design`);
   }, 'plus', 'Tabel nou'));
-}
-
-async function renameTabel(t) {
-  const name = await promptBox('Redenumește tabelul', t.name);
-  if (!name || name === t.name) return;
-  t.name = name;
-  await db.saveTabel(t);
-  if (cache.tid === t.id) cache.table.name = name;
-  rerender();
 }
 
 async function duplicateTabel(t, withData) {

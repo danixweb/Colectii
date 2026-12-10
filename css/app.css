@@ -624,3 +624,27 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .sheet-row { display: flex; align-items: center; }
 .sheet-row .sheet-item { flex: 1; min-width: 0; }
 .sheet-aside { flex: none; color: var(--muted); }
+
+/* Cardurile colecțiilor (E9.8) și totalurile pe cardul tabelului (E9.9) */
+.colgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+.colcard { --cc: var(--surface); --ci: var(--text); position: relative; min-height: 112px; padding: 10px 6px 12px 14px; border-radius: 16px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--cc) 100%, #fff 8%), var(--cc)); color: var(--ci);
+  border: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; cursor: pointer; overflow: hidden; }
+.colcard.clr { border-color: transparent; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+.colcard:active { filter: brightness(1.1); }
+.colcard .cc-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.colcard .cc-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--ci) 14%, transparent); }
+.colcard .cc-menu { color: inherit; }
+.colcard .cc-ttl { font-weight: 600; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; padding-right: 8px; }
+.colcard .cc-sub { font-size: 12.5px; opacity: .8; }
+.colcard.preview { min-height: 0; padding: 12px 14px; cursor: default; margin-bottom: 8px; }
+.settings .row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.cardtot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12px; }
+.cardtot .trow { padding: 1px 0; column-gap: 8px; }
+.cardtot .trow + .trow { border-top: 0; }
+.cardtot .tname { opacity: .75; }
+.cardtot small { font-size: 10.5px; opacity: .7; margin-right: 3px; }
+.cardtot b { font-weight: 600; }
+.cardtot-edit .ct-field { padding: 8px 10px; border-radius: 10px; background: var(--surface2); display: flex; flex-direction: column; gap: 6px; }
+.cardtot-edit .ct-name { font-weight: 600; }
+.cardtot-edit .ct-field:not(.on) .ct-name { opacity: .8; }

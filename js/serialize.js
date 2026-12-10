@@ -49,6 +49,7 @@ function tableStructure(t) {
     ...(t.forms?.length ? { forms: t.forms } : {}),
     ...(t.defForm ? { defForm: t.defForm } : {}),
     ...(t.shareTpl?.length ? { shareTpl: t.shareTpl } : {}),
+    ...(t.card ? { card: t.card } : {}),
   };
 }
 

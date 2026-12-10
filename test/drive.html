@@ -158,18 +158,22 @@ try {
   ok(e && /internet|răspunde/.test(e.message), 'fără rețea: ' + e?.message);
   // fără Client ID: aplicația nu e configurată
   gd.setBackend(null);
-  ok(!gd.isConfigured(), 'fără Client ID: Drive nu e configurat');
-  e = await errOf(() => gd.getToken());
-  ok(e?.code === 'config' || e?.code === 'offline', 'fără Client ID: mesaj clar');
+  const cfg = (await import('../js/config.js')).GOOGLE_CLIENT_ID;
+  ok(gd.clientId() === cfg && gd.isConfigured() === !!cfg, 'Client ID-ul din config.js: ' + (cfg ? 'setat' : 'lipsă'));
+  gd.setClientId('test-123.apps.googleusercontent.com');
+  ok(gd.clientId() === 'test-123.apps.googleusercontent.com' && gd.isConfigured(), 'Client ID-ul din aplicație are prioritate');
+  gd.setClientId('');
+  ok(gd.clientId() === cfg, 'fără Client ID în aplicație se folosește cel din config.js');
+  if (!cfg) { e = await errOf(() => gd.getToken()); ok(e?.code === 'config' || e?.code === 'offline', 'fără Client ID: mesaj clar'); }
   // ---- ecranul Colecții: meniu și data ultimei copii
   const fr = document.createElement('iframe');
   fr.style.cssText = 'width:420px;height:900px';
   document.body.append(fr);
   fr.src = '../index.html?' + Math.random() + '#/';
-  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#view .card'); i++) await wait(150);
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#view .colcard'); i++) await wait(150);
   await wait(400);
   const d = fr.contentDocument;
-  const subs = [...d.querySelectorAll('#view .card .sub')].map(x => x.textContent);
+  const subs = [...d.querySelectorAll('#view .colcard .cc-sub')].map(x => x.textContent);
   ok(subs.some(x => /Drive: \d\d\.\d\d\.\d{4}/.test(x)), 'cardul colecției arată data copiei din Drive');
   d.querySelector('#topActions button')?.click(); await wait(300);
   ok([...d.querySelectorAll('.sheet-item')].some(b => b.textContent === 'Google Drive…'), 'meniul Colecții: Google Drive…');
