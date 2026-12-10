@@ -579,3 +579,12 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 #print.pp .pp-page { position: relative; overflow: hidden; break-after: page; page-break-after: always; }
 #print.pp .pp-page:last-child { break-after: auto; page-break-after: auto; }
 #print.pp img { display: block; }
+
+/* Google Drive (E8) */
+.drive-prog { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface2); color: var(--text); box-shadow: 0 4px 16px rgba(0,0,0,.4); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.drive-prog b { display: block; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 25%, transparent); overflow: hidden; }
+.drive-prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.drive-banner { display: flex; align-items: center; gap: 10px; }
+.drive-set .row-btns { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
+.drive-set .swrow { padding: 6px 0; }

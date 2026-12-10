@@ -12,6 +12,7 @@ import { uid, uniqueName } from './format.js';
 import { duplicateCollection, duplicateTable, moveTable } from './serialize.js';
 import { migrateImages } from './media.js';
 import { changeMaster, isUnlocked, lock } from './crypto.js';
+import * as backup from './backup.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -22,17 +23,21 @@ async function screenColectii(ctx, el) {
     icon: 'more', label: 'Meniu', run: () => sheet('Colecții', [
       { label: 'Deschide structură…', icon: 'folder', run: () => files.openStructure() },
       { label: 'Deschide date…', icon: 'upload', run: () => files.openData() },
+      { label: 'Google Drive…', icon: 'cloud', run: () => backup.driveMenu() },
       { label: 'Despre aplicație', icon: 'info', run: about },
     ]),
   }]);
   const cols = (await db.listColectii()).sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+  const banner = backup.autoBanner();
+  if (banner) el.append(banner);
   if (!cols.length) {
     el.append(emptyState('Nicio colecție încă',
       'O colecție este o bază de date cu unul sau mai multe tabele. Apasă + pentru a crea una sau deschide o structură salvată din meniul ⋮.'));
   }
   for (const c of cols) {
     const n = (await db.listTabele(c.id)).filter(t => !t.parentTid).length; // subtabelele nu se numără
-    el.append(listItem({ title: c.name, sub: plural(n, 'tabel', 'tabele'), ic: 'db', onclick: () => go('#/c/' + c.id), menu: () => colMenu(c) }));
+    const lb = backup.lastBackup(c.id);
+    el.append(listItem({ title: c.name, sub: plural(n, 'tabel', 'tabele') + (lb ? ' · Drive: ' + backup.fmtWhen(lb) : ''), ic: 'db', onclick: () => go('#/c/' + c.id), menu: () => colMenu(c) }));
   }
   el.append(fab(async () => {
     const name = await promptBox('Colecție nouă', '', { placeholder: 'Nume colecție', okLabel: 'Creează' });
@@ -48,6 +53,8 @@ function colMenu(c) {
     { label: 'Salvează structura (fișier)', icon: 'save', run: () => files.saveStructure(c) },
     { label: 'Salvează datele (fișier)', icon: 'download', run: () => files.saveData(c) },
     { label: 'Încarcă date în colecție…', icon: 'upload', run: () => files.openData(c.id) },
+    { label: 'Salvează în Google Drive', icon: 'cloud', run: () => backup.saveToDrive(c) },
+    { label: 'Restaurează din Google Drive…', icon: 'download', run: () => backup.restoreFromDrive(c.id) },
     { label: 'Importă tabel din CSV…', icon: 'table', run: () => startCsvImport(c.id) },
     { label: 'Redenumește', icon: 'edit', run: () => renameColectie(c) },
     { label: 'Duplică structura', icon: 'copy', run: () => duplicateColectie(c) },
@@ -191,8 +198,8 @@ async function deleteTabel(t, n) {
 }
 
 function about() {
-  return alertBox('Colecții – baze de date simple, direct pe telefon. Datele sunt păstrate doar pe acest dispozitiv; '
-    + 'folosește „Salvează datele” din meniul colecției pentru copii de siguranță.', 'Despre');
+  return alertBox('Colecții – baze de date simple, direct pe telefon. Datele sunt păstrate pe acest dispozitiv; '
+    + 'pentru copii de siguranță folosește Google Drive (meniul ⋮ → Google Drive) sau „Salvează datele” din meniul colecției.', 'Despre');
 }
 
 // ================= Pornire =================
@@ -232,6 +239,7 @@ start([
 ]);
 
 db.requestPersist();
+backup.startAuto(); // copia automată în Google Drive (dacă e pornită)
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW:', e));

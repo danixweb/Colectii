@@ -1,0 +1,183 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test Google Drive</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Test E8: salvare / restaurare în Google Drive, cu un Drive simulat (fără rețea și fără cont Google).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// ---- Drive simulat: doar cererile folosite de gdrive.js
+const files = new Map(); let nid = 0; const sessions = new Map();
+let calls = { put: 0, multipart: 0 }, failNext = null;
+const J = (o, status = 200, headers = {}) => new Response(o == null ? null : JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+const pick = f => ({ id: f.id, name: f.name, size: String(f.content?.size ?? 0), createdTime: f.createdTime, modifiedTime: f.createdTime, appProperties: f.appProperties, mimeType: f.mimeType });
+let clock = 0;
+const mk = meta => { const f = { id: 'f' + (++nid), createdTime: new Date(Date.UTC(2026, 0, 1, 0, 0, ++clock)).toISOString(), ...meta }; files.set(f.id, f); return f; };
+function match(f, q) {
+  if (/trashed=false/.test(q) && f.trashed) return false;
+  const name = q.match(/name='([^']*)'/); if (name && f.name !== name[1]) return false;
+  if (/mimeType='application\/vnd.google-apps.folder'/.test(q) && f.mimeType !== 'application/vnd.google-apps.folder') return false;
+  const par = q.match(/'([^']+)' in parents/); if (par && !(f.parents || []).includes(par[1])) return false;
+  for (const [, k, v] of q.matchAll(/key='([^']+)' and value='([^']*)'/g)) if (f.appProperties?.[k] !== v) return false;
+  return true;
+}
+async function fakeFetch(url, opts = {}) {
+  if (failNext) { const f = failNext; failNext = null; return f(); }
+  const u = new URL(url), m = opts.method || 'GET';
+  if (!/^Bearer /.test(opts.headers?.Authorization || '')) return J({ error: { status: 'UNAUTHENTICATED' } }, 401);
+  if (u.pathname === '/drive/v3/files' && m === 'GET') {
+    const q = u.searchParams.get('q');
+    return J({ files: [...files.values()].filter(f => match(f, q)).map(pick) });
+  }
+  if (u.pathname === '/drive/v3/files' && m === 'POST') return J(pick(mk(JSON.parse(opts.body))));
+  if (u.pathname === '/upload/drive/v3/files' && u.searchParams.get('uploadType') === 'multipart') {
+    calls.multipart++;
+    const b = opts.headers['Content-Type'].split('boundary=')[1];
+    const raw = new Uint8Array(await opts.body.arrayBuffer());
+    const txt = new TextDecoder().decode(raw);
+    const parts = txt.split('--' + b);
+    const meta = JSON.parse(parts[1].split('\r\n\r\n')[1].trim());
+    const body = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, '');
+    return J(pick(mk({ ...meta, content: new Blob([body]) })));
+  }
+  if (u.pathname === '/upload/drive/v3/files' && u.searchParams.get('uploadType') === 'resumable') {
+    const sid = 's' + Math.random().toString(36).slice(2);
+    sessions.set(sid, { meta: JSON.parse(opts.body), parts: [], total: Number(opts.headers['X-Upload-Content-Length']) });
+    return new Response(null, { status: 200, headers: { Location: 'https://www.googleapis.com/upload/drive/v3/session?sid=' + sid } });
+  }
+  if (u.pathname === '/upload/drive/v3/session' && m === 'PUT') {
+    calls.put++;
+    const s = sessions.get(u.searchParams.get('sid'));
+    const [, a, z, tot] = opts.headers['Content-Range'].match(/bytes (\d+)-(\d+)\/(\d+)/);
+    s.parts.push(opts.body);
+    if (Number(z) + 1 < Number(tot)) return new Response(null, { status: 308, headers: { Range: `bytes=0-${z}` } });
+    return J(pick(mk({ ...s.meta, content: new Blob(s.parts) })));
+  }
+  const id = decodeURIComponent(u.pathname.split('/').pop());
+  const f = files.get(id);
+  if (!f) return J({ error: { errors: [{ reason: 'notFound' }] } }, 404);
+  if (m === 'DELETE') { files.delete(id); return new Response(null, { status: 204 }); }
+  if (u.searchParams.get('alt') === 'media') return new Response(f.content);
+  return J(pick(f));
+}
+const backups = () => [...files.values()].filter(f => f.appProperties?.colectii === 'backup');
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const CR = await import('../js/crypto.js');
+  const gd = await import('../js/gdrive.js');
+  const B = await import('../js/backup.js');
+  const SER = await import('../js/serialize.js');
+  const { resolveRef } = await import('../js/tableref.js');
+  const F = o => Fm.normField(o);
+  gd.setBackend({ fetch: fakeFetch });
+  await db.saveColectie({ id: 'A', name: 'Acasă', created: 1 });
+  await db.saveColectie({ id: 'B', name: 'Birou', created: 2 });
+  await CR.setupMaster('A', 'unu1');
+  await db.saveTabel({ id: 'T', colectieId: 'A', name: 'Cărți', order: 0, fields: [
+    F({ id: 'n', name: 'Titlu', type: 'text' }), F({ id: 'pw', name: 'Parolă', type: 'password' }), F({ id: 'p', name: 'Copertă', type: 'photo' }),
+    F({ id: 's', name: 'Note', type: 'subtable', sub: { tid: 'S' } }),
+  ] });
+  await db.saveTabel({ id: 'S', colectieId: 'A', name: 'Note', parentTid: 'T', order: 0, fields: [F({ id: 'e', name: 'Notă', type: 'text' })] });
+  await db.saveTabel({ id: 'X', colectieId: 'B', name: 'Împrumuturi', order: 0, fields: [F({ id: 'c', name: 'Carte', type: 'text', lookup: { on: true, tid: 'T', fid: 'n', cid: 'A', names: { col: 'Acasă', tab: 'Cărți', field: 'Titlu' } } })] });
+  const big = new Uint8Array(700 * 1024); for (let i = 0; i < big.length; i++) big[i] = (i * 31) & 255;
+  await db.saveFile({ id: 'img1', tabelId: 'T', recId: 'r1', fid: 'p', blob: new Blob([big], { type: 'image/jpeg' }), mime: 'image/jpeg', created: 1 });
+  await db.saveInregMany([
+    { id: 'r1', tabelId: 'T', seq: 1, data: { n: 'Ion', pw: await CR.encryptText('A', 'secret!'), p: ['img1'] } },
+    { id: 'r2', tabelId: 'T', seq: 2, data: { n: 'Baltagul' } },
+    { id: 'k1', tabelId: 'S', pid: 'r1', seq: 1, data: { e: 'citită' } },
+  ]);
+  // ---- salvare (fișier mare -> „resumable” pe bucăți)
+  gd.setBackend({ fetch: fakeFetch, simpleMax: 64 * 1024, chunk: 256 * 1024 });
+  let prog = [];
+  const r1 = await B.backupCollection(await db.getColectie('A'), { onProgress: f => prog.push(f) });
+  const folders = [...files.values()].filter(f => f.mimeType === 'application/vnd.google-apps.folder');
+  ok(folders.length === 1 && folders[0].name === 'Colecții (aplicație)', 'dosarul aplicației creat în Drive');
+  ok(r1.uploaded && backups().length === 1 && backups()[0].parents[0] === folders[0].id && /^Acasă\.colectie\.\d{4}-\d\d-\d\d \d\d-\d\d\.json$/.test(backups()[0].name), 'copia: ' + backups()[0]?.name);
+  ok(calls.put >= 4 && prog.at(-1) === 1, `fișier mare încărcat pe bucăți (${calls.put} bucăți, progres până la 100%)`);
+  ok(backups()[0].appProperties.cid === 'A' && backups()[0].appProperties.nrec === '3', 'copia are colecția și numărul de înregistrări');
+  ok(B.lastBackup('A') > 0, 'data ultimei copii e reținută');
+  // ---- fișiere mici: o singură cerere; se păstrează ultimele N copii
+  gd.setBackend({ fetch: fakeFetch });
+  localStorage.setItem('colectii.drive', JSON.stringify({ ...B.settings(), keep: 2 }));
+  await B.backupCollection(await db.getColectie('A'));
+  await B.backupCollection(await db.getColectie('A'));
+  await B.backupCollection(await db.getColectie('B'));
+  ok(calls.multipart === 3, 'fișierele mici se încarcă într-o singură cerere');
+  ok(backups().filter(f => f.appProperties.cid === 'A').length === 2 && backups().filter(f => f.appProperties.cid === 'B').length === 1, 'se păstrează doar ultimele 2 copii ale colecției (celelalte colecții neatinse)');
+  // ---- backup automat: doar dacă s-a schimbat ceva și a trecut intervalul
+  const s = B.settings();
+  localStorage.setItem('colectii.drive', JSON.stringify({ ...s, auto: true, hours: 6, last: { A: { ...s.last.A, t: 1, checked: 1 }, B: { ...s.last.B, t: 1, checked: 1 } } }));
+  const n0 = backups().length;
+  let ar = await B.autoBackup();
+  ok(ar?.n === 0 && backups().length === n0, 'automat: nimic schimbat -> nicio copie nouă');
+  ar = await B.autoBackup();
+  ok(ar?.n === 0, 'automat: intervalul nu a trecut -> nu se verifică din nou');
+  const r2 = await db.getInreg('r2'); r2.data.n = 'Baltagul (ed. 2)'; await db.saveInreg(r2);
+  const s2 = B.settings(); s2.last.A.checked = 1; s2.last.A.t = 1; localStorage.setItem('colectii.drive', JSON.stringify(s2));
+  ar = await B.autoBackup();
+  ok(ar?.n === 1 && backups().filter(f => f.appProperties.cid === 'A').length === 2, 'automat: colecția schimbată se salvează (păstrând ultimele 2)');
+  // ---- restaurare ca colecție nouă
+  const latest = backups().filter(f => f.appProperties.cid === 'A').sort((a, b) => b.createdTime.localeCompare(a.createdTime))[0];
+  const j = JSON.parse(await gd.downloadText(latest.id));
+  const { c: nc, nRec } = await SER.createCollection(j);
+  const ntabs = await db.listTabele(nc.id);
+  const nT = ntabs.find(t => !t.parentTid), nS = ntabs.find(t => t.parentTid);
+  const nrecs = await db.listInreg(nT.id);
+  const nr1 = nrecs.find(r => r.data.n === 'Ion');
+  ok(nc.name === 'Acasă (2)' && nRec === 3 && nrecs.length === 2 && (await db.listInreg(nS.id))[0].pid === nr1.id, 'restaurare ca colecție nouă (cu subtabel)');
+  const img = await db.getFile(nr1.data.p[0]);
+  const same = img && new Uint8Array(await img.blob.arrayBuffer()).every((v, i) => v === big[i]) && img.blob.size === big.length;
+  ok(same, 'imaginea restaurată e identică (700 KB)');
+  await CR.unlock(nc.id, 'unu1');
+  ok((await CR.decryptValue(nc.id, nr1.data.pw)) === 'secret!', 'parola rămâne criptată și se deschide cu parola principală');
+  // ---- restaurare peste colecția existentă (înlocuire)
+  r2.data.n = 'Modificat local'; await db.saveInreg(r2);
+  await db.saveInregMany([{ id: 'r3', tabelId: 'T', seq: 3, data: { n: 'În plus' } }]);
+  CR.lock('A');
+  const { c: rc } = await SER.replaceCollection(j, 'A');
+  const atabs = await db.listTabele('A');
+  const aT = atabs.find(t => !t.parentTid);
+  const arecs = await db.listInreg(aT.id);
+  ok(rc.id === 'A' && rc.name === 'Acasă' && atabs.length === 2 && arecs.length === 2 && arecs.some(r => r.data.n === 'Baltagul (ed. 2)') && !arecs.some(r => r.data.n === 'În plus'), 'înlocuire: aceeași colecție, datele din copie');
+  ok(!(await db.listColectii()).some(c => /restaurare/.test(c.name)) && (await db.listInreg('T')).length === 0, 'nu rămân colecții sau tabele vechi');
+  const xl = (await db.getTabel('X')).fields[0].lookup;
+  ok(xl.tid === aT.id && (await resolveRef(xl))?.t.id === aT.id, 'tabelul din altă colecție care lua valori găsește tabelul restaurat');
+  await CR.unlock('A', 'unu1');
+  ok((await CR.decryptValue('A', arecs.find(r => r.data.n === 'Ion').data.pw)) === 'secret!', 'parolele restaurate se deschid');
+  // ---- erori clare
+  const errOf = async (f) => { try { await f(); return null; } catch (e) { return e; } };
+  failNext = () => J({ error: { errors: [{ reason: 'storageQuotaExceeded' }] } }, 403);
+  let e = await errOf(() => B.backupCollection(rc));
+  ok(e?.code === 'quota' && /plin/.test(e.message), 'spațiu plin: ' + e?.message);
+  failNext = () => J({ error: { errors: [{ reason: 'insufficientPermissions' }] } }, 403);
+  e = await errOf(() => gd.listFiles());
+  ok(e?.code === 'denied', 'permisiune refuzată: ' + e?.message);
+  failNext = () => { throw new TypeError('Failed to fetch'); };
+  e = await errOf(() => gd.listFiles());
+  ok(e && /internet|răspunde/.test(e.message), 'fără rețea: ' + e?.message);
+  // fără Client ID: aplicația nu e configurată
+  gd.setBackend(null);
+  ok(!gd.isConfigured(), 'fără Client ID: Drive nu e configurat');
+  e = await errOf(() => gd.getToken());
+  ok(e?.code === 'config' || e?.code === 'offline', 'fără Client ID: mesaj clar');
+  // ---- ecranul Colecții: meniu și data ultimei copii
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#view .card'); i++) await wait(150);
+  await wait(400);
+  const d = fr.contentDocument;
+  const subs = [...d.querySelectorAll('#view .card .sub')].map(x => x.textContent);
+  ok(subs.some(x => /Drive: \d\d\.\d\d\.\d{4}/.test(x)), 'cardul colecției arată data copiei din Drive');
+  d.querySelector('#topActions button')?.click(); await wait(300);
+  ok([...d.querySelectorAll('.sheet-item')].some(b => b.textContent === 'Google Drive…'), 'meniul Colecții: Google Drive…');
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Google Drive…')?.click(); await wait(400);
+  const items = [...d.querySelectorAll('.sheet-item')].map(b => b.textContent);
+  ok(items.includes('Salvează toate colecțiile în Drive') && items.includes('Restaurează din Drive…') && items.includes('Setări Google Drive…'), 'meniul Google Drive');
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Setări Google Drive…')?.click(); await wait(400);
+  ok(/Setări Google Drive/.test(d.querySelector('.modal-title')?.textContent || '') && d.querySelectorAll('.drive-set select').length === 2, 'setările: copie automată, interval, copii păstrate');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

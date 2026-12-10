@@ -9,7 +9,7 @@
 import * as db from './db.js';
 import { normTable, remapLookups } from './fields.js';
 import { allTables, fillRefNames } from './tableref.js';
-import { recrypt } from './crypto.js';
+import { recrypt, lock } from './crypto.js';
 import { uid, norm, uniqueName } from './format.js';
 import { needMigration, migrateImages, copyImages } from './media.js';
 
@@ -163,6 +163,41 @@ export async function createCollection(j, { name = null, withData = hasData(j) }
     await migrateImages();
   }
   return { c, idMap, nRec };
+}
+
+// Înlocuiește colecția cid cu cea din JSON (complet), păstrându-i id-ul și numele (restaurare dintr-o copie).
+// Întâi se scrie colecția nouă; doar după aceea se șterge cea veche, deci o eroare la scriere nu pierde nimic.
+// Tabelele din alte colecții care luau valori din tabelele restaurate trec pe noile tabele.
+// -> { c, nRec }
+export async function replaceCollection(j, cid) {
+  const old = await db.getColectie(cid);
+  if (!old) return createCollection(j);
+  const oldIds = new Set((await db.listTabele(cid)).map(t => t.id));
+  const { c: tmp, idMap, nRec } = await createCollection(j, { name: old.name + ' (restaurare)' });
+  await db.deleteColectie(cid);
+  for (const t of await db.listTabele(tmp.id)) {
+    t.colectieId = cid;
+    for (const f of t.fields) if (f.lookup?.cid === tmp.id) f.lookup.cid = cid;
+    await db.saveTabel(t);
+  }
+  await db.deleteColectie(tmp.id); // nu mai are tabele: se șterge doar înregistrarea colecției
+  const c = { ...old, id: cid, name: old.name };
+  if (tmp.crypto) c.crypto = tmp.crypto; else delete c.crypto;
+  await db.saveColectie(c);
+  lock(cid); // cheia veche (dacă era deblocată) nu mai e valabilă pentru parolele restaurate
+  // legăturile din celelalte colecții (id-urile din fișier sunt cele vechi, dacă e o copie a acestei colecții)
+  for (const o of await db.listColectii()) {
+    if (o.id === cid) continue;
+    for (const t of await db.listTabele(o.id)) {
+      let ch = false;
+      for (const f of t.fields) {
+        const l = f.lookup;
+        if (l?.tid && oldIds.has(l.tid) && idMap[l.tid]) { l.tid = idMap[l.tid]; l.cid = cid; ch = true; }
+      }
+      if (ch) await db.saveTabel(t);
+    }
+  }
+  return { c, nRec };
 }
 
 // Încarcă datele din JSON (date sau complet) într-o colecție existentă.
