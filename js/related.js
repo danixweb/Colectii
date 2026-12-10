@@ -1,10 +1,10 @@
 // Valori asociate: pentru un câmp „din alt tabel” (ex. Client, cu valori din Persoane › Nume) se pot afișa
 // și alte câmpuri ale înregistrării găsite în tabelul sursă (ex. Telefon, Adresa).
 // Fiecare valoare asociată e un câmp virtual, doar pentru afișare, cu id-ul „idCâmp>idCâmpSursă”.
-import * as db from './db.js';
 import { cache } from './state.js';
 import { getVal, isEmpty, can, lookupTexts } from './fields.js';
 import { norm } from './format.js';
+import { resolveRef, sourceRecords } from './tableref.js';
 
 const MEDIA = ['photo', 'signature'];
 export const relId = (fid, sid) => `${fid}>${sid}`;
@@ -14,13 +14,11 @@ export const isRelId = id => String(id).includes('>');
 // -> [{ f, st, sf, fields }]
 export async function relSources(t) {
   const out = [];
-  const tabs = {};
   for (const f of t.fields) {
     const L = f.lookup;
-    if (!L?.on || !L.tid || !can.lookup(f.type)) continue;
-    if (!(L.tid in tabs)) tabs[L.tid] = await db.getTabel(L.tid) || null;
-    const st = tabs[L.tid];
-    const sf = st?.fields.find(x => x.id === L.fid);
+    if (!L?.on || (!L.tid && !L.names) || !can.lookup(f.type)) continue;
+    const res = await resolveRef(L); // tabelul sursă poate fi din orice colecție
+    const st = res?.t, sf = res?.f;
     if (!st || !sf) continue;
     out.push({ f, st, sf, fields: st.fields.filter(x => !MEDIA.includes(x.type) && x.id !== sf.id) });
   }
@@ -36,7 +34,7 @@ export async function relFields(t, ids) {
   for (const src of await relSources(t)) {
     const chosen = src.fields.filter(x => want.has(relId(src.f.id, x.id)));
     if (!chosen.length) continue;
-    const recs = src.st.id === cache.tid ? cache.records : await db.listInreg(src.st.id);
+    const recs = await sourceRecords(src.st, cache);
     // valoarea câmpului sursă (ca text) -> prima înregistrare găsită
     const index = new Map();
     for (const r of recs) for (const s of lookupTexts(src.sf, getVal(src.st, r, src.sf))) if (!index.has(norm(s))) index.set(norm(s), r);

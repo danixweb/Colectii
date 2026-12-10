@@ -1,5 +1,6 @@
 // Lista de înregistrări (căutare, filtre, sortare, totaluri) și formularul de completare.
 import * as db from './db.js';
+import { resolveRef, sourceRecords, allTables, tableLabel } from './tableref.js';
 import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState } from './ui.js';
 import { go, replace, goBack, render as rerender, setHashSilently } from './nav.js';
 import { state, cache, loadTable, viewState } from './state.js';
@@ -613,17 +614,16 @@ async function quickEdit(t, rec, f) {
 // Valorile pentru câmpurile „din alt tabel”: fid -> { values, combo, strict, source }
 async function loadLookups(t) {
   const out = {};
-  const tables = {};
+  const recsOf = {};
+  let all = null;
   for (const f of t.fields) {
     const L = f.lookup;
-    if (!L?.on || !L.tid || !can.lookup(f.type)) continue;
-    if (!tables[L.tid]) {
-      const st = await db.getTabel(L.tid);
-      tables[L.tid] = st ? { t: st, recs: st.id === t.id ? cache.records : await db.listInreg(st.id) } : null;
-    }
-    const src = tables[L.tid];
-    const sf = src?.t.fields.find(x => x.id === L.fid);
-    const source = src ? `${src.t.name} › ${sf?.name || '?'}` : 'tabel șters';
+    if (!L?.on || (!L.tid && !L.names) || !can.lookup(f.type)) continue;
+    all = all || await allTables();
+    const res = await resolveRef(L, all); // după id sau, dacă lipsește, după numele colecției / tabelului
+    const src = res ? { t: res.t, recs: recsOf[res.t.id] || (recsOf[res.t.id] = await sourceRecords(res.t, cache)) } : null;
+    const sf = res?.f;
+    const source = src ? `${tableLabel(src.t, t.colectieId, all)} › ${sf?.name || '?'}` : 'tabel șters';
     const seen = new Map();
     if (sf) {
       for (const r of src.recs) {

@@ -21,6 +21,8 @@
 | 9 | Subtabel legat de înregistrarea master | E3 |
 | 10 | Editor de formular tip grilă (ecran + tipărire) | E4, E5 |
 | 11 | Salvare colecții în Google Drive | E8 |
+| + | Datele se operează ca acum sau în formularele create pentru tabel | E4.0, E4.6 |
+| + | Grupe de proprietăți retractabile în ecranul câmpului | E1.0 |
 
 ## Decizii luate (10.12.2026)
 
@@ -57,7 +59,7 @@ Scop: toate cerințele noi folosesc aceleași piese, ca să nu revenim pe acelea
   - tabel: `parentTid`, `link: [{ pf, cf }]` (subtabel), `forms: [{ id, name, kind: 'screen'|'print', ... }]` (formulare create), `defForm` (formularul implicit; gol = automat), `shareTpl` (există)
   - colecție: `crypto: { salt, check }` (parola principală)
   - funcție unică `migrateTable(t)` apelată la citirea din baza de date și din fișiere: convertește `list` / `lookup` vechi în `choice`, `lookup.show` în noua formă etc.
-- [ ] **E0.3 Referință la orice tabel din orice colecție** (modul nou `tableref.js`)
+- [x] **E0.3 Referință la orice tabel din orice colecție** (modul nou `tableref.js`) – *făcut pentru „Valori din alt tabel” și valorile asociate: alegerea tabelului din toate colecțiile (grupate pe colecții, colecția curentă prima), regăsire după id sau după nume, numele salvate în fișierul de structură; testat în `test/tableref.html` (inclusiv ecranele aplicației). Selectorul e o listă cu grupe per colecție (pe telefon apare ca listă nativă); dialogul cu căutare se adaugă dacă vor fi multe tabele. Câmpurile Alegere (E1) îl folosesc direct.*
   - `tref = { cid, tid, fid }` + numele (`names: { col, tab, field }`) pentru refacerea legăturii după deschiderea unui fișier, când id-urile se schimbă.
   - selector comun „Colecție › Tabel › Câmp” (dialog cu căutare), folosit peste tot unde se alege un tabel extern: sursa câmpurilor Alegere, valorile asociate, (mai târziu) sursa subformularului.
   - `resolveTref`, `loadSourceValues(tref)` cu cache pe sesiune; înlocuiește `otherTabs` din `design.js`, `loadLookups` din `records.js` și `relSources` din `related.js`.
@@ -73,6 +75,9 @@ Scop: toate cerințele noi folosesc aceleași piese, ca să nu revenim pe acelea
 ## Faza E1 – Tipuri noi de câmpuri (cerințele 1 și 3)
 
 Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișare, citire, `can.*`, totaluri) · `inputs.js` (control) · `design.js` (proprietăți) · `records.js` (filtre, sortare, căutare, editare din listă) · `export.js` (CSV, Excel, WhatsApp) · `pdf.js` (text) · `csv.js` (detectare la import) · `formula.js` (folosire în formule) · `rules.js` (culori).
+
+**Ecranul proprietăților câmpului**
+- [ ] E1.0 **Grupe de proprietăți retractabile** (cerință adăugată): fiecare grupă din ecranul câmpului (titlurile scrise cu albastru: Afișare, Reguli, Alege din listă, Valori din alt tabel, Totaluri, Culori…) se strânge / desface la atingerea titlului, cu săgeată. Grupele care au ceva setat arată un rezumat scurt lângă titlu (ex. „Necesar, unic”). Starea deschis / închis se reține pe telefon pentru fiecare grupă; butoane „Desfă tot / Strânge tot”. Se face înaintea grupelor noi din E1, ca toate să folosească aceeași componentă (`sec()` din `design.js`).
 
 **Alegere (simplă / multiplă)**
 - [ ] E1.1 Tipul `choice` în grupul „Alegere”; în design: sursa (Listă proprie / Din alt tabel → selectorul E0.3), Simplă / Multiplă, Afișare, Orientare, Permite valori noi, Doar valori existente, Tip valoare (text / număr – pentru totaluri).

@@ -1,0 +1,74 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test tableref</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test E0.3: surse „din alt tabel” din orice colecție (regăsire după id și după nume), plus ecranele aplicației.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  const db = await import('../js/db.js');
+  const { normField, remapLookups } = await import('../js/fields.js');
+  const tr = await import('../js/tableref.js');
+  const { listRelated } = await import('../js/related.js');
+  // C1: Persoane (Nume, Oraș); C2: Comenzi (Client din C1 › Persoane › Nume, cu Oraș asociat)
+  await db.saveColectie({ id: 'C1', name: 'Agenda', created: 1 });
+  await db.saveColectie({ id: 'C2', name: 'Vânzări', created: 2 });
+  await db.saveTabel({ id: 'TP', colectieId: 'C1', name: 'Persoane', order: 0, fields: [
+    normField({ id: 'fn', name: 'Nume', type: 'text' }), normField({ id: 'fo', name: 'Oraș', type: 'text' })] });
+  await db.saveInregMany([{ id: 'p1', tabelId: 'TP', data: { fn: 'Ana', fo: 'Cluj' }, seq: 1 }, { id: 'p2', tabelId: 'TP', data: { fn: 'Dan', fo: 'Iași' }, seq: 2 }]);
+  const client = normField({ id: 'fc', name: 'Client', type: 'text', lookup: { on: true, tid: 'TP', fid: 'fn', show: ['fo'] } });
+  await db.saveTabel({ id: 'TC', colectieId: 'C2', name: 'Comenzi', order: 0, fields: [client, normField({ id: 'fs', name: 'Suma', type: 'decimal' })] });
+  await db.saveInregMany([{ id: 'c1', tabelId: 'TC', data: { fc: 'Dan', fs: 10 }, seq: 1 }]);
+
+  const all = await tr.allTables();
+  ok(all.length === 2 && all.find(x => x.c.id === 'C1').tabs[0].id === 'TP', 'allTables listează toate colecțiile cu tabelele lor');
+  let r = await tr.resolveRef({ tid: 'TP', fid: 'fn' });
+  ok(r?.t.id === 'TP' && r.f.id === 'fn', 'resolveRef după id');
+  r = await tr.resolveRef({ tid: 'lipsa', fid: 'lipsa', names: { col: 'agenda', tab: 'PERSOANE', field: 'oraș' } });
+  ok(r?.t.id === 'TP' && r.f.id === 'fo', 'resolveRef după nume (id-uri schimbate, fără diferență de majuscule)');
+  ok((await tr.resolveRef({ tid: 'lipsa', names: { col: 'Altă', tab: 'Persoane' } })) === null, 'resolveRef: colecție greșită → null');
+  const ref = { tid: 'TP', fid: 'fn' };
+  await tr.fillRefNames(ref, all);
+  ok(ref.cid === 'C1' && ref.names.col === 'Agenda' && ref.names.tab === 'Persoane' && ref.names.field === 'Nume', 'fillRefNames completează colecția și numele');
+  ok(tr.tableLabel(all[0].tabs[0], 'C2', all) === 'Agenda › Persoane' && tr.tableLabel(all[0].tabs[0], 'C1', all) === 'Persoane', 'tableLabel arată colecția doar pentru altă colecție');
+  const sel = tr.tableSelect(all, 'TP', 'C2', () => {}, 'TC');
+  const groups = [...sel.querySelectorAll('optgroup')].map(g => g.label);
+  ok(groups.length === 1 && groups[0] === 'Agenda', 'tableSelect: grup per colecție, fără tabelul însuși (Vânzări rămâne fără tabele)');
+  ok(sel.value === 'TP', 'tableSelect: valoarea curentă e aleasă');
+  const t2 = await db.getTabel('TC');
+  const rel = await listRelated(t2);
+  const vf = rel.get('fc')?.[0];
+  ok(vf && vf.relGet({ data: { fc: 'Dan' } }) === 'Iași', 'valori asociate din altă colecție');
+  const copy = [structuredClone(t2)]; copy[0].fields[0].lookup.names = { col: 'X', tab: 'Y' }; copy[0].fields[0].lookup.cid = 'C9';
+  remapLookups(copy, { TP: 'TP2' });
+  ok(copy[0].fields[0].lookup.tid === 'TP2' && copy[0].fields[0].lookup.names === null && copy[0].fields[0].lookup.cid === '', 'remapLookups trece pe id nou și șterge numele vechi');
+
+  // ecranele aplicației, într-un iframe (fără erori, sursa din altă colecție apare)
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:800px';
+  document.body.append(fr);
+  const screen = async (hash, check) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    let txt = '';
+    for (let i = 0; i < 40; i++) {
+      await wait(150);
+      const d = fr.contentDocument;
+      txt = d?.getElementById('view')?.innerText || '';
+      if (txt && check(d)) return { d, txt };
+    }
+    return { d: fr.contentDocument, txt, timeout: true };
+  };
+  let s = await screen('#/t/TC/camp/fc', d => d.querySelector('optgroup'));
+  ok(!s.timeout && !s.txt.includes('A apărut o eroare'), 'ecranul câmpului se deschide');
+  ok([...s.d.querySelectorAll('optgroup')].some(g => g.label === 'Agenda'), 'câmpul: tabelele altei colecții apar în listă');
+  ok(s.d.body.innerText.includes('Agenda › Persoane › Nume'), 'câmpul: sursa arată colecția');
+  s = await screen('#/t/TC/design', d => d.querySelector('.flist'));
+  ok(!s.timeout && s.txt.includes('Agenda › Persoane'), 'design: sursa din altă colecție în descrierea câmpului');
+  s = await screen('#/t/TC/r/c1', d => d.querySelector('.form'));
+  ok(!s.timeout && !s.txt.includes('A apărut o eroare'), 'formularul se deschide');
+  s = await screen('#/t/TC', d => d.querySelector('.lrow'));
+  ok(!s.timeout && s.txt.includes('Iași'), 'lista arată valoarea asociată din altă colecție');
+  s = await screen('#/c/C1', d => d.body.innerText.includes('Persoane'));
+  ok(!s.timeout, 'ecranul tabelelor se deschide');
+} catch (e) { ok(false, 'eroare: ' + e.message); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

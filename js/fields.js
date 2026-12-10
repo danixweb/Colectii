@@ -349,7 +349,10 @@ export function lookupTexts(srcF, v) {
 // După copierea unor tabele cu id-uri noi: legăturile „valori din alt tabel” trec pe noile id-uri.
 export function remapLookups(tables, idMap) {
   for (const t of tables) {
-    for (const f of t.fields) if (f.lookup?.tid && idMap[f.lookup.tid]) f.lookup.tid = idMap[f.lookup.tid];
+    for (const f of t.fields) {
+      // sursa face parte din tabelele copiate: trece pe noul id; colecția și numele vechi nu mai sunt valabile
+      if (f.lookup?.tid && idMap[f.lookup.tid]) { f.lookup.tid = idMap[f.lookup.tid]; f.lookup.cid = ''; f.lookup.names = null; }
+    }
   }
 }
 

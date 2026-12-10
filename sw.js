@@ -1,12 +1,12 @@
 // Service worker: aplicația funcționează offline.
 // Strategie: întâi rețeaua (ca versiunile noi să apară imediat), cu limită de timp;
 // fără rețea sau dacă răspunsul întârzie, se folosește copia din cache.
-const CACHE = 'colectii-v9';
+const CACHE = 'colectii-v10';
 const NET_TIMEOUT = 4000;
 const FILES = [
   './', 'index.html', 'manifest.json', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/format.js', 'js/fields.js', 'js/ui.js', 'js/nav.js', 'js/state.js',
-  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js', 'js/export.js', 'js/layout.js', 'js/pdf.js', 'js/rules.js', 'js/related.js', 'js/formula.js', 'js/formulaeditor.js',
+  'js/inputs.js', 'js/design.js', 'js/records.js', 'js/files.js', 'js/csv.js', 'js/export.js', 'js/layout.js', 'js/pdf.js', 'js/rules.js', 'js/related.js', 'js/formula.js', 'js/formulaeditor.js', 'js/tableref.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

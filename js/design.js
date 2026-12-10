@@ -9,6 +9,7 @@ import { buildInput } from './inputs.js';
 import { norm } from './format.js';
 import { ALIGNS, MAX_ROWS, cardLayout, renderCardRows, renderTotals } from './layout.js';
 import { ruleOps, ruleValueField, ruleLabel, DEFAULT_COLORS } from './rules.js';
+import { allTables, findTable, fillRefNames, tableLabel, tableSelect } from './tableref.js';
 
 export function notFound(ctx, el) {
   ctx.setTitle('Negăsit');
@@ -38,11 +39,12 @@ export async function screenDesign(ctx, el, tid) {
   const list = h('div', { class: 'flist' });
   el.append(list);
 
-  const tabNames = Object.fromEntries((await db.listTabele(t.colectieId)).map(x => [x.id, x.name]));
+  const all = await allTables();
+  const srcName = async L => tableLabel(await findTable(L, all), t.colectieId, all);
   for (const f of t.fields) {
     const flags = [];
     if (f.list?.on) flags.push(f.list.multi ? 'listă multiplă' : 'listă');
-    if (f.lookup?.on) flags.push(`din „${tabNames[f.lookup.tid] || 'tabel șters'}”`);
+    if (f.lookup?.on) flags.push(`din „${await srcName(f.lookup)}”`);
     if (f.lookup?.on && f.lookup.show?.length) flags.push(`+${f.lookup.show.length} asociate`);
     if (f.def?.mode && f.def.mode !== 'none') flags.push('implicit');
     if (f.unique) flags.push('unic');
@@ -115,7 +117,14 @@ export async function screenCamp(ctx, el, tid, fid) {
     : structuredClone(orig);
   if (!fd.lookup) fd.lookup = newField().lookup;
   const start = JSON.stringify(fd);
-  const otherTabs = (await db.listTabele(t.colectieId)).filter(x => x.id !== t.id);
+  // tabelele din care se pot lua valori: din toate colecțiile, fără tabelul însuși
+  const all = await allTables();
+  const otherTabs = all.flatMap(x => x.tabs).filter(x => x.id !== t.id);
+  // sursa găsită după nume (ex. structură deschisă pe alt telefon): se leagă pe id-ul actual
+  if (fd.lookup.on && !otherTabs.some(x => x.id === fd.lookup.tid)) {
+    const found = await findTable(fd.lookup, all);
+    if (found && found.id !== t.id) { await fillRefNames(fd.lookup, all); }
+  }
   let done = false;
   let defCtl = null;
 
@@ -248,16 +257,14 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (can.lookup(T) && !fd.list.on) {
       const s = sec('Valori din alt tabel', swRow('Ia valorile dintr-un câmp al altui tabel', L, 'on', v => { if (v) fd.suggest = false; draw(); }));
       if (L.on && !otherTabs.length) {
-        s.append(h('p', { class: 'muted small' }, 'Colecția nu are alt tabel. Creează întâi tabelul cu valorile (ex. „Persoane”) și completează-l.'));
+        s.append(h('p', { class: 'muted small' }, 'Nu există alt tabel. Creează întâi tabelul cu valorile (ex. „Persoane”) și completează-l.'));
       } else if (L.on) {
         const src = otherTabs.find(x => x.id === L.tid);
         const srcFields = src ? src.fields.filter(x => !['photo', 'signature'].includes(x.type)) : [];
         if (src && !srcFields.some(x => x.id === L.fid)) L.fid = (srcFields.find(x => x.type === 'text') || srcFields[0])?.id || '';
         const srcField = srcFields.find(x => x.id === L.fid);
         s.append(
-          fieldRow('Tabelul', h('select', { onchange: e => { L.tid = e.target.value; L.fid = ''; L.show = []; draw(); } },
-            h('option', { value: '', selected: !src }, 'Alege tabelul…'),
-            otherTabs.map(x => h('option', { value: x.id, selected: x.id === L.tid }, x.name)))),
+          fieldRow('Tabelul', tableSelect(all, src ? L.tid : '', t.colectieId, v => { L.tid = v; L.fid = ''; L.show = []; L.names = null; draw(); }, t.id)),
           src ? fieldRow('Câmpul', srcFields.length
             ? h('select', { onchange: e => { L.fid = e.target.value; draw(); } },
               srcFields.map(x => h('option', { value: x.id, selected: x.id === L.fid }, `${x.name} (${TYPES[x.type].label})`)))
@@ -278,7 +285,7 @@ export async function screenCamp(ctx, el, tid, fid) {
               }),
               h('span', { class: 'grow' }, x.name))))) : null,
           src && srcField && srcFields.length > 1 ? h('p', { class: 'muted small' }, 'Valorile bifate se iau din înregistrarea din „' + src.name + '” cu aceeași valoare și apar sub câmp în listă. La partajare, tipărire și PDF le poți alege din „Alege câmpurile…”.') : null,
-          src && srcField ? h('p', { class: 'muted small' }, `Valorile se iau din „${src.name} › ${srcField.name}”. Valoarea aleasă se copiază în câmp.`) : null);
+          src && srcField ? h('p', { class: 'muted small' }, `Valorile se iau din „${tableLabel(src, t.colectieId, all)} › ${srcField.name}”. Valoarea aleasă se copiază în câmp.`) : null);
       }
       out.push(s);
     }
@@ -463,6 +470,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (fd.lookup.on && can.lookup(fd.type)) {
       if (!fd.lookup.tid || !otherTabs.some(x => x.id === fd.lookup.tid)) return toast('Alege tabelul din care se iau valorile', 'err');
       if (!fd.lookup.fid) return toast('Alege câmpul din care se iau valorile', 'err');
+      await fillRefNames(fd.lookup, all); // colecția și numele, pentru regăsirea sursei după deschiderea din fișier
       fd.list.on = false;
       fd.suggest = false;
     } else fd.lookup.on = false;

@@ -4,6 +4,7 @@ import { toast, alertBox, confirmBox, choose, download, pickFile } from './ui.js
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
 import { normField, remapLookups } from './fields.js';
+import { allTables, fillRefNames } from './tableref.js';
 import { uid, norm, safeFileName, todayISO, uniqueName } from './format.js';
 
 const F_STRUCT = 'colectii-structura';
@@ -12,6 +13,9 @@ const VERSION = 1;
 
 export async function saveStructure(c) {
   const tabs = await db.listTabele(c.id);
+  // sursele „din alt tabel” primesc numele colecției / tabelului / câmpului, ca să fie regăsite pe alt telefon
+  const all = await allTables();
+  for (const t of tabs) for (const f of t.fields) if (f.lookup?.on) await fillRefNames(f.lookup, all);
   const out = {
     format: F_STRUCT, version: VERSION, saved: new Date().toISOString(),
     colectie: { id: c.id, name: c.name },
