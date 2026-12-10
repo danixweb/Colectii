@@ -189,3 +189,20 @@ export async function rowsForExport(t, rows, ask) {
     return { ...r, data };
   }));
 }
+
+// Valorile Parolă ale înregistrărilor unui tabel trec de pe cheia colecției `from` pe cheia colecției `to`
+// (mutare / copiere în altă colecție). Cere deblocarea ambelor (la destinație, setarea parolei principale dacă lipsește).
+// Modifică înregistrările primite (în memorie). -> true dacă s-a putut (sau nu era nimic de re-criptat)
+export async function recrypt(t, recs, from, to) {
+  const pf = t.fields.filter(f => f.type === 'password');
+  const hit = recs.filter(r => pf.some(f => isEncrypted(r.data?.[f.id])));
+  if (!hit.length || from === to) return true;
+  if (!(await ensureUnlocked(from)) || !(await ensureUnlocked(to))) return false;
+  for (const r of hit) {
+    for (const f of pf) {
+      const v = r.data[f.id];
+      if (isEncrypted(v)) r.data[f.id] = await encryptText(to, await decryptValue(from, v));
+    }
+  }
+  return true;
+}

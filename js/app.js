@@ -9,7 +9,7 @@ import { screenFormEdit } from './formeditor.js';
 import { screenImport, startCsvImport } from './csv.js';
 import * as files from './files.js';
 import { uid, uniqueName } from './format.js';
-import { duplicateCollection, duplicateTable } from './serialize.js';
+import { duplicateCollection, duplicateTable, moveTable } from './serialize.js';
 import { migrateImages } from './media.js';
 import { changeMaster, isUnlocked, lock } from './crypto.js';
 
@@ -107,6 +107,8 @@ async function screenTabele(ctx, el, cid) {
         { label: 'Redenumește', icon: 'edit', run: () => renameTabel(t) },
         { label: 'Duplică doar structura', icon: 'copy', run: () => duplicateTabel(t, false) },
         { label: 'Duplică cu date', icon: 'copy', run: () => duplicateTabel(t, true) },
+        { label: 'Duplică în altă colecție…', icon: 'copy', run: () => copyToCollection(t) },
+        { label: 'Mută în altă colecție…', icon: 'folder', run: () => moveToCollection(t, n) },
         { label: 'Șterge tabelul', icon: 'trash', danger: true, run: () => deleteTabel(t, n) },
       ]),
     }));
@@ -132,6 +134,50 @@ async function renameTabel(t) {
 async function duplicateTabel(t, withData) {
   await duplicateTable(t, { withData }); // cu subtabelele lui; imaginile se copiază
   toast('Tabelul a fost duplicat');
+  rerender();
+}
+
+// Colecția destinație (alta decât a tabelului) sau una nouă. -> colecția sau null
+async function pickCollection(t, title) {
+  const cols = (await db.listColectii()).filter(c => c.id !== t.colectieId).sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+  const it = await sheet(title, [
+    ...cols.map(c => ({ label: c.name, icon: 'db', value: c })),
+    { label: 'Colecție nouă…', icon: 'plus', value: 'new' },
+  ]);
+  if (!it) return null;
+  if (it.value !== 'new') return it.value;
+  const all = await db.listColectii();
+  const name = await promptBox('Colecție nouă', '', { placeholder: 'Nume colecție', okLabel: 'Creează' });
+  if (!name) return null;
+  const c = { id: uid(), name: uniqueName(name, all.map(x => x.name)), created: Date.now() };
+  await db.saveColectie(c);
+  return c;
+}
+
+async function copyToCollection(t) {
+  const c = await pickCollection(t, `Duplică „${t.name}” în…`);
+  if (!c) return;
+  const it = await sheet(`Duplică în „${c.name}”`, [
+    { label: 'Doar structura', icon: 'design', value: false },
+    { label: 'Structura și datele', icon: 'table', value: true },
+  ]);
+  if (!it) return;
+  const dest = await db.listTabele(c.id);
+  const nt = await duplicateTable(t, { withData: it.value, cid: c.id, name: uniqueName(t.name, dest.map(x => x.name)) });
+  if (!nt) return toast('Copierea s-a oprit: colecțiile trebuie deblocate pentru câmpurile Parolă', 'err');
+  toast(`„${t.name}” a fost copiat în „${c.name}”`);
+  rerender();
+}
+
+async function moveToCollection(t, n) {
+  const c = await pickCollection(t, `Mută „${t.name}” în…`);
+  if (!c) return;
+  const subs = (await db.withSubtables(t.id)).length - 1;
+  if (!(await confirmBox(`Muți tabelul „${t.name}”${n ? ` cu ${plural(n, 'înregistrare', 'înregistrări')}` : ''}${subs ? ` și ${plural(subs, 'subtabel', 'subtabele')}` : ''} în colecția „${c.name}”? `
+    + 'Machetele, imaginile și legăturile cu alte tabele se păstrează.', 'Mută'))) return;
+  if (!(await moveTable(t, c.id))) return toast('Mutarea s-a oprit: colecțiile trebuie deblocate pentru câmpurile Parolă (nimic nu s-a schimbat)', 'err');
+  invalidate();
+  toast(`„${t.name}” a fost mutat în „${c.name}”`);
   rerender();
 }
 

@@ -152,11 +152,11 @@ Toate în `records.js`, `layout.js`, `design.js`, `export.js` (partajarea „ca 
 
 ## Faza E7 – Duplicare / mutare tabel în altă colecție (cerința 6)
 
-- [ ] E7.1 Meniul tabelului: **Duplică în colecția…** (structură / structură + date) și **Mută în colecția…**; alegerea colecției destinație (sau „Colecție nouă…”).
-- [ ] E7.2 Se iau și subtabelele (toate nivelurile), fișierele (imaginile se copiază la duplicare), machetele, șablonul de partajare, autonumerotarea; nume unic în destinație.
-- [ ] E7.3 Referințele rămân valide pentru că `tref` conține colecția (E0.3): sursele din colecția veche rămân legate; alte tabele care foloseau tabelul mutat ca sursă continuă să-l găsească.
-- [ ] E7.4 Câmpuri Parolă: dacă cele două colecții au parole principale diferite, se cer ambele și valorile se re-criptează (altfel mutarea se oprește cu explicație).
-- [ ] E7.5 Implementat prin `serialize.js` (E0.4) în memorie: export tabel → import în altă colecție → (la mutare) ștergerea sursei, totul în tranzacții.
+- [x] E7.1 *(făcut: „Duplică în altă colecție…” (doar structura / structura și datele) și „Mută în altă colecție…”, cu „Colecție nouă…” în listă)* Meniul tabelului: **Duplică în colecția…** (structură / structură + date) și **Mută în colecția…**; alegerea colecției destinație (sau „Colecție nouă…”).
+- [x] E7.2 Se iau și subtabelele (toate nivelurile), fișierele (imaginile se copiază la duplicare), machetele, șablonul de partajare, autonumerotarea; nume unic în destinație.
+- [x] E7.3 *(făcut: la mutare, referințele către tabelul mutat primesc colecția și numele noi)* Referințele rămân valide pentru că `tref` conține colecția (E0.3): sursele din colecția veche rămân legate; alte tabele care foloseau tabelul mutat ca sursă continuă să-l găsească.
+- [x] E7.4 *(făcut: se cere deblocarea ambelor colecții (sau setarea parolei principale la destinație); dacă utilizatorul renunță, nimic nu se schimbă)* Câmpuri Parolă: dacă cele două colecții au parole principale diferite, se cer ambele și valorile se re-criptează (altfel mutarea se oprește cu explicație).
+- [x] E7.5 *(altfel decât în plan: mutarea schimbă doar colecția tabelelor – id-urile rămân, deci nu e nevoie de export/import și nu se poate pierde nimic pe drum; duplicarea pregătește totul în memorie înainte de prima scriere)* Implementat prin `serialize.js` (E0.4) în memorie: export tabel → import în altă colecție → (la mutare) ștergerea sursei, totul în tranzacții.
 
 ## Faza E8 – Google Drive (cerința 11)
 

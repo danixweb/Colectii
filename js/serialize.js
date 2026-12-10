@@ -9,6 +9,7 @@
 import * as db from './db.js';
 import { normTable, remapLookups } from './fields.js';
 import { allTables, fillRefNames } from './tableref.js';
+import { recrypt } from './crypto.js';
 import { uid, norm, uniqueName } from './format.js';
 import { needMigration, migrateImages, copyImages } from './media.js';
 
@@ -223,10 +224,19 @@ function remapParents(recs, recMap) {
 }
 
 // Copie a unui tabel împreună cu subtabelele lui (toate nivelurile), în colecția cid (implicit aceeași).
-// withData: se copiază și înregistrările (cu imaginile). -> tabelul nou
+// withData: se copiază și înregistrările (cu imaginile; valorile Parolă se re-criptează pentru colecția nouă).
+// Întâi se citește și se pregătește totul; dacă ceva se oprește (ex. colecția nu e deblocată), nu se scrie nimic.
+// -> tabelul nou sau null (oprit)
 export async function duplicateTable(t, { withData = false, cid = t.colectieId, name = null } = {}) {
   const ids = await db.withSubtables(t.id);
   const src = (await Promise.all(ids.map(id => db.getTabel(id)))).filter(Boolean);
+  const srcRecs = {};
+  if (withData) {
+    for (const x of src) {
+      srcRecs[x.id] = (await db.listInreg(x.id)).map(r => ({ ...r, data: structuredClone(r.data) }));
+      if (!(await recrypt(x, srcRecs[x.id], t.colectieId, cid))) return null;
+    }
+  }
   const dest = await db.listTabele(cid);
   const idMap = Object.fromEntries(src.map(x => [x.id, uid()]));
   const now = Date.now();
@@ -246,8 +256,8 @@ export async function duplicateTable(t, { withData = false, cid = t.colectieId, 
   if (withData) {
     const recMap = {}, all = [], byTab = {};
     for (const x of src) {
-      for (const r of await db.listInreg(x.id)) {
-        const nr = { ...r, data: structuredClone(r.data), id: uid(), tabelId: idMap[x.id] };
+      for (const r of srcRecs[x.id]) {
+        const nr = { ...r, id: uid(), tabelId: idMap[x.id] };
         recMap[r.id] = nr.id;
         all.push(nr);
         (byTab[nr.tabelId] = byTab[nr.tabelId] || {})[r.id] = nr;
@@ -258,6 +268,51 @@ export async function duplicateTable(t, { withData = false, cid = t.colectieId, 
     await db.saveInregMany(all);
   }
   return tabs[0];
+}
+
+// Mută un tabel (cu subtabelele lui) în altă colecție. Id-urile rămân aceleași, deci înregistrările, imaginile,
+// machetele și legăturile („din alt tabel”, în ambele sensuri) rămân valabile; numele devine unic în destinație.
+// Valorile Parolă se re-criptează cu cheia colecției noi. -> true | false (oprit, nimic schimbat)
+export async function moveTable(t, cid) {
+  if (t.colectieId === cid) return true;
+  const ids = await db.withSubtables(t.id);
+  const tabs = (await Promise.all(ids.map(id => db.getTabel(id)))).filter(Boolean);
+  const changed = [];
+  for (const x of tabs) {
+    if (!x.fields.some(f => f.type === 'password')) continue;
+    const recs = await db.listInreg(x.id);
+    const before = JSON.stringify(recs.map(r => r.data));
+    if (!(await recrypt(x, recs, t.colectieId, cid))) return false;
+    if (JSON.stringify(recs.map(r => r.data)) !== before) changed.push(...recs);
+  }
+  const dest = await db.listTabele(cid);
+  const used = dest.map(x => x.name);
+  for (const x of tabs) {
+    x.colectieId = cid;
+    x.name = uniqueName(x.name, used);
+    used.push(x.name);
+  }
+  tabs[0].order = dest.filter(x => !x.parentTid).length;
+  for (const x of tabs) await db.saveTabel(x);
+  if (changed.length) await db.saveInregMany(changed);
+  // referințele către tabelele mutate (din orice colecție) primesc colecția și numele noi
+  const all = await allTables();
+  const dc = all.find(x => x.c.id === cid)?.c;
+  for (const { tabs: list } of all) {
+    for (const x of list) {
+      let ch = false;
+      for (const f of x.fields) {
+        const L = f.lookup;
+        const mt = L?.tid && tabs.find(y => y.id === L.tid);
+        if (!mt) continue;
+        L.cid = cid;
+        if (L.names) L.names = { ...L.names, col: dc?.name || '', tab: mt.name };
+        ch = true;
+      }
+      if (ch) await db.saveTabel(x);
+    }
+  }
+  return true;
 }
 
 // Copie a structurii unei colecții (fără date), cu numele dat.
