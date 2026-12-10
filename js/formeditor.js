@@ -193,6 +193,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       else box.append(h('div', { class: 'fe-hr' }));
       styleCell(box, it, scale);
       const handle = h('div', { class: 'fe-h', 'aria-label': 'Redimensionează' });
+      box._it = it;
       box.append(handle);
       drag(box, it, false, cw, rh);
       drag(handle, it, true, cw, rh);
@@ -202,18 +203,29 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     drawProps();
   }
 
+  // Elementele de sub cel redimensionat (care încep sub el și se suprapun pe orizontală) se mută odată cu
+  // marginea lui de jos, ca să nu fie acoperite.
+  function below(it, o) {
+    const bot = o.y + o.h;
+    return fm.items.filter(x => x !== it && x.y >= bot - 1e-9 && x.x < o.x + o.w && x.x + x.w > o.x).map(x => ({ x, y: x.y }));
+  }
   function drag(node, it, resize, cw, rh) {
     node.addEventListener('pointerdown', e => {
       e.stopPropagation();
       e.preventDefault();
+      try { node.setPointerCapture(e.pointerId); } catch { /* evenimente sintetice */ }
       if (selId !== it.id) { selId = it.id; drawProps(); wrap.querySelectorAll('.fe-item').forEach(b => b.classList.remove('sel')); (resize ? node.parentNode : node).classList.add('sel'); }
       const sx = e.clientX, sy = e.clientY, o = { x: it.x, y: it.y, w: it.w, h: it.h };
       const box = resize ? node.parentNode : node;
+      const pushed = resize ? below(it, o) : [];
+      const boxOf = new Map([...wrap.querySelectorAll('.fe-item')].map(b => [b._it, b]));
       const mv = ev => {
         const dx = (ev.clientX - sx) / cw, dy = (ev.clientY - sy) / rh;
         if (resize) {
           it.w = Math.min(fm.cols - it.x, Math.max(step(), snapV(o.w + dx)));
           it.h = Math.max(step(), snapV(o.h + dy));
+          const dh = it.h - o.h;
+          for (const p of pushed) { p.x.y = Math.max(0, p.y + dh); const b = boxOf.get(p.x); if (b) b.style.top = p.x.y * rh + 'px'; }
         } else {
           it.x = Math.min(fm.cols - it.w, Math.max(0, snapV(o.x + dx)));
           it.y = Math.max(0, snapV(o.y + dy));
@@ -221,9 +233,13 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         box.style.left = it.x * cw + 'px'; box.style.top = it.y * rh + 'px';
         box.style.width = it.w * cw + 'px'; box.style.height = it.h * rh + 'px';
       };
-      const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); changed(); };
+      const up = () => {
+        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        changed();
+      };
       document.addEventListener('pointermove', mv);
       document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
     });
   }
 

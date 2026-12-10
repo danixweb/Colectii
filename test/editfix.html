@@ -1,0 +1,55 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test editor și Renunță</title><pre id="out">rulează…</pre>
+<script type="module">
+// Editorul de formulare pe telefon (derulare, redimensionare care împinge câmpurile de dedesubt) și „Renunță” în formular.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js'); const Fm = await import('../js/fields.js'); const FV = await import('../js/formview.js');
+  const F = o => Fm.normField(o);
+  const fields = ['Nume', 'Oraș', 'Telefon', 'Email', 'Adresă', 'Note', 'Vârstă', 'Data'].map((n, i) => F({ id: 'f' + i, name: n, type: 'text' }));
+  const t0 = { id: 'T', colectieId: 'C', name: 'Persoane', fields };
+  const fm = FV.newForm('Fișă', t0, 1);
+  await db.saveColectie({ id: 'C', name: 'Club', created: 1 });
+  await db.saveTabel({ ...t0, order: 0, forms: [fm] });
+  await db.saveInreg({ id: 'r1', tabelId: 'T', seq: 1, data: { f0: 'Ana', f1: 'Cluj' } });
+  const fr = document.createElement('iframe'); fr.style.cssText = 'width:390px;height:844px'; document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  let d = await go('#/t/T/form/' + fm.id, '.fe-item');
+  const cs = getComputedStyle(d.querySelector('.fe-wrap'));
+  ok(cs.touchAction.includes('pan-y') && getComputedStyle(d.querySelector('.fe-item')).touchAction === 'none', 'grila se mișcă cu degetul; elementele se trag');
+  const bar = d.getElementById('topbar').getBoundingClientRect(), wr = d.querySelector('.fe-wrap').getBoundingClientRect();
+  ok(wr.top >= bar.bottom && wr.bottom <= 844, `grila încape pe ecran, sub bara de sus (${Math.round(wr.top)}–${Math.round(wr.bottom)} px)`);
+  const ev = (type, x, y, el) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerType: 'touch', pointerId: 1 }));
+  const items = () => [...d.querySelectorAll('.fe-item')];
+  const y1 = items()[1].getBoundingClientRect().top;
+  const hd = items()[0].querySelector('.fe-h'), rh = hd.getBoundingClientRect();
+  ok(rh.width >= 30, 'colțul de redimensionare e mai mare: ' + rh.width + ' px');
+  ev('pointerdown', rh.x + 10, rh.y + 10, hd); ev('pointermove', rh.x - 100, rh.y + 60, d); ev('pointerup', rh.x - 100, rh.y + 60, d);
+  await wait(400);
+  const a = items()[0].getBoundingClientRect(), b = items()[1].getBoundingClientRect();
+  ok(a.height > 72 && b.top >= a.bottom - 1 && b.top > y1, `câmpul mărit împinge în jos câmpul de dedesubt (${Math.round(a.bottom)} ≤ ${Math.round(b.top)})`);
+  // ---- Renunță în formularul înregistrării
+  d = await go('#/t/T', '.card.rec');
+  d = await go('#/t/T/r/r1', '.form');
+  const acts = () => [...d.querySelectorAll('#topActions button')].map(b => b.getAttribute('aria-label'));
+  ok(acts().slice(0, 2).join() === 'Renunță,Salvează' && [...d.querySelectorAll('.formbar .fbtn')].some(b => b.textContent === 'Renunță'), 'Renunță în bara de sus și jos: ' + acts().join(', '));
+  const inp = [...d.querySelectorAll('.form input')].find(x => x.value === 'Ana');
+  inp.value = 'Ana Maria'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+  [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Renunță').click(); await wait(400);
+  ok(/Renunți la modificări/.test(d.querySelector('.msg')?.textContent || ''), 'cu modificări: se cere confirmarea');
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Renunță' && b.classList.contains('danger')).click(); await wait(900);
+  ok((await db.getInreg('r1')).data.f0 === 'Ana' && !/\/r\/r1$/.test(fr.contentWindow.location.hash), 'modificarea nu s-a salvat, s-a ieșit din formular');
+  d = await go('#/t/T/r/r1', '.form');
+  [...d.querySelectorAll('.formbar .fbtn')].find(b => b.textContent === 'Renunță').click(); await wait(700);
+  ok(!d.querySelector('.msg') && !/\/r\/r1$/.test(fr.contentWindow.location.hash), 'fără modificări: se iese direct');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

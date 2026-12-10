@@ -1002,7 +1002,16 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     else rerender();
   };
 
+  // Renunță: se iese fără salvare (cu confirmare, dacă s-a modificat ceva)
+  const cancel = async () => {
+    const dirty = isNew ? touched : JSON.stringify(collect().data) !== saved;
+    if (dirty && !(await confirmBox(isNew ? 'Renunți la înregistrarea nouă? Ce ai completat nu se salvează.' : 'Renunți la modificări? Înregistrarea rămâne cum era.', 'Renunță', true))) return;
+    skip = true;
+    goBack(listHash);
+  };
+
   ctx.setActions([
+    { icon: 'x', label: 'Renunță', run: cancel },
     { icon: 'check', label: 'Salvează', run: saveNow },
     {
       icon: 'more', label: 'Meniu', run: () => sheet(isNew ? 'Înregistrare nouă' : 'Înregistrare', [
@@ -1020,6 +1029,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   const bar = h('div', { class: 'formbar' },
     h('button', { type: 'button', class: 'fbtn', onclick: () => nav(-1) }, icon('left'), h('span', {}, 'Precedent')),
     h('button', { type: 'button', class: 'fbtn', onclick: newRec }, icon('plus'), h('span', {}, 'Nou')),
+    h('button', { type: 'button', class: 'fbtn', onclick: cancel }, icon('x'), h('span', {}, 'Renunță')),
     h('button', { type: 'button', class: 'fbtn primary', onclick: saveNow }, icon('check'), h('span', {}, 'Salvează')),
     h('button', { type: 'button', class: 'fbtn', onclick: () => nav(1) }, icon('right'), h('span', {}, 'Următor')));
   el.append(form, bar);
