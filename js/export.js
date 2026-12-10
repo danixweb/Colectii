@@ -1,6 +1,6 @@
 // Export și partajare: CSV, Excel (.xlsx), PDF (prin tipărire), text pentru WhatsApp.
 import { h, toast, download, modal, sheet } from './ui.js';
-import { show, getVal, isEmpty, computeTotals, can, mapsUrl, groupField, groupRows } from './fields.js';
+import { show, getVal, isEmpty, computeTotals, can, mapsUrl, groupField, groupRows, ftype } from './fields.js';
 import { cardLayout, totalRows, isCheckbox } from './layout.js';
 import { fmtDate, fmtDateTime, safeFileName, todayISO, nowTime } from './format.js';
 import * as db from './db.js';
@@ -106,7 +106,7 @@ function plainNum(f, v) {
 
 function plainText(f, v) {
   if (isEmpty(v)) return '';
-  switch (f.type) {
+  switch (ftype(f)) {
     case 'int': case 'decimal': case 'currency': case 'formula': case 'autonumber': return plainNum(f, v);
     case 'date': return fmtDate(v);
     case 'datetime': return fmtDateTime(v);
@@ -153,7 +153,7 @@ function timeFrac(tm) {
 function numFormat(f) {
   const dec = f.type === 'currency' && f.decimals === '' ? 2 : f.decimals;
   const d = dec === '' || dec == null ? '' : +dec > 0 ? '.' + '0'.repeat(+dec) : '';
-  switch (f.type) {
+  switch (ftype(f)) {
     case 'autonumber': return '0';
     case 'int': return '#,##0';
     case 'decimal': case 'formula': return d ? '#,##0' + d : 'General';
@@ -168,7 +168,7 @@ function numFormat(f) {
 // Celula pentru o valoare: {t: 'n'|'s', v, len} (len = lățimea aproximativă afișată).
 function xCell(f, v) {
   if (isEmpty(v)) return null;
-  switch (f.type) {
+  switch (ftype(f)) {
     case 'int': case 'decimal': case 'currency': case 'formula': case 'autonumber': {
       const n = Number(v);
       return isNaN(n) ? { t: 's', v: String(v), len: String(v).length } : { t: 'n', v: n, len: show(f, n).length };
@@ -220,7 +220,7 @@ function buildSheet(t, rows, fs = dataFields(t)) {
   if (rows.length) {
     for (const [key, label, fn] of TOTAL_KINDS) {
       const cols = fs.map((f, i) => [f, i]).filter(([f]) => f.totals?.[key]
-        && (key === 'count' || (['sum', 'avg'].includes(key) ? can.sumavg(f.type) : can.minmaxTotal(f.type))));
+        && (key === 'count' || (['sum', 'avg'].includes(key) ? can.sumavg(ftype(f)) : can.minmaxTotal(ftype(f)))));
       if (!cols.length) continue;
       n++;
       const cs = [];
@@ -351,7 +351,7 @@ export async function printList(t, rows, desc) {
   const fs = await pickFields(t, 'Câmpuri în PDF');
   if (!fs) return;
   const tot = computeTotals(t, rows).filter(x => fs.includes(x.field));
-  const num = f => ['int', 'decimal', 'currency', 'formula', 'autonumber'].includes(f.type);
+  const num = f => ['int', 'decimal', 'currency', 'formula', 'autonumber'].includes(ftype(f));
   const page = h('div', { id: 'print' },
     h('h1', {}, t.name),
     h('div', { class: 'p-meta' }, [`${rows.length} înregistrări`, desc, `generat ${stamp()}`].filter(Boolean).join(' · ')),

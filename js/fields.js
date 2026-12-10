@@ -1,5 +1,6 @@
 // Definirea tipurilor de câmpuri, a proprietăților lor și a logicii de valori.
 import { fmtNum, fmtDate, fmtDateTime, parseNum, uid, norm, pad } from './format.js';
+import { runRaw, castResult, parseFormula, formulaRefs, DateV, isoToDays } from './formula.js';
 
 export const GROUPS = ['De bază', 'Contact', 'Media / speciale', 'Calculate'];
 
@@ -44,6 +45,10 @@ export const can = {
   sumavg: has(['int', 'decimal', 'currency', 'formula']),
   minmaxTotal: has([...NUM, ...DATES]),
 };
+// Tipul „efectiv” al unui câmp: formulele cu rezultat text / dată / Da-Nu se comportă ca acele tipuri
+// (afișare, filtre, sortare, totaluri, export). Formula cu rezultat număr rămâne 'formula' (numerică).
+const FRES_TYPE = { text: 'text', date: 'date', bool: 'bool' };
+export const ftype = f => (f?.type === 'formula' && FRES_TYPE[f.fres]) || f?.type;
 export const isNumType = has(NUM);
 export const isDateType = has(DATES);
 
@@ -83,7 +88,8 @@ export function newField(type = 'text') {
     // rules: evidențiere cu culori [{ op, a, b, bg, fg }] – prima regulă îndeplinită se aplică
     group: false, rules: [],
     totals: { count: false, sum: false, avg: false, min: false, max: false },
-    formula: '',
+    // fres: tipul rezultatului formulei (number | text | date | bool)
+    formula: '', fres: 'number',
   };
 }
 
@@ -119,7 +125,11 @@ export function show(f, v) {
   switch (f.type) {
     case 'int': return affix(f, fmtNum(v, 0));
     case 'decimal': return affix(f, fmtNum(v, f.decimals));
-    case 'formula': return affix(f, fmtNum(v, f.decimals, 2));
+    case 'formula':
+      if (f.fres === 'text') return String(v);
+      if (f.fres === 'date') return fmtDate(v);
+      if (f.fres === 'bool') return v ? 'Da' : 'Nu';
+      return affix(f, fmtNum(v, f.decimals, 2));
     case 'currency': return fmtNum(v, f.decimals === '' ? 2 : f.decimals) + ' ' + (f.currency || 'lei');
     case 'autonumber': return String(v);
     case 'date': return fmtDate(v);
@@ -202,98 +212,6 @@ export function parseValue(f, raw) {
   }
 }
 
-// ---- Formule
-// Operatori: + - * / % ( ). Funcții: round(x; d), abs, min, max, sqrt, int.
-// Referințe la câmpuri: [Nume câmp]. Separator de argumente: ;  Zecimale: , sau .
-const FN = {
-  round: (x, d = 0) => { const p = Math.pow(10, d); return Math.round(x * p) / p; },
-  abs: Math.abs, sqrt: Math.sqrt, int: Math.trunc,
-  min: (...a) => Math.min(...a), max: (...a) => Math.max(...a),
-};
-
-export function evalFormula(expr, resolve) {
-  const s = String(expr || '');
-  let i = 0;
-  const err = m => { throw new Error(m); };
-  const ws = () => { while (i < s.length && /\s/.test(s[i])) i++; };
-  function add() {
-    let v = mul();
-    for (;;) {
-      ws();
-      if (s[i] === '+') { i++; v += mul(); }
-      else if (s[i] === '-') { i++; v -= mul(); }
-      else return v;
-    }
-  }
-  function mul() {
-    let v = unary();
-    for (;;) {
-      ws();
-      if (s[i] === '*' || s[i] === '×') { i++; v *= unary(); }
-      else if (s[i] === '/' || s[i] === ':') { i++; v /= unary(); }
-      else if (s[i] === '%') { i++; v %= unary(); }
-      else return v;
-    }
-  }
-  function unary() {
-    ws();
-    if (s[i] === '-') { i++; return -unary(); }
-    if (s[i] === '+') { i++; return unary(); }
-    return primary();
-  }
-  function primary() {
-    ws();
-    const c = s[i];
-    if (c === '(') {
-      i++; const v = add(); ws();
-      if (s[i] !== ')') err('Lipsește „)”');
-      i++; return v;
-    }
-    if (c === '[') {
-      const j = s.indexOf(']', i);
-      if (j < 0) err('Lipsește „]”');
-      const name = s.slice(i + 1, j).trim();
-      i = j + 1;
-      return resolve(name);
-    }
-    let m = /^\d+([.,]\d+)?/.exec(s.slice(i));
-    if (m) { i += m[0].length; return parseFloat(m[0].replace(',', '.')); }
-    m = /^[a-zA-Z]+/.exec(s.slice(i));
-    if (m) {
-      const name = m[0].toLowerCase();
-      i += m[0].length;
-      if (!FN[name]) err(`Funcție necunoscută: ${m[0]}`);
-      ws();
-      if (s[i] !== '(') err(`Lipsește „(” după ${m[0]}`);
-      i++;
-      const args = [];
-      ws();
-      if (s[i] !== ')') {
-        for (;;) {
-          args.push(add()); ws();
-          if (s[i] === ';') { i++; continue; }
-          break;
-        }
-      }
-      if (s[i] !== ')') err('Lipsește „)”');
-      i++;
-      return FN[name](...args);
-    }
-    err(i >= s.length ? 'Formula este incompletă' : `Caracter neașteptat: „${s[i]}”`);
-  }
-  const v = add();
-  ws();
-  if (i < s.length) err(`Caracter neașteptat: „${s[i]}”`);
-  return Number.isFinite(v) ? v : null;
-}
-
-const dayNum = iso => {
-  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
-  let days = Date.UTC(y, m - 1, d) / 864e5;
-  const t = /T(\d{2}):(\d{2})/.exec(iso);
-  if (t) days += (+t[1] * 60 + +t[2]) / 1440;
-  return days;
-};
 
 // Valoarea unui câmp într-o înregistrare (formulele se calculează pe loc).
 export function getVal(t, rec, f, depth = 0) {
@@ -301,19 +219,37 @@ export function getVal(t, rec, f, depth = 0) {
   if (f.type !== 'formula') return rec.data[f.id];
   if (depth > 8) return null;
   try {
-    return evalFormula(f.formula, name => {
-      const g = t.fields.find(x => norm(x.name) === norm(name));
-      if (!g || g.id === f.id) throw new Error('Câmp necunoscut: ' + name);
-      const v = getVal(t, rec, g, depth + 1);
-      if (isEmpty(v)) return 0;
-      if (typeof v === 'number') return v;
-      if (typeof v === 'boolean') return v ? 1 : 0;
-      if (g.type === 'date' || g.type === 'datetime') return dayNum(v);
-      if (g.type === 'time') { const [h, m] = v.split(':').map(Number); return h + m / 60; }
-      const n = parseNum(Array.isArray(v) ? v[0] : v);
-      return n == null || isNaN(n) ? 0 : n;
-    });
+    return castResult(runRaw(f.formula, name => formulaRef(t, rec, f, name, depth)), f.fres || 'number');
   } catch { return null; }
+}
+
+// Rezultatul brut (netransformat) al unei formule, pentru editor. Aruncă eroarea, nu o ascunde.
+export const formulaRaw = (t, rec, f) => runRaw(f.formula, name => formulaRef(t, rec, f, name, 0));
+
+// Valoarea unui câmp folosit într-o formulă: numere, text, Da/Nu, date (DateV), ora ca număr de ore.
+function formulaRef(t, rec, f, name, depth) {
+  const g = t.fields.find(x => norm(x.name) === norm(name));
+  if (!g || g.id === f.id) throw new Error('Câmp necunoscut: ' + name);
+  const v = getVal(t, rec, g, depth + 1);
+  if (isEmpty(v)) return null;
+  if (Array.isArray(v)) return v.map(x => show({ ...g, list: { on: false } }, x)).join(', ');
+  const T = ftype(g);
+  if (T === 'date' || T === 'datetime') { const d = isoToDays(v); return isNaN(d) ? null : new DateV(d); }
+  if (T === 'time') { const [h, m] = String(v).split(':').map(Number); return h + m / 60; }
+  return v;
+}
+
+// Verifică o formulă: sintaxa și numele câmpurilor. Întoarce null sau { message, pos }.
+export function checkFormula(t, f, src) {
+  try {
+    const ast = parseFormula(src);
+    for (const n of formulaRefs(ast)) {
+      const g = t.fields.find(x => norm(x.name) === norm(n));
+      if (!g) return { message: `Câmp necunoscut: [${n}]`, pos: String(src).indexOf('[' + n) };
+      if (g.id === f.id) return { message: 'Formula nu se poate folosi pe ea însăși', pos: String(src).indexOf('[' + n) };
+    }
+    return null;
+  } catch (e) { return { message: e.message, pos: e.pos ?? null }; }
 }
 
 export function isIncomplete(t, rec) {
@@ -341,10 +277,10 @@ export function computeTotals(t, rows) {
   for (const f of t.fields) {
     const T = f.totals || {};
     if (!Object.values(T).some(Boolean)) continue;
-    const vals = rows.map(r => getVal(t, r, f)).filter(v => (f.type === 'bool' ? v === true : !isEmpty(v)));
+    const vals = rows.map(r => getVal(t, r, f)).filter(v => (ftype(f) === 'bool' ? v === true : !isEmpty(v)));
     const items = [];
     if (T.count) items.push(['Nr.', String(vals.length)]);
-    if (can.sumavg(f.type)) {
+    if (can.sumavg(ftype(f))) {
       const nums = vals.map(Number).filter(n => !isNaN(n));
       const sum = nums.reduce((a, b) => a + b, 0);
       if (T.sum) items.push(['Total', show(f, sum)]);
@@ -353,7 +289,7 @@ export function computeTotals(t, rows) {
         items.push(['Medie', nums.length ? show(af, sum / nums.length) : '–']);
       }
     }
-    if (can.minmaxTotal(f.type) && (T.min || T.max)) {
+    if (can.minmaxTotal(ftype(f)) && (T.min || T.max)) {
       const sorted = vals.slice().sort(cmpRaw);
       if (T.min) items.push(['Min', sorted.length ? show(f, sorted[0]) : '–']);
       if (T.max) items.push(['Max', sorted.length ? show(f, sorted[sorted.length - 1]) : '–']);

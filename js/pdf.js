@@ -1,7 +1,7 @@
 // Export PDF generat în aplicație (funcționează și pe telefon, unde tipărirea nu e disponibilă în aplicația instalată).
 // Paginile A4 se desenează pe canvas cu fonturile sistemului (diacriticele ies corect)
 // și se pun ca imagini JPEG într-un fișier PDF scris aici, fără bibliotecă.
-import { show, getVal, computeTotals } from './fields.js';
+import { show, getVal, computeTotals, ftype } from './fields.js';
 
 const PX = 5;                       // pixeli pe milimetru (~127 dpi)
 const PT = 0.3528 * PX;             // pixeli pe punct tipografic
@@ -24,7 +24,7 @@ export async function renderPdfPages({ title, meta, footer, fields, rows, t, tot
   const font = (size, bold) => { g.font = `${bold ? '600 ' : ''}${Math.round(size)}px ${FONT}`; };
 
   // --- celule
-  const cols = [{ name: '#', num: true }, ...fields.map(f => ({ name: f.name, num: NUM_TYPES.includes(f.type), f }))];
+  const cols = [{ name: '#', num: true }, ...fields.map(f => ({ name: f.name, num: NUM_TYPES.includes(ftype(f)), f }))];
   const cellText = (c, r, i) => {
     if (!c.f) return String(i + 1);
     const v = getVal(t, r, c.f);

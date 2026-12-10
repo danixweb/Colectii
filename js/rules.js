@@ -1,6 +1,6 @@
 // Evidențiere cu culori: reguli pe valoarea unui câmp (fond + text), aplicate în listă și în formular.
 // Regulă: { op, a, b, bg, fg }. Pentru un câmp se aplică prima regulă îndeplinită.
-import { show, toRaw, getVal, isEmpty, compareVals, equalVals, parseValue, can } from './fields.js';
+import { show, toRaw, getVal, isEmpty, compareVals, equalVals, parseValue, can, ftype } from './fields.js';
 import { norm, todayISO } from './format.js';
 
 const NUM = ['int', 'decimal', 'currency', 'formula', 'autonumber'];
@@ -13,7 +13,7 @@ const hex = (c, def) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? c : def);
 
 // Condițiile potrivite tipului câmpului: [[op, etichetă, nr. valori]]
 export function ruleOps(f) {
-  const t = f.type;
+  const t = ftype(f);
   if (t === 'bool') return [['true', 'este Da', 0], ['false', 'este Nu', 0]];
   if (MEDIA.includes(t)) return [['empty', 'lipsește', 0], ['notempty', 'există', 0]];
   const ops = [];
@@ -29,7 +29,7 @@ export function ruleOps(f) {
 
 // Câmpul folosit pentru a introduce valoarea unei reguli.
 export function ruleValueField(f, op) {
-  let type = f.type;
+  let type = ftype(f);
   if (['formula', 'autonumber'].includes(type)) type = 'decimal';
   if (['textarea', 'gps', 'email', 'url'].includes(type)) type = 'text';
   const list = f.list?.on && op === 'eq' ? { ...f.list, multi: false, allowNew: false } : { on: false, values: [] };

@@ -402,3 +402,31 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 /* ---- Valori asociate (din tabelul sursă al unui câmp „din alt tabel”) */
 .lc .relv { font-size: 12.5px; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
 .lc.hl .relv { color: inherit; opacity: .85; }
+
+/* ---- Editorul de formule */
+.fx { display: flex; flex-direction: column; gap: 10px; }
+.fx-src { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 15px; line-height: 1.45; min-height: 84px; }
+.fx-msg { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); flex-wrap: wrap; }
+.fx-msg svg { width: 16px; height: 16px; flex: none; }
+.fx-msg.ok { color: #6fcf97; }
+.fx-msg.err { color: #ff8a80; }
+.linkbtn { background: none; border: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; padding: 4px; min-height: 32px; }
+.fx-prev { display: flex; flex-direction: column; gap: 4px; }
+.fx-prev:empty { display: none; }
+.fx-prow { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; background: var(--surface2); border-radius: 8px; font-size: 14px; }
+.fx-prow > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-prow > :last-child { text-align: right; overflow-wrap: anywhere; }
+.fx-prow .err { color: #ff8a80; font-size: 13px; }
+.fx-hint { font-size: 13px; color: var(--muted); }
+.fx-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.fx-tab { flex: none; border: 1px solid var(--border); background: none; color: var(--text); border-radius: 999px; padding: 0 14px; min-height: 36px; font: inherit; font-size: 14px; cursor: pointer; }
+.fx-tab.on { background: var(--accent-bg); border-color: var(--accent); color: #fff; }
+.fx-panel { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
+.fx-fn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; color: var(--text); font: inherit; cursor: pointer; }
+.fx-fn b { font-size: 14px; }
+.fx-fn span { font-size: 13px; color: var(--muted); }
+.fx-fn code, .fx-ops b { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; color: #9fc3ff; overflow-wrap: anywhere; }
+.fx-ops { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.fx-op { display: flex; align-items: center; gap: 8px; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; min-height: 44px; padding: 0 10px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.fx-op b { min-width: 26px; font-size: 15px; }
+.chip .fx-type { font-size: 11px; color: var(--muted); margin-left: 6px; }

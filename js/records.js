@@ -4,7 +4,7 @@ import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState } from './ui.
 import { go, replace, goBack, render as rerender, setHashSilently } from './nav.js';
 import { state, cache, loadTable, viewState } from './state.js';
 import {
-  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts, groupRows, groupField, recordGroupKey,
+  can, show, toRaw, isEmpty, getVal, isIncomplete, computeTotals, compareVals, equalVals, parseValue, lookupTexts, groupRows, groupField, recordGroupKey, ftype,
 } from './fields.js';
 import { buildInput } from './inputs.js';
 import { norm, uid, todayISO, nowTime } from './format.js';
@@ -23,9 +23,10 @@ const OPS_MEDIA = [['notempty', 'există'], ['empty', 'lipsește']];
 const NO_VALUE = ['empty', 'notempty', 'true', 'false'];
 
 function opsFor(f) {
-  if (f.type === 'bool') return OPS_BOOL;
-  if (['photo', 'signature'].includes(f.type)) return OPS_MEDIA;
-  if (['int', 'decimal', 'currency', 'autonumber', 'formula', 'date', 'time', 'datetime'].includes(f.type)) return OPS_NUM;
+  const T = ftype(f);
+  if (T === 'bool') return OPS_BOOL;
+  if (['photo', 'signature'].includes(T)) return OPS_MEDIA;
+  if (['int', 'decimal', 'currency', 'autonumber', 'formula', 'date', 'time', 'datetime'].includes(T)) return OPS_NUM;
   return OPS_TEXT;
 }
 
@@ -59,10 +60,10 @@ export function computeRows(t, recs, vs) {
   if (!s) rows.sort((a, b) => (b.seq || 0) - (a.seq || 0));
   else if (s.fid === '_seq') rows.sort((a, b) => (a.seq || 0) - (b.seq || 0));
   else {
-    const f = t.fields.find(x => x.id === s.fid);
+    const f = findSortField(t, s.fid);
     if (f) {
       // md: după lună și zi (MM.DD), fără an — ex. aniversări; la egalitate decide anul / ora
-      const md = s.md && DATE_TYPES.includes(f.type);
+      const md = s.md && DATE_TYPES.includes(ftype(f));
       const pairs = rows.map(r => { const v = getVal(t, r, f); return [r, md && !isEmpty(v) ? String(v).slice(5, 10) + '|' + String(v).slice(0, 4) + String(v).slice(10) : v]; });
       pairs.sort((A, B) => {
         const ea = isEmpty(A[1]), eb = isEmpty(B[1]);
@@ -90,7 +91,7 @@ function filterLabel(t, fl) {
 
 // Câmpul folosit pentru a introduce valoarea filtrului.
 function filterField(f, op) {
-  let type = f.type;
+  let type = ftype(f);
   if (['formula', 'autonumber'].includes(type)) type = 'decimal';
   if (['textarea', 'gps', 'email', 'url'].includes(type)) type = 'text';
   const list = f.list?.on && op === 'eq' ? { ...f.list, multi: false, allowNew: false } : { on: false };
@@ -147,25 +148,46 @@ async function filterDialog(t, existing) {
 }
 
 const DATE_TYPES = ['date', 'datetime'];
+// Valorile asociate afișate în listă (câmpuri virtuale din tabelele sursă), încărcate de ecranul listei:
+// se poate sorta și după ele.
+const REL = new WeakMap();
+const findSortField = (t, id) => t.fields.find(x => x.id === id) || (REL.get(t) || []).find(x => x.id === id);
 const sortLabel = (f, s) => `${f.name}${s.md ? ' (lună, zi)' : ''}`;
 
+// Criteriile de sortare folosite recent (per tabel, păstrate pe telefon): apar primele în meniu.
+const RECENT_MAX = 5;
+const recentKey = tid => 'colectii.sortRecent.' + tid;
+function recentSorts(tid) {
+  try { const a = JSON.parse(localStorage.getItem(recentKey(tid)) || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
+}
+function rememberSort(tid, key) {
+  const a = [key, ...recentSorts(tid).filter(x => x !== key)].slice(0, RECENT_MAX);
+  try { localStorage.setItem(recentKey(tid), JSON.stringify(a)); } catch { /* spațiu plin: nu contează */ }
+}
+
 function sortSheet(t, vs, after) {
-  const items = [
-    { label: 'Cele mai noi primele', on: !vs.sort, run: () => { vs.sort = null; after(); } },
-    { label: 'Ordinea adăugării', on: vs.sort?.fid === '_seq', run: () => { vs.sort = { fid: '_seq', dir: 1 }; after(); } },
-  ];
-  for (const f of t.fields) {
-    if (['photo', 'signature'].includes(f.type)) continue;
-    const variants = DATE_TYPES.includes(f.type) ? [false, true] : [false];
+  const items = [];
+  const item = (key, label, on, apply) => items.push({ key, label, on, run: () => { apply(); rememberSort(t.id, key); after(); } });
+  item('_new', 'Cele mai noi primele', !vs.sort, () => { vs.sort = null; });
+  item('_seq', 'Ordinea adăugării', vs.sort?.fid === '_seq', () => { vs.sort = { fid: '_seq', dir: 1 }; });
+  const add = f => {
+    const variants = DATE_TYPES.includes(ftype(f)) ? [false, true] : [false];
     for (const md of variants) {
       const on = vs.sort?.fid === f.id && !!vs.sort.md === md;
-      items.push({
-        label: (md ? `${f.name} – după lună și zi` : f.name) + (on ? (vs.sort.dir > 0 ? '  ↑ crescător' : '  ↓ descrescător') : ''), on,
-        run: () => { vs.sort = { fid: f.id, dir: on ? -vs.sort.dir : 1, ...(md ? { md: true } : {}) }; after(); },
-      });
+      item(f.id + (md ? ':md' : ''),
+        (md ? `${f.name} – după lună și zi` : f.name) + (on ? (vs.sort.dir > 0 ? '  ↑ crescător' : '  ↓ descrescător') : ''), on,
+        () => { vs.sort = { fid: f.id, dir: on ? -vs.sort.dir : 1, ...(md ? { md: true } : {}) }; });
     }
+  };
+  for (const f of t.fields) {
+    if (['photo', 'signature'].includes(f.type)) continue;
+    add(f);
+    for (const vf of (REL.get(t) || []).filter(x => x.rel.fid === f.id)) add(vf); // asociatele, după câmpul lor
   }
-  return sheet('Sortează după', items);
+  // primele: cele folosite recent (cel mai recent sus), marcate cu ceas; apoi restul, în ordinea obișnuită
+  const recent = recentSorts(t.id).map(k => items.find(x => x.key === k)).filter(Boolean);
+  recent.forEach(x => { x.icon = 'clock'; });
+  return sheet('Sortează după', [...recent, ...items.filter(x => !recent.includes(x))]);
 }
 
 // ================= Lista de înregistrări =================
@@ -305,6 +327,7 @@ export async function screenLista(ctx, el, tid) {
   const photoF = (visible.length ? visible : t.fields.slice(0, 3)).find(f => f.type === 'photo');
   const layout = cardLayout(t);
   const rel = await listRelated(t); // valori asociate din tabelele sursă, afișate sub câmpurile „din alt tabel”
+  REL.set(t, [...rel.values()].flat());
   const gf = groupField(t);
 
   // alt = fond alternant (pentru urmărirea ușoară a rândurilor)
@@ -466,7 +489,7 @@ export async function screenLista(ctx, el, tid) {
       h('span', { class: 'tap', onclick: async () => { const r = await filterDialog(t, fl); if (r) { vs.filters[i] = r; refresh(); } } }, filterLabel(t, fl)),
       h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Elimină filtrul', onclick: () => { vs.filters.splice(i, 1); refresh(); } }, icon('x')))));
     if (vs.sort) {
-      const f = t.fields.find(x => x.id === vs.sort.fid);
+      const f = findSortField(t, vs.sort.fid);
       const label = vs.sort.fid === '_seq' ? 'Ordinea adăugării' : f ? `${sortLabel(f, vs.sort)} ${vs.sort.dir > 0 ? '↑' : '↓'}` : null;
       if (label) chips.append(h('span', { class: 'chip' }, icon('sort'), h('span', { class: 'tap', onclick: () => sortSheet(t, vs, refresh) }, label),
         h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Sortare implicită', onclick: () => { vs.sort = null; refresh(); } }, icon('x'))));

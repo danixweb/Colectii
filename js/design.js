@@ -3,7 +3,8 @@ import * as db from './db.js';
 import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal } from './ui.js';
 import { go, goBack } from './nav.js';
 import { loadTable, cache } from './state.js';
-import { TYPES, GROUPS, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, evalFormula, show, computeTotals } from './fields.js';
+import { TYPES, GROUPS, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
+import { formulaEditor } from './formulaeditor.js';
 import { buildInput } from './inputs.js';
 import { norm } from './format.js';
 import { ALIGNS, MAX_ROWS, cardLayout, renderCardRows, renderTotals } from './layout.js';
@@ -220,6 +221,7 @@ export async function screenCamp(ctx, el, tid, fid) {
 
   function draw() {
     const T = fd.type;
+    const ET = ftype(fd); // pentru formule: tipul rezultatului (număr / text / dată / Da-Nu)
     const out = [];
 
     // --- General
@@ -230,6 +232,9 @@ export async function screenCamp(ctx, el, tid, fid) {
       fieldRow('Nume', txt(fd, 'name', { placeholder: 'ex. Preț', maxlength: 60 })),
       fieldRow('Tip', typeSel),
       fieldRow('Text ajutător', txt(fd, 'hint', { placeholder: 'Opțional – apare sub câmp' }))));
+
+    // --- Formulă (câmp calculat)
+    if (T === 'formula') out.push(sec('Formulă', formulaEditor(t, fd, cache.records, draw)));
 
     // --- Reguli
     const rules = [];
@@ -387,11 +392,11 @@ export async function screenCamp(ctx, el, tid, fid) {
           : null,
         h('p', { class: 'muted small' }, 'Pe un rând pot sta 3 valori: stânga, centru, dreapta. Dacă o poziție lipsește, celelalte împart lățimea în mod egal. Primul rând apare îngroșat.'));
     }
-    if (can.decimals(T)) {
+    if (can.decimals(ET)) {
       disp.push(fieldRow('Zecimale', h('select', { onchange: e => { fd.decimals = e.target.value; } },
         ['', '0', '1', '2', '3', '4'].map(d => h('option', { value: d, selected: String(fd.decimals) === d }, d === '' ? 'Automat' : d)))));
     }
-    if (can.affix(T)) disp.push(h('div', { class: 'two' }, fieldRow('Prefix', txt(fd, 'prefix')), fieldRow('Sufix', txt(fd, 'suffix', { placeholder: 'ex. kg' }))));
+    if (can.affix(ET)) disp.push(h('div', { class: 'two' }, fieldRow('Prefix', txt(fd, 'prefix')), fieldRow('Sufix', txt(fd, 'suffix', { placeholder: 'ex. kg' }))));
     if (T === 'currency') disp.push(fieldRow('Monedă', txt(fd, 'currency', { placeholder: 'lei' })));
     if (!['photo', 'signature'].includes(T)) {
       const other = t.fields.find(f => f.group && f.id !== fd.id);
@@ -416,33 +421,14 @@ export async function screenCamp(ctx, el, tid, fid) {
       fd.rules.length ? rulesBox : null,
       h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const nr = await ruleDialog(fd); if (nr) { fd.rules.push(nr); draw(); } } }, icon('plus'), 'Adaugă regulă')));
 
-    // --- Formulă
-    if (T === 'formula') {
-      const ta = h('textarea', { rows: 2, value: fd.formula, placeholder: 'ex. [Cantitate] * [Preț]', oninput: e => { fd.formula = e.target.value; } });
-      const insert = s2 => {
-        const p = ta.selectionStart ?? ta.value.length;
-        ta.value = ta.value.slice(0, p) + s2 + ta.value.slice(ta.selectionEnd ?? p);
-        fd.formula = ta.value;
-        ta.focus();
-        ta.selectionStart = ta.selectionEnd = p + s2.length;
-      };
-      const others = t.fields.filter(x => x.id !== fd.id && (can.sumavg(x.type) || ['autonumber', 'date', 'datetime', 'time', 'bool'].includes(x.type)));
-      out.push(sec('Formulă', ta,
-        h('div', { class: 'chips' },
-          others.map(x => h('button', { type: 'button', class: 'chip', onclick: () => insert(`[${x.name}]`) }, x.name)),
-          ['+', '-', '*', '/', '(', ')'].map(op => h('button', { type: 'button', class: 'chip op', onclick: () => insert(` ${op} `) }, op))),
-        h('p', { class: 'muted small' },
-          'Folosește numele câmpurilor între paranteze drepte. Funcții: round(x; zecimale), abs(x), min(a; b), max(a; b), sqrt(x), int(x). ',
-          'Datele calendaristice se transformă în zile, deci [Sfârșit] - [Început] dă numărul de zile.')));
-    }
     if (T === 'autonumber') {
       out.push(sec('Auto-număr', h('p', { class: 'muted small' }, 'Fiecare înregistrare nouă primește automat următorul număr (1, 2, 3…). Înregistrările existente vor fi numerotate în ordinea adăugării.')));
     }
 
     // --- Totaluri
     const tot = [['count', 'Count (nr. valori)']];
-    if (can.sumavg(T)) tot.push(['sum', 'Sum (sumă)'], ['avg', 'AVG (medie)']);
-    if (can.minmaxTotal(T)) tot.push(['min', 'Min'], ['max', 'Max']);
+    if (can.sumavg(ET)) tot.push(['sum', 'Sum (sumă)'], ['avg', 'AVG (medie)']);
+    if (can.minmaxTotal(ET)) tot.push(['min', 'Min'], ['max', 'Max']);
     const anyTot = Object.values(fd.totals).some(Boolean);
     out.push(sec('Totaluri la finalul listei',
       h('div', { class: 'checks' }, tot.map(([k, l]) => h('label', { class: 'checkrow' },
@@ -496,13 +482,11 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (fd.maxLength !== '' && !(+fd.maxLength > 0)) return toast('Lungimea maximă trebuie să fie un număr pozitiv', 'err');
     if (fd.type === 'formula') {
       if (!fd.formula.trim()) return toast('Scrie formula', 'err');
-      try {
-        evalFormula(fd.formula, n => {
-          const g = t.fields.find(x => x.id !== fd.id && norm(x.name) === norm(n));
-          if (!g) throw new Error(`câmp necunoscut [${n}]`);
-          return 1;
-        });
-      } catch (e) { return toast('Formulă: ' + e.message, 'err'); }
+      const tt = { ...t, fields: isNewF ? [...t.fields, fd] : t.fields.map(f => (f.id === fd.id ? fd : f)) };
+      const bad = checkFormula(tt, fd, fd.formula);
+      if (bad) return toast('Formulă: ' + bad.message, 'err');
+      if (!can.sumavg(ftype(fd))) { fd.totals.sum = false; fd.totals.avg = false; }
+      if (!can.minmaxTotal(ftype(fd))) { fd.totals.min = false; fd.totals.max = false; }
     }
 
     // Conversia valorilor existente la schimbarea tipului sau a selecției multiple
