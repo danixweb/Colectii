@@ -94,13 +94,11 @@ export function newField(type = 'text') {
     // tab: înregistrările se împart pe taburi după valoarea câmpului (un singur câmp pe tabel)
     // rulesRow: culorile regulilor se aplică întregii înregistrări (un singur câmp pe tabel)
     tab: false, rulesRow: false,
-    // Alegere: src = list (valori proprii, cu categorii) | table (câmp din orice tabel, din orice colecție)
-    // style = dropdown | search | radio | checkbox | chips; orient = h (una după alta) | v (una sub alta)
-    // tref = { cid, tid, fid, names: { col, tab, field } }; show = valori asociate cu poziția lor în listă
-    choice: {
-      src: 'list', values: [], cats: [], tref: null, multi: false, style: 'dropdown', orient: 'h',
-      allowNew: true, strict: false, valType: 'text', show: [],
-    },
+    // Alegere (tipul „Alegere” din design): on = câmpul e un câmp de alegere. Tipul câmpului (text, număr, monedă…)
+    // rămâne tipul valorii. Sursa: lista proprie (list: values, multi, allowNew) sau alt tabel (lookup).
+    // style = dropdown (listă de alegere) | search (căutare la tastare) | radio | checkbox (bife) | chips (etichete)
+    // orient = h (valorile una după alta) | v (una sub alta); cats = categoriile, catOf = valoare normalizată -> categorie
+    choice: { on: false, style: 'dropdown', orient: 'h', cats: [], catOf: {} },
     password: { reveal: 'tap' },
     // Imagini: max = 0 înseamnă nelimitat; pdf = mărimea în PDF (presetare sau personalizată, în mm)
     images: { max: 0, pdf: { preset: 'small', w: 40, h: 30, fit: 'contain', perRow: 0 } },
@@ -110,7 +108,7 @@ export function newField(type = 'text') {
 // Completează un câmp (ex. citit din fișier) cu proprietățile lipsă.
 export function normField(f) {
   const d = newField(TYPES[f.type] ? f.type : 'text');
-  return {
+  const out = {
     ...d, ...f, type: d.type,
     list: { ...d.list, ...(f.list || {}) },
     lookup: { ...d.lookup, ...(f.lookup || {}) },
@@ -120,6 +118,24 @@ export function normField(f) {
     password: { ...d.password, ...(f.password || {}) },
     images: { ...d.images, ...(f.images || {}), pdf: { ...d.images.pdf, ...(f.images?.pdf || {}) } },
   };
+  // câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin câmpuri Alegere (datele rămân la fel)
+  if (can.list(out.type) && (out.list.on || out.lookup.on)) out.choice.on = true;
+  if (out.choice.on && !can.list(out.type)) out.choice.on = false;
+  if (out.choice.on && !out.list.on && !out.lookup.on) out.list.on = true;
+  // valorile din alt tabel se aleg cu săgeată (combobox) sau prin căutare la tastare
+  if (out.choice.on && out.lookup.on && !f.choice?.style) out.choice.style = out.lookup.combo ? 'dropdown' : 'search';
+  return out;
+}
+
+// Câmp de alegere (din listă sau din alt tabel).
+export const isChoice = f => !!f?.choice?.on && can.list(f.type);
+// Afișările posibile pentru un câmp de alegere: [[cheie, etichetă]]
+export function choiceStyles(f) {
+  const multi = !!f.list?.multi && f.list?.on;
+  const st = [['dropdown', multi ? 'Listă de alegere (bife într-o fereastră)' : 'Listă de alegere (săgeată)']];
+  if (!multi) st.push(['search', 'Căutare la tastare (propuneri după 2 caractere)'], ['radio', 'Butoane radio (toate valorile afișate)']);
+  else st.push(['checkbox', 'Casete de bifare (toate valorile afișate)'], ['chips', 'Etichete (cele alese, cu + și ×)']);
+  return st;
 }
 
 // Completează un tabel (din baza de date sau din fișier) cu proprietățile lipsă.

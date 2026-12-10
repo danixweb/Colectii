@@ -48,8 +48,51 @@ try {
   d = await open('#/t/T/camp/b');
   S = secs(d);
   const lk = S['Valori din alt tabel'];
-  ok(lk && lk.querySelector('.sec-b select') && lk.querySelector('.sec-sum').textContent === 'pornit', 'conținutul adăugat ulterior intră în corpul grupei (Valori din alt tabel)');
+  ok(lk && lk.querySelector('.sec-b select'), 'conținutul adăugat ulterior intră în corpul grupei (Valori din alt tabel)');
   ok(!isOpen(lk), 'după Strânge tot, grupele rămân închise și la alt câmp');
+  // ---- Alegere (E1.1, pasul A)
+  const typeOf = d => d.querySelector('.sec select').value;
+  ok(typeOf(d) === 'choice' && S['Alegere'], 'câmpul vechi „din alt tabel” apare ca Alegere');
+  ok(S['Alegere'].querySelector('.sec-sum').textContent === 'din alt tabel, simplă, căutare la tastare', 'rezumat Alegere: ' + S['Alegere'].querySelector('.sec-sum').textContent);
+  // câmp nou: tipul Alegere → listă proprie
+  d = await open('#/t/T/camp/new');
+  const ts = d.querySelector('.sec select');
+  ts.value = 'choice'; ts.dispatchEvent(new Event('change'));
+  await wait(100);
+  S = secs(d);
+  ok(S['Alegere'] && S['Valorile listei'] && !S['Valori din alt tabel'] && !S['Valori existente'], 'tipul Alegere: sursa implicită e lista proprie');
+  const sel = [...S['Alegere'].querySelectorAll('select')];
+  const [srcSel, valSel, multiSel, styleSel] = sel;
+  ok(srcSel.value === 'list' && valSel.value === 'text' && multiSel.value === 'single' && styleSel.value === 'dropdown', 'valori implicite: listă, text, simplă, listă de alegere');
+  ok([...styleSel.options].map(o => o.value).join() === 'dropdown,search,radio', 'afișări pentru selecție simplă');
+  multiSel.value = 'multi'; multiSel.dispatchEvent(new Event('change')); await wait(50);
+  ok([...secs(d)['Alegere'].querySelectorAll('select')][3].options.length === 3 && [...[...secs(d)['Alegere'].querySelectorAll('select')][3].options].map(o => o.value).join() === 'dropdown,checkbox,chips', 'afișări pentru selecție multiplă');
+  const src2 = secs(d)['Alegere'].querySelector('select');
+  src2.value = 'table'; src2.dispatchEvent(new Event('change')); await wait(50);
+  S = secs(d);
+  ok(S['Valori din alt tabel'] && !S['Valorile listei'] && [...S['Alegere'].querySelectorAll('select')].length === 3, 'sursa „alt tabel”: grupa tabelului, fără selecție multiplă');
+  // înapoi la un tip simplu: nu mai e Alegere
+  const ts2 = d.querySelector('.sec select');
+  ts2.value = 'int'; ts2.dispatchEvent(new Event('change')); await wait(50);
+  S = secs(d);
+  ok(!S['Alegere'] && !S['Valorile listei'] && !S['Valori din alt tabel'], 'tip Număr întreg: fără grupele de alegere');
+  // salvare câmp Alegere cu listă și verificare în baza de date
+  d = await open('#/t/T/camp/new');
+  d.querySelector('.sec input[type=text]').value = 'Stare';
+  d.querySelector('.sec input[type=text]').dispatchEvent(new Event('input'));
+  const ts3 = d.querySelector('.sec select'); ts3.value = 'choice'; ts3.dispatchEvent(new Event('change')); await wait(50);
+  const vl = secs(d)['Valorile listei'];
+  const addIn = vl.querySelector('.addrow input');
+  for (const v of ['Nou', 'Gata']) { addIn.value = v; addIn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); }
+  d.querySelector('.savebar button').click();
+  await wait(600);
+  const saved = (await db.getTabel('T')).fields.find(f => f.name === 'Stare');
+  ok(saved && saved.choice.on && saved.list.on && saved.list.values.join() === 'Nou,Gata' && saved.type === 'text', 'câmpul Alegere se salvează (listă cu 2 valori)');
+  const tx = (await db.getTabel('T')).fields.find(f => f.id === 'a');
+  ok(!tx.choice.on && !tx.list.on, 'câmpul text simplu rămâne simplu');
+  d = await open('#/t/T/design');
+  for (let i = 0; i < 20 && !d.querySelector('.flist'); i++) await wait(100);
+  ok(d.querySelector('.flist').innerText.includes('Alegere (Text)'), 'designul tabelului arată „Alegere (Text)”');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>

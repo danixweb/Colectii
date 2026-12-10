@@ -51,7 +51,7 @@ Scop: toate cerințele noi folosesc aceleași piese, ca să nu revenim pe acelea
   - migrare la deschidere: valorile `photo` / `signature` existente (`data:image…`) se mută în `fisiere`, iar în înregistrare rămâne `[idFișier]` (imagine) sau `idFișier` (semnătură).
   - funcții: `saveFile`, `getFile`, `listFilesRec`, `deleteFilesRec`, `deleteFilesTable`; ștergerea înregistrării / tabelului / colecției șterge și fișierele (în aceeași tranzacție).
 - [x] **E0.2 Modelul extins al câmpului și al tabelului** (`fields.js` – `newField`, `normField`, `normTable`, `normColectie`) – *făcut: proprietățile noi au valori implicite; tabelele și colecțiile se completează la citirea din baza de date (`db.js`); testat în `test/model.html`. Conversia câmpurilor vechi cu listă / din alt tabel în `choice` se face în E1.7, odată cu controalele noi.* Toate proprietățile noi definite acum, cu valori implicite, ca fișierele vechi să se deschidă fără modificări:
-  - `choice: { src: 'list'|'table', values: [{ v, cat }], cats: [], tref: { cid, tid, fid, names }, multi, style: 'dropdown'|'search'|'radio'|'checkbox'|'chips', orient: 'h'|'v', allowNew, strict, valType: 'text'|'number', show: [...] }`
+  - `choice: { on, style: 'dropdown'|'search'|'radio'|'checkbox'|'chips', orient: 'h'|'v', cats: [], catOf: {} }` – *modificat la implementare (E1.1): „Alegere” e un tip în design, dar intern câmpul își păstrează tipul valorii (text, număr, monedă…) și sursa rămâne în `list` (valori, multi, allowNew) sau `lookup` (tid, fid, cid, names, strict, show). Astfel datele, totalurile, formatul monedei și tot codul existent (formular, filtre, culori, CSV, export) rămân valabile.*
   - `password: { reveal: 'tap' }`
   - `images: { max: 0 (nelimitat), pdf: { preset, w, h, fit: 'contain'|'cover', perRow } }`
   - `tab: false` (Afișare ca taburi), `rulesRow: false` (Se aplică înregistrării)
@@ -80,7 +80,7 @@ Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișar
 - [x] E1.0 **Grupe de proprietăți retractabile** (cerință adăugată) – *făcut; implicit doar „General” e deschisă; testat în `test/design.html`*: fiecare grupă din ecranul câmpului (titlurile scrise cu albastru: Afișare, Reguli, Alege din listă, Valori din alt tabel, Totaluri, Culori…) se strânge / desface la atingerea titlului, cu săgeată. Grupele care au ceva setat arată un rezumat scurt lângă titlu (ex. „Necesar, unic”). Starea deschis / închis se reține pe telefon pentru fiecare grupă; butoane „Desfă tot / Strânge tot”. Se face înaintea grupelor noi din E1, ca toate să folosească aceeași componentă (`sec()` din `design.js`).
 
 **Alegere (simplă / multiplă)**
-- [ ] E1.1 Tipul `choice` în grupul „Alegere”; în design: sursa (Listă proprie / Din alt tabel → selectorul E0.3), Simplă / Multiplă, Afișare, Orientare, Permite valori noi, Doar valori existente, Tip valoare (text / număr – pentru totaluri).
+- [x] E1.1 *(pasul A, făcut: tipul „Alegere” în lista de tipuri; grupa „Alegere” cu sursa, tipul valorii, selecția simplă / multiplă, afișarea, orientarea; grupele „Valorile listei” și „Valori din alt tabel” apar doar pentru sursa aleasă; testat în `test/design.html`. Afișările noi – radio, bife, etichete – și orientarea se văd în aplicație după E1.3 / E1.5.)* Tipul `choice` în grupul „Alegere”; în design: sursa (Listă proprie / Din alt tabel → selectorul E0.3), Simplă / Multiplă, Afișare, Orientare, Permite valori noi, Doar valori existente, Tip valoare (text / număr – pentru totaluri).
 - [ ] E1.2 Editor de valori cu **categorii**: adăugare / redenumire / ștergere categorie, mutarea valorilor între categorii, reordonare prin tragere; valori fără categorie primele.
 - [ ] E1.3 Afișări în formular:
   - *Listă derulantă* – foaia de alegere actuală, cu subtitluri de categorie;
@@ -90,7 +90,7 @@ Fiecare tip nou trece o singură dată prin toate modulele: `fields.js` (afișar
 - [ ] E1.4 **Butonul +**: adaugă o valoare nouă la completare – în lista proprie (întreabă categoria) sau, pentru sursa din tabel, ca înregistrare nouă în tabelul sursă (doar dacă e permis în design).
 - [ ] E1.5 Orientarea se aplică și în listă (valorile alese una după alta sau una sub alta), în partajarea WhatsApp și în PDF.
 - [ ] E1.6 Valorile asociate (4.19) trec la câmpul Alegere cu sursă tabel (inclusiv din altă colecție).
-- [ ] E1.7 Migrare: câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin `choice` (valorile rămân neschimbate; numerele păstrează `valType: 'number'`). Filtrele salvate, sortările recente, șablonul de partajare și gruparea continuă să funcționeze.
+- [x] E1.7 *(făcut: la citire, câmpurile cu listă sau din alt tabel sunt marcate Alegere; datele nu se modifică; testat în `test/model.html`.)* Migrare: câmpurile vechi cu „Alege din listă” sau „Valori din alt tabel” devin `choice` (valorile rămân neschimbate; numerele păstrează `valType: 'number'`). Filtrele salvate, sortările recente, șablonul de partajare și gruparea continuă să funcționeze.
 
 **Imagini multiple**
 - [ ] E1.8 Câmpul Imagine primește oricâte imagini (opțional limită maximă): miniaturi în grilă, + Foto / galerie (selecție multiplă din galerie), ștergere, reordonare prin tragere, vizualizare pe tot ecranul cu glisare între imagini. Stocare în `fisiere` (E0.1), miniatură generată la salvare.

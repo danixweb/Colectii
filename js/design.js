@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal } from './ui.js';
 import { go, goBack } from './nav.js';
 import { loadTable, cache } from './state.js';
-import { TYPES, GROUPS, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
+import { TYPES, GROUPS, isChoice, choiceStyles, can, defModes, DEF_LABELS, newField, parseValue, toRaw, isEmpty, checkFormula, ftype, show, computeTotals } from './fields.js';
 import { formulaEditor } from './formulaeditor.js';
 import { buildInput } from './inputs.js';
 import { norm } from './format.js';
@@ -43,8 +43,8 @@ export async function screenDesign(ctx, el, tid) {
   const srcName = async L => tableLabel(await findTable(L, all), t.colectieId, all);
   for (const f of t.fields) {
     const flags = [];
-    if (f.list?.on) flags.push(f.list.multi ? 'listă multiplă' : 'listă');
-    if (f.lookup?.on) flags.push(`din „${await srcName(f.lookup)}”`);
+    if (isChoice(f) && f.list?.on) flags.push(f.list.multi ? 'alegere multiplă din listă' : 'alegere din listă');
+    if (isChoice(f) && f.lookup?.on) flags.push(`alegere din „${await srcName(f.lookup)}”`);
     if (f.lookup?.on && f.lookup.show?.length) flags.push(`+${f.lookup.show.length} asociate`);
     if (f.def?.mode && f.def.mode !== 'none') flags.push('implicit');
     if (f.unique) flags.push('unic');
@@ -60,7 +60,7 @@ export async function screenDesign(ctx, el, tid) {
       h('span', { class: 'drag', 'aria-label': 'Mută' }, icon('drag')),
       h('div', { class: 'grow tap', onclick: open },
         h('div', { class: 'ttl' }, f.name, f.required && can.require(f.type) ? h('span', { class: 'req' }, ' *') : null),
-        h('div', { class: 'sub' }, TYPES[f.type]?.label + (flags.length ? ' · ' + flags.join(' · ') : ''))),
+        h('div', { class: 'sub' }, (isChoice(f) ? `Alegere (${TYPES[f.type]?.label})` : TYPES[f.type]?.label) + (flags.length ? ' · ' + flags.join(' · ') : ''))),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Editează', onclick: open }, icon('edit')));
     makeDraggable(item, list, async () => {
       const ids = [...list.children].map(c => c.dataset.id);
@@ -168,8 +168,9 @@ export async function screenCamp(ctx, el, tid, fid) {
   const yes = (...a) => a.filter(Boolean).join(', ');
   const SUMMARY = {
     'Reguli': () => yes(fd.required && 'necesar', fd.readOnly && 'doar citire', fd.unique && 'unic'),
-    'Valori din alt tabel': () => (fd.lookup.on ? yes('pornit', fd.lookup.strict && 'doar existente', fd.lookup.show?.length && `+${fd.lookup.show.length} asociate`) : ''),
-    'Alege din listă': () => (fd.list.on ? yes(`${fd.list.values.length} valori`, fd.list.multi && 'multiplă', fd.list.allowNew && 'valori noi') : ''),
+    'Alegere': () => yes(fd.lookup.on ? 'din alt tabel' : 'listă proprie', fd.list.on && fd.list.multi ? 'multiplă' : 'simplă', (choiceStyles(fd).find(([k]) => k === fd.choice.style)?.[1] || '').split(' (')[0].toLowerCase()),
+    'Valori din alt tabel': () => yes(fd.lookup.strict && 'doar existente', fd.lookup.show?.length && `+${fd.lookup.show.length} asociate`),
+    'Valorile listei': () => yes(`${fd.list.values.length} valori`, fd.list.allowNew && 'valori noi'),
     'Valori existente': () => (fd.suggest ? 'sugerează' : ''),
     'Valoare implicită (la înregistrare nouă)': () => (fd.def.mode !== 'none' ? (DEF_LABELS[fd.def.mode] || '').toLowerCase() : ''),
     'Validare': () => yes(fd.min !== '' && `min ${fd.min}`, fd.max !== '' && `max ${fd.max}`, fd.maxLength !== '' && `max. ${fd.maxLength} caractere`),
@@ -254,7 +255,18 @@ export async function screenCamp(ctx, el, tid, fid) {
     return ok ? result : null;
   }
 
-  function changeType(nt) {
+  // plain: tipul ales din lista principală (câmpul nu mai e Alegere); altfel tipul valorii unui câmp Alegere
+  function changeType(nt, plain = false) {
+    // „Alegere”: câmp de alegere cu tipul valorii păstrat (sau Text, dacă tipul curent nu are liste)
+    if (nt === 'choice') {
+      if (!can.list(fd.type)) { fd.choice.on = false; changeType('text'); }
+      fd.choice.on = true;
+      if (!fd.list.on && !fd.lookup.on) fd.list.on = true;
+      fd.suggest = false;
+      draw();
+      return;
+    }
+    if (fd.choice.on && (plain || !can.list(nt))) { fd.choice.on = false; fd.list.on = false; fd.lookup.on = false; }
     fd.type = nt;
     if (!can.list(nt)) fd.list.on = false;
     if (!can.lookup(nt)) fd.lookup.on = false;
@@ -279,9 +291,11 @@ export async function screenCamp(ctx, el, tid, fid) {
     const out = [];
 
     // --- General
-    const typeSel = h('select', { onchange: e => changeType(e.target.value) },
+    const CH = isChoice(fd);
+    const typeSel = h('select', { onchange: e => changeType(e.target.value, true) },
+      h('optgroup', { label: 'Alegere' }, h('option', { value: 'choice', selected: CH }, 'Alegere (din listă sau din alt tabel)')),
       GROUPS.map(g => h('optgroup', { label: g },
-        Object.entries(TYPES).filter(([, v]) => v.grp === g).map(([k, v]) => h('option', { value: k, selected: k === T }, v.label)))));
+        Object.entries(TYPES).filter(([, v]) => v.grp === g).map(([k, v]) => h('option', { value: k, selected: !CH && k === T }, v.label)))));
     out.push(sec('General',
       fieldRow('Nume', txt(fd, 'name', { placeholder: 'ex. Preț', maxlength: 60 })),
       fieldRow('Tip', typeSel),
@@ -297,10 +311,32 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (can.unique(T) && !fd.list.multi) rules.push(swRow('Valoare unică (fără duplicate)', fd, 'unique'));
     if (rules.length) out.push(sec('Reguli', ...rules));
 
-    // --- Valori din alt tabel
+    // --- Alegere: sursa, tipul valorii, selecția, afișarea
     const L = fd.lookup;
-    if (can.lookup(T) && !fd.list.on) {
-      const s = sec('Valori din alt tabel', swRow('Ia valorile dintr-un câmp al altui tabel', L, 'on', v => { if (v) fd.suggest = false; draw(); }));
+    if (CH) {
+      const C = fd.choice;
+      const setSrc = v => { fd.list.on = v === 'list'; L.on = v === 'table'; if (L.on) fd.list.multi = false; fixStyle(); draw(); };
+      const fixStyle = () => { if (!choiceStyles(fd).some(([k]) => k === C.style)) C.style = 'dropdown'; };
+      const listTypes = Object.keys(TYPES).filter(k => can.list(k));
+      out.push(sec('Alegere',
+        fieldRow('Valorile se iau din', h('select', { onchange: e => setSrc(e.target.value) },
+          h('option', { value: 'list', selected: fd.list.on }, 'Lista proprie a câmpului'),
+          h('option', { value: 'table', selected: L.on }, 'Un câmp din alt tabel (din orice colecție)'))),
+        fieldRow('Tipul valorii', h('select', { onchange: e => changeType(e.target.value) },
+          listTypes.map(k => h('option', { value: k, selected: k === T }, TYPES[k].label)))),
+        fd.list.on && T === 'text' ? fieldRow('Selecție', h('select', {
+          onchange: e => { fd.list.multi = e.target.value === 'multi'; if (fd.list.multi) fd.unique = false; fixStyle(); draw(); },
+        }, h('option', { value: 'single', selected: !fd.list.multi }, 'Simplă (o singură valoare)'),
+        h('option', { value: 'multi', selected: fd.list.multi }, 'Multiplă (mai multe valori)'))) : null,
+        fieldRow('Afișare la completare', h('select', { onchange: e => { C.style = e.target.value; draw(); } },
+          choiceStyles(fd).map(([k, l]) => h('option', { value: k, selected: k === C.style }, l)))),
+        fieldRow('Orientare (în formular și în listă)', h('div', { class: 'seg' }, [['h', 'Orizontal – una după alta'], ['v', 'Vertical – una sub alta']].map(([k, l]) =>
+          h('button', { type: 'button', class: C.orient === k ? 'on' : '', 'aria-pressed': String(C.orient === k), onclick: () => { C.orient = k; draw(); } }, l))))));
+    }
+
+    // --- Valori din alt tabel (sursa câmpului Alegere)
+    if (CH && L.on) {
+      const s = sec('Valori din alt tabel');
       if (L.on && !otherTabs.length) {
         s.append(h('p', { class: 'muted small' }, 'Nu există alt tabel. Creează întâi tabelul cu valorile (ex. „Persoane”) și completează-l.'));
       } else if (L.on) {
@@ -314,9 +350,6 @@ export async function screenCamp(ctx, el, tid, fid) {
             ? h('select', { onchange: e => { L.fid = e.target.value; draw(); } },
               srcFields.map(x => h('option', { value: x.id, selected: x.id === L.fid }, `${x.name} (${TYPES[x.type].label})`)))
             : h('p', { class: 'muted small' }, 'Tabelul ales nu are câmpuri potrivite.')) : null,
-          fieldRow('La completare', h('select', { onchange: e => { L.combo = e.target.value === '1'; } },
-            h('option', { value: '0', selected: !L.combo }, 'Listă dedesubt după 2 caractere tastate'),
-            h('option', { value: '1', selected: L.combo }, 'Combobox: săgeată cu toate valorile + listă la tastare'))),
           swRow('Permite doar valori care există în tabelul ales', L, 'strict'),
           src && srcField && srcFields.length > 1 ? fieldRow('Afișează în listă și (valori asociate)', h('div', { class: 'fieldpick' },
             srcFields.filter(x => x.id !== L.fid).map(x => h('label', { class: 'pickrow' },
@@ -335,9 +368,9 @@ export async function screenCamp(ctx, el, tid, fid) {
       out.push(s);
     }
 
-    // --- Alege din listă
-    if (can.list(T) && !L.on) {
-      const s = sec('Alege din listă', swRow('Alege din listă', fd.list, 'on', draw));
+    // --- Valorile listei (sursa câmpului Alegere)
+    if (CH && fd.list.on) {
+      const s = sec('Valorile listei');
       if (fd.list.on) {
         const vals = h('div', { class: 'vals' });
         const drawVals = () => {
@@ -386,14 +419,13 @@ export async function screenCamp(ctx, el, tid, fid) {
           h('div', { class: 'btnrow' },
             isNewF ? null : h('button', { type: 'button', class: 'btn ghost sm', onclick: fromData }, 'Preia valorile din date'),
             h('button', { type: 'button', class: 'btn ghost sm', onclick: sortVals }, 'Sortează A–Z')),
-          swRow('Permite adăugarea de valori noi la completare', fd.list, 'allowNew'),
-          T === 'text' ? swRow('Selecție multiplă', fd.list, 'multi', v => { if (v) fd.unique = false; draw(); }) : null);
+          swRow('Permite adăugarea de valori noi la completare', fd.list, 'allowNew'));
       }
       out.push(s);
     }
 
     // --- Sugestii
-    if (can.suggest(T) && !fd.list.on && !L.on) {
+    if (can.suggest(T) && !CH) {
       out.push(sec('Valori existente', swRow('La completare, sugerează valorile deja introduse', fd, 'suggest')));
     }
 
@@ -514,6 +546,10 @@ export async function screenCamp(ctx, el, tid, fid) {
       if (r.error) return toast('Valoare implicită: ' + r.error, 'err');
       fd.def.value = r.value;
     }
+    // câmpul Alegere: sursa e fie lista proprie, fie alt tabel; celelalte câmpuri nu au nici una
+    if (!isChoice(fd)) { fd.choice.on = false; fd.list.on = false; fd.lookup.on = false; }
+    else if (!choiceStyles(fd).some(([k]) => k === fd.choice.style)) fd.choice.style = 'dropdown';
+    fd.lookup.combo = fd.choice.style !== 'search'; // valori din alt tabel: săgeată cu toate valorile sau doar căutare
     if (fd.lookup.on && can.lookup(fd.type)) {
       if (!fd.lookup.tid || !otherTabs.some(x => x.id === fd.lookup.tid)) return toast('Alege tabelul din care se iau valorile', 'err');
       if (!fd.lookup.fid) return toast('Alege câmpul din care se iau valorile', 'err');

@@ -10,7 +10,13 @@ try {
   const old = { id: 'a', name: 'Stare', type: 'text', list: { on: true, values: ['Nou', 'Gata'] }, lookup: { on: false }, showInList: true, listRow: 2 };
   const f = normField(old);
   ok(f.list.on && f.list.values.length === 2 && f.listRow === 2 && f.name === 'Stare', 'câmpul vechi își păstrează valorile');
-  ok(f.choice.src === 'list' && f.choice.orient === 'h' && f.tab === false && f.rulesRow === false, 'câmpul primește proprietățile noi implicite');
+  ok(f.choice.on === true && f.choice.style === 'dropdown' && f.choice.orient === 'h' && f.tab === false && f.rulesRow === false, 'câmpul primește proprietățile noi; cel cu listă devine Alegere');
+  ok(normField({ id: 'x', type: 'text' }).choice.on === false, 'câmpul text simplu nu e Alegere');
+  const lk = normField({ id: 'y', type: 'currency', lookup: { on: true, tid: 'T', fid: 'f', combo: false } });
+  ok(lk.choice.on && lk.type === 'currency' && lk.choice.style === 'search' && !lk.list.on, 'din alt tabel → Alegere, tipul valorii (monedă) păstrat, afișare căutare');
+  ok(normField({ type: 'text', lookup: { on: true, combo: true } }).choice.style === 'dropdown', 'combobox → listă de alegere');
+  ok(normField({ type: 'photo', choice: { on: true } }).choice.on === false, 'tipurile fără listă nu pot fi Alegere');
+  ok(normField({ type: 'text', choice: { on: true } }).list.on === true, 'Alegere fără sursă → listă proprie');
   const g = normField({ ...old, images: { max: 3, pdf: { preset: 'custom', w: 100 } } });
   ok(g.images.max === 3 && g.images.pdf.w === 100 && g.images.pdf.h === 30 && g.images.pdf.fit === 'contain', 'proprietățile imbricate se completează parțial');
   ok(normField({ type: 'necunoscut' }).type === 'text', 'tip necunoscut devine text');
