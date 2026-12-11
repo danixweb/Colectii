@@ -4,7 +4,8 @@
 //   toSVG(scene)                 – pentru ecran (fiecare semn are data-s / data-i și un <title> cu valoarea);
 //   drawCanvas(scene, canvas, k) – la rezoluția cerută, pentru PNG și PDF (rapoartele o folosesc așa, R10).
 // data vine din charts.js (chartData), dar poate fi dată și direct (teste, rapoarte).
-// Tipuri: coloane / bare (alăturate, stivuite, stivuite 100%), linie, arie, plăcintă, inel, cifră-cheie.
+// Tipuri: coloane / bare (alăturate, stivuite, stivuite 100%), linie, arie, combinat (coloane + linie, a doua axă),
+// plăcintă, inel, cifră-cheie; linia de tendință (punctată) pe coloane, linie, arie și combinat.
 import { fmtNum } from './format.js';
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -139,6 +140,7 @@ function header(S, d, th, w) {
   return y + (y > PAD ? 4 : 0);
 }
 // Legendă pe rânduri: semn colorat + nume (textul rămâne în culoarea textului)
+// Forma semnului: it.shape = 'box' (coloane, bare), 'line' (linie) sau 'dash' (tendință); implicit după `line`.
 function legendFlow(S, items, x, y, maxW, th, line) {
   let cx = x, cy = y;
   for (const it of items) {
@@ -146,7 +148,8 @@ function legendFlow(S, items, x, y, maxW, th, line) {
     const iw = 16 + textW(label, 12);
     if (cx > x && cx + iw > x + maxW) { cx = x; cy += 18; }
     const op = it.off ? 0.3 : null;
-    if (line) S.add({ k: 'line', x1: cx, y1: cy + 7, x2: cx + 12, y2: cy + 7, stroke: it.color, sw: 2, role: 'legend', s: it.s, ...(op ? { op } : {}) });
+    const shape = it.shape || (line ? 'line' : 'box');
+    if (shape !== 'box') S.add({ k: 'line', x1: cx, y1: cy + 7, x2: cx + 12, y2: cy + 7, stroke: it.color, sw: 2, role: 'legend', s: it.s, ...(shape === 'dash' ? { dash: '3 2' } : {}), ...(op ? { op } : {}) });
     else S.path(rectOps(cx, cy + 2, 10, 10, [2, 2, 2, 2]), { fill: it.color, role: 'legend', s: it.s, ...(op ? { op } : {}) });
     S.text(cx + 16, cy + 7, label, { size: 12, fill: it.off ? th.ink2 : th.ink });
     // zona de atingere a elementului din legendă (mai mare decât semnul)
@@ -184,21 +187,39 @@ function cartesian(S, d, th, top, bottom) {
     for (let k = 0; k < nS; k++) tot += Math.max(0, val(k, i) || 0);
     return v == null || v <= 0 || !tot ? null : (v / tot) * 100;
   };
-  // legenda (cu seriile ascunse, estompate: atinse, reapar)
-  const legSrc = d.legendAll || d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other }));
-  const legendItems = legSrc.length > 1 && d.legend !== 'off' ? legSrc.map(s => ({ label: s.label, s: s.ci, off: s.off, color: seriesColor(th, s.ci, s.other) })) : [];
+  // Combinat: fiecare serie are forma ei (coloană / linie) și axa ei (stânga / a doua, din dreapta)
+  const combo = d.type === 'combo';
+  const kindOf = s => (combo ? d.series[s].as || 'column' : isLine ? 'line' : 'column');
+  let axis2 = combo && d.series.some(x => x.axis === 'y2') && d.series.some(x => x.axis !== 'y2');
+  const axisOf = s => (axis2 && d.series[s].axis === 'y2' ? 2 : 1);
+  const trends = (d.trends || []).map(tr => ({ ...tr, s: d.series.findIndex((x, k) => (x.ci ?? k) === tr.s) })).filter(tr => tr.s >= 0);
+  // legenda (cu seriile ascunse, estompate: atinse, reapar); tendințele la sfârșit, punctate
+  const legSrc = d.legendAll || d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other, as: s.as }));
+  const shapeOf = s => (combo ? (s.as === 'line' ? 'line' : 'box') : null);
+  const legendItems = (legSrc.length > 1 || trends.length) && d.legend !== 'off'
+    ? [...legSrc.map(s => ({ label: s.label, s: s.ci, off: s.off, color: seriesColor(th, s.ci, s.other), shape: shapeOf(s) })),
+      ...trends.map(tr => ({ label: tr.label, color: seriesColor(th, d.series[tr.s].ci ?? tr.s, false), shape: 'dash' }))]
+    : [];
   if (legendItems.length) top += legendFlow(S, legendItems, PAD, top, W - 2 * PAD, th, isLine) + 6;
-  let lo = Infinity, hi = -Infinity;
-  for (let i = 0; i < nC; i++) {
-    if (stacked) {
-      let pos = 0, neg = 0;
-      for (let s = 0; s < nS; s++) { const v = stackVal(s, i); if (v == null) continue; if (v > 0) pos += v; else neg += v; }
-      hi = Math.max(hi, pos); lo = Math.min(lo, neg);
-    } else for (let s = 0; s < nS; s++) { const v = val(s, i); if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
-  }
+  // intervalul valorilor pe fiecare axă (cu tendințele, care pot ieși puțin din el)
+  const range = ax0 => {
+    let lo = Infinity, hi = -Infinity;
+    const put = v => { if (v != null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } };
+    for (let i = 0; i < nC; i++) {
+      if (stacked) {
+        let pos = 0, neg = 0;
+        for (let s = 0; s < nS; s++) { const v = stackVal(s, i); if (v == null) continue; if (v > 0) pos += v; else neg += v; }
+        hi = Math.max(hi, pos); lo = Math.min(lo, neg);
+      } else for (let s = 0; s < nS; s++) if (axisOf(s) === ax0) put(val(s, i));
+    }
+    for (const tr of trends) if (axisOf(tr.s) === ax0) tr.values.forEach(put);
+    return [lo, hi];
+  };
+  let [lo, hi] = range(1);
+  if (lo === Infinity && axis2) { axis2 = false; [lo, hi] = range(1); } // a doua axă fără prima: rămâne una singură
   if (lo === Infinity) { message(S, th, nS ? 'Nu sunt valori de desenat.' : 'Atinge legenda ca să arăți o serie.', top); return; }
   const ax = d.axis || {};
-  const bars = !isLine || d.type === 'area';
+  const bars = combo ? d.series.some((x, s) => kindOf(s) === 'column' && axisOf(s) === 1) : !isLine || d.type === 'area';
   const log = !!ax.log && !stacked && lo > 0;
   if (!log && (bars || ax.zero !== false)) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
   if (hasNum(ax.min) && !(bars && ax.min > 0) && (!log || ax.min > 0)) lo = ax.min;
@@ -207,8 +228,8 @@ function cartesian(S, d, th, top, bottom) {
   const unit = pct ? { pct: true } : d.unit || {};
   const fmt = pct ? v => fmtNum(v, 1) + ' %' : d.fmt || (v => fmtNum(v, null, 2));
 
-  // etichetele de valori: „auto” = o singură serie, nestivuită, puține categorii
-  const showLabels = d.labels === 'on' || (d.labels !== 'off' && (isLine ? nS <= 4 : nS === 1 && !stacked && nC <= (horiz ? 20 : 12)));
+  // etichetele de valori: „auto” = o singură serie, nestivuită, puține categorii (la Combinat, doar la cerere)
+  const showLabels = d.labels === 'on' || (d.labels !== 'off' && !combo && (isLine ? nS <= 4 : nS === 1 && !stacked && nC <= (horiz ? 20 : 12)));
 
   const valLen = horiz ? W - 2 * PAD : bottom - top;
   const tk = log ? logTicks(lo, hi) : niceTicks(lo, hi, Math.max(2, Math.min(6, Math.floor(valLen / (horiz ? 70 : 45)))));
@@ -219,7 +240,8 @@ function cartesian(S, d, th, top, bottom) {
     return a + ((v - tk.min) / (tk.max - tk.min)) * (b - a);
   };
   const catLabels = d.cats.map(c => c.label);
-  const tip = (s, i, v) => `${d.cats[i].label}${nS > 1 ? ' · ' + d.series[s].label : ''}: ${fmt(v)}`;
+  const fmtS = s => (axisOf(s) === 2 && d.fmt2 ? d.fmt2 : fmt);
+  const tip = (s, i, v) => `${d.cats[i].label}${nS > 1 ? ' · ' + d.series[s].label : ''}: ${fmtS(s)(v)}`;
 
   if (horiz) {
     // ---- bare orizontale: categoriile în stânga, valorile jos
@@ -242,11 +264,21 @@ function cartesian(S, d, th, top, bottom) {
     return;
   }
 
-  // ---- vertical (coloane, linie, arie)
+  // ---- vertical (coloane, linie, arie, combinat)
+  // a doua axă (Combinat): diviziunile și formatul ei, în dreapta; fără linii de grilă proprii
+  let tk2 = null, tl2 = [], y2 = null;
+  if (axis2) {
+    let [lo2, hi2] = range(2);
+    if (d.series.some((x, s) => kindOf(s) === 'column' && axisOf(s) === 2) || ax.zero !== false) { lo2 = Math.min(lo2, 0); hi2 = Math.max(hi2, 0); }
+    tk2 = niceTicks(lo2, hi2, Math.max(2, Math.min(6, Math.floor(valLen / 45))));
+    tl2 = tickLabels(tk2, d.unit2 || {});
+    // pe ecran îngust, cifrele axei a doua se scurtează („12,5 mii”)
+    if (W < 420) tl2 = tk2.ticks.map(v => (Math.abs(v) >= 1e3 ? fmtCompact(v) : tl2[tk2.ticks.indexOf(v)]));
+  }
   const left = PAD + tickW + 6;
   let endW = 0;
   if (isLine && showLabels) endW = Math.max(0, ...d.series.map((s, k) => { const v = lastVal(d, k); return v == null ? 0 : textW(fmt(v.v), 11); })) + 8;
-  const right = W - PAD - endW;
+  const right = W - PAD - (axis2 ? Math.max(...tl2.map(t => textW(t, 11))) + 6 : endW);
   const band = (right - left) / nC;
   // etichetele categoriilor: drepte dacă încap, altfel înclinate la 45°, din k în k dacă tot nu încap
   const fitted = catLabels.map(s => fitText(s, 96, 11));
@@ -255,12 +287,17 @@ function cartesian(S, d, th, top, bottom) {
   const step = flat ? 1 : Math.max(1, Math.ceil(16 / band));
   const catH = flat ? 18 : Math.min(maxL * 0.71 + 12, (bottom - top) * 0.4);
   const plotB = bottom - catH;
-  const plotT = top + (showLabels && !isLine ? 14 : 6);
+  const anyBars = d.series.some((x, s) => kindOf(s) === 'column');
+  const plotT = top + (showLabels && anyBars ? 14 : 6);
   const y = scaleOf(plotB, plotT);
   for (let k = 0; k < tk.ticks.length; k++) {
     const gy = r1(y(tk.ticks[k]));
     S.line(left, gy, right, gy, tk.ticks[k] === 0 && !log ? th.axis : th.grid, 1, tk.ticks[k] === 0 ? 'baseline' : 'grid');
     S.text(left - 6, gy, tl[k], { size: 11, fill: th.ink2, anchor: 'end', role: 'tick' });
+  }
+  if (axis2) {
+    y2 = v => plotB + ((v - tk2.min) / (tk2.max - tk2.min)) * (plotT - plotB);
+    for (let k = 0; k < tk2.ticks.length; k++) S.text(right + 6, r1(y2(tk2.ticks[k])), tl2[k], { size: 11, fill: th.ink2, anchor: 'start', role: 'tick2' });
   }
   if (lo >= 0 && !log && tk.min !== 0) S.line(left, plotB, right, plotB, th.axis, 1, 'baseline');
   d.cats.forEach((c, i) => {
@@ -270,24 +307,35 @@ function cartesian(S, d, th, top, bottom) {
     else S.text(cx + 3, plotB + 8, fitText(catLabels[i], (catH - 10) / 0.71, 11), { size: 11, fill: th.ink2, anchor: 'end', rot: -45, role: 'cat' });
   });
   const base = y(log ? tk.min : Math.max(tk.min, Math.min(0, tk.max)));
-  if (!isLine) {
+  const base2 = axis2 ? y2(Math.max(tk2.min, Math.min(0, tk2.max))) : base;
+  const yS = s => (axisOf(s) === 2 ? y2 : y), baseS = s => (axisOf(s) === 2 ? base2 : base);
+  const xs = i => left + band * (i + 0.5);
+  // coloanele (toate, sau doar seriile-coloană la Combinat)
+  const barIdx = d.series.map((x, s) => s).filter(s => kindOf(s) === 'column');
+  if (barIdx.length) {
     const u = d.unit || {};
     const short = v => (u.prefix || '') + (Math.abs(v) >= 1e4 ? fmtCompact(v) : fmtNum(v, null, Math.abs(v) >= 100 ? 0 : 1)) + (u.suffix || '');
-    drawBars(S, d, th, { n: nC, nS, band, start: left, base, pos: y, stacked, stackVal, val, horiz: false, showLabels, fmt, short, tip });
-    return;
+    const sub = combo ? { ...d, series: barIdx.map(s => d.series[s]) } : d;
+    const m = k => barIdx[k];
+    drawBars(S, sub, th, {
+      n: nC, nS: barIdx.length, band, start: left, base, pos: y, stacked, horiz: false, showLabels,
+      stackVal: (k, i) => stackVal(m(k), i), val: (k, i) => val(m(k), i), tip: (k, i, v) => tip(m(k), i, v),
+      fmt, short: combo ? null : short, ...(combo ? { posS: k => yS(m(k)), baseS: k => baseS(m(k)), fmtS: k => fmtS(m(k)) } : {}),
+    });
   }
-  // linie / arie
-  const xs = i => left + band * (i + 0.5);
-  const acc = new Array(nC).fill(0);
+  // liniile (și ariile)
   const ends = [];
-  for (let s = 0; s < nS; s++) {
+  const lineIdx = d.series.map((x, s) => s).filter(s => kindOf(s) === 'line');
+  const acc = new Array(nC).fill(0);
+  for (const s of lineIdx) {
     const color = seriesColor(th, d.series[s].ci ?? s, d.series[s].other);
+    const yy = yS(s);
     const pts = d.cats.map((_, i) => {
       const v = stacked ? stackVal(s, i) ?? 0 : val(s, i);
       if (v == null) return null;
       const b = stacked ? acc[i] : null;
       if (stacked) acc[i] += v;
-      return { x: xs(i), y: y(stacked ? acc[i] : v), b: stacked ? y(b) : base, v: stacked && !pct ? val(s, i) : v, i };
+      return { x: xs(i), y: yy(stacked ? acc[i] : v), b: stacked ? yy(b) : baseS(s), v: stacked && !pct ? val(s, i) : v, i };
     });
     // porțiunile fără goluri
     const runs = [];
@@ -309,12 +357,20 @@ function cartesian(S, d, th, top, bottom) {
       const last = !pts.slice(k + 1).some(Boolean);
       const lone = !pts[k - 1] && !pts[k + 1];
       if (marks || last || lone) S.circle(r1(p.x), r1(p.y), 4, { fill: color, stroke: th.bg, sw: 2, role: 'point', s: d.series[s].ci ?? s, i: p.i, tip: tip(s, p.i, p.v) });
-      if (last && showLabels) ends.push({ x: p.x + 8, y: p.y, t: fmt(p.v) });
+      if (last && showLabels) ends.push({ x: p.x + 8, y: p.y, t: fmtS(s)(p.v) });
     });
   }
   // valoarea la capătul liniilor; dacă etichetele s-ar suprapune, rămân legenda și valorile din atingere
   ends.sort((a, b) => a.y - b.y);
-  if (ends.every((e, k) => !k || e.y - ends[k - 1].y >= 14)) for (const e of ends) S.text(e.x, e.y, e.t, { size: 11, fill: th.ink, role: 'value' });
+  if (!axis2 && ends.every((e, k) => !k || e.y - ends[k - 1].y >= 14)) for (const e of ends) S.text(e.x, e.y, e.t, { size: 11, fill: th.ink, role: 'value' });
+  // liniile de tendință: punctate, în culoarea seriei, pe axa ei
+  for (const tr of trends) {
+    const color = seriesColor(th, d.series[tr.s].ci ?? tr.s, false), yy = yS(tr.s);
+    let run = [];
+    const flush = () => { if (run.length > 1) S.path(run.map((p, k) => [k ? 'L' : 'M', r1(p[0]), r1(p[1])]), { stroke: color, sw: 2, dash: '6 4', role: 'trend', s: d.series[tr.s].ci ?? tr.s }); run = []; };
+    tr.values.forEach((v, i) => { if (v == null) flush(); else run.push([xs(i), yy(v)]); });
+    flush();
+  }
 }
 
 function lastVal(d, s) {
@@ -381,12 +437,14 @@ function drawBars(S, d, th, o) {
         if (v == null) continue;
         const c0 = c + (band - total) / 2 + s * (thick + GAP);
         const color = seriesColor(th, d.series[s].ci ?? s, d.series[s].other);
-        const end = pos(v);
-        rect(c0, base, end, thick, color, RADIUS, s, i, v);
+        // la Combinat, fiecare serie își are axa (poziția, baza) și formatul
+        const P = o.posS ? o.posS(s) : pos, B = o.baseS ? o.baseS(s) : base, lf = o.fmtS ? o.fmtS(s) : colFmt;
+        const end = P(v);
+        rect(c0, B, end, thick, color, RADIUS, s, i, v);
         if (showLabels && horiz) {
-          const right = end >= base;
+          const right = end >= B;
           if (thick >= 11) label(fmt(v), right ? end + 4 : end - 4, c0 + thick / 2, right ? 'start' : 'end');
-        } else if (showLabels && colFmt) label(colFmt(v), c0 + thick / 2, end <= base ? end - 8 : end + 9, 'middle');
+        } else if (showLabels && lf) label(lf(v), c0 + thick / 2, end <= B ? end - 8 : end + 9, 'middle');
       }
     }
   }
@@ -480,7 +538,8 @@ export function buildScene(d, { w = 360, h = 240, theme = 'dark', header: showHe
   const hidden = new Set(d.hidden || []);
   const cart = !['kpi', 'pie', 'donut'].includes(d.type);
   if (cart && d.series?.length) {
-    d.legendAll = d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other, off: hidden.has(i) }));
+    d.legendAll = d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other, as: s.as, off: hidden.has(i) }));
+    if (d.trends) d.trends = d.trends.filter(tr => !hidden.has(tr.s));
     d.series = d.series.map((s, i) => ({ ...s, ci: i })).filter(s => !hidden.has(s.ci));
   }
   let top = showHeader ? header(S, d, th, w) : PAD;
@@ -522,12 +581,12 @@ export function toSVG(sc) {
   for (const it of sc.items) {
     const t = it.tip ? `<title>${esc(it.tip)}</title>` : '';
     if (it.k === 'path') {
-      const paint = `fill="${it.fill || 'none'}"${it.op != null ? ` fill-opacity="${it.op}"` : ''}${it.stroke ? ` stroke="${it.stroke}" stroke-width="${it.sw || 1}" stroke-linejoin="round" stroke-linecap="round"` : ''}`;
+      const paint = `fill="${it.fill || 'none'}"${it.op != null ? ` fill-opacity="${it.op}"` : ''}${it.stroke ? ` stroke="${it.stroke}" stroke-width="${it.sw || 1}" stroke-linejoin="round" stroke-linecap="round"` : ''}${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}`;
       o.push(`<path d="${svgPath(it.ops)}" ${paint}${dataAttrs(it)}>${t}</path>`);
     } else if (it.k === 'circle') {
       o.push(`<circle cx="${it.cx}" cy="${it.cy}" r="${it.r}" fill="${it.fill}"${it.stroke ? ` stroke="${it.stroke}" stroke-width="${it.sw}"` : ''}${dataAttrs(it)}>${t}</circle>`);
     } else if (it.k === 'line') {
-      o.push(`<line x1="${r1(it.x1)}" y1="${r1(it.y1)}" x2="${r1(it.x2)}" y2="${r1(it.y2)}" stroke="${it.stroke}" stroke-width="${it.sw}" stroke-linecap="round"${it.op != null ? ` stroke-opacity="${it.op}"` : ''}${dataAttrs(it)}/>`);
+      o.push(`<line x1="${r1(it.x1)}" y1="${r1(it.y1)}" x2="${r1(it.x2)}" y2="${r1(it.y2)}" stroke="${it.stroke}" stroke-width="${it.sw}" stroke-linecap="round"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}${it.op != null ? ` stroke-opacity="${it.op}"` : ''}${dataAttrs(it)}/>`);
     } else if (it.k === 'text') {
       const rot = it.rot ? ` transform="rotate(${it.rot} ${r1(it.x)} ${r1(it.y)})"` : '';
       o.push(`<text x="${r1(it.x)}" y="${r1(it.y)}" font-size="${it.size}"${it.weight !== 400 ? ` font-weight="${it.weight}"` : ''} fill="${it.fill}" text-anchor="${anchor[it.anchor]}" dominant-baseline="central"${rot}${dataAttrs(it)}>${esc(it.t)}</text>`);
@@ -560,14 +619,14 @@ export function drawCanvas(sc, canvas, k = 2) {
     if (it.k === 'path') {
       canvasPath(c, it.ops);
       if (it.fill) { c.globalAlpha = it.op ?? 1; c.fillStyle = it.fill; c.fill(); c.globalAlpha = 1; }
-      if (it.stroke) { c.strokeStyle = it.stroke; c.lineWidth = it.sw || 1; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); }
+      if (it.stroke) { c.strokeStyle = it.stroke; c.lineWidth = it.sw || 1; c.lineJoin = 'round'; c.lineCap = 'round'; c.setLineDash(it.dash ? it.dash.split(' ').map(Number) : []); c.stroke(); c.setLineDash([]); }
     } else if (it.k === 'circle') {
       c.beginPath(); c.arc(it.cx, it.cy, it.r, 0, 2 * Math.PI);
       c.fillStyle = it.fill; c.fill();
       if (it.stroke) { c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.stroke(); }
     } else if (it.k === 'line') {
       c.beginPath(); c.moveTo(it.x1, it.y1); c.lineTo(it.x2, it.y2);
-      c.globalAlpha = it.op ?? 1; c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.lineCap = 'round'; c.stroke(); c.globalAlpha = 1;
+      c.globalAlpha = it.op ?? 1; c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.lineCap = 'round'; c.setLineDash(it.dash ? it.dash.split(' ').map(Number) : []); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
     } else if (it.k === 'text') {
       c.font = `${it.weight} ${it.size}px ${FONT}`;
       c.fillStyle = it.fill; c.textAlign = align[it.anchor]; c.textBaseline = 'middle';

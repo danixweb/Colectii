@@ -26,7 +26,7 @@ const fieldOf = (t, id) => t.fields.find(f => f.id === id) || null;
 const ROUND = ['pie', 'donut', 'kpi'];
 const TYPE_SUB = {
   column: 'compară valori pe categorii', bar: 'pentru nume lungi sau multe categorii', line: 'evoluția în timp',
-  area: 'evoluția și totalul în timp', pie: 'părțile unui întreg', donut: 'părțile unui întreg, cu totalul', kpi: 'o singură cifră și variația',
+  area: 'evoluția și totalul în timp', combo: 'coloane și linie, cu a doua axă', pie: 'părțile unui întreg', donut: 'părțile unui întreg, cu totalul', kpi: 'o singură cifră și variația',
 };
 
 async function prepare(tid) {
@@ -339,6 +339,12 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     view.redraw();
   };
   const changed = (panelToo = true) => { dirty = true; redraw(); if (panelToo) drawPanel(); };
+  // Combinat: fără împărțire pe serii și fără stivuire; cu o singură valoare, se adaugă numărul înregistrărilor pe a doua axă
+  const toCombo = () => {
+    c.split = null; c.stack = 'none';
+    if (c.values.length < 2) c.values.push({ fn: 'count', fid: '', as: 'line', axis: 'y2' });
+    c.values = c.values.map((v, i) => ({ ...v, as: v.as || (i === 0 ? 'column' : 'line') }));
+  };
   let deb;
   const typed = () => { dirty = true; clearTimeout(deb); deb = setTimeout(redraw, 250); };
 
@@ -379,7 +385,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     let body;
     switch (step) {
       case 0: body = [
-        h('div', { class: 'chart-types' }, C.CHART_TYPES.map(ty => h('button', { type: 'button', class: 'btn' + (c.type === ty ? ' on' : ''), onclick: () => { c.type = ty; changed(); } },
+        h('div', { class: 'chart-types' }, C.CHART_TYPES.map(ty => h('button', { type: 'button', class: 'btn' + (c.type === ty ? ' on' : ''), onclick: () => { c.type = ty; if (ty === 'combo') toCombo(); changed(); } },
           h('span', { class: 'ttl' }, C.TYPE_LABELS[ty]), h('small', {}, TYPE_SUB[ty])))),
         ['column', 'bar', 'area'].includes(c.type) && multi ? fieldRow('Seriile', seg(c.stack, Object.entries(C.STACK_LABELS), v => { c.stack = v; changed(); })) : null,
       ]; break;
@@ -394,9 +400,14 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
       case 2: {
         const nf = numFields(t);
         const canAdd = !round && !c.split && c.values.length < C.MAX_SERIES;
+        const combo = c.type === 'combo';
         body = [
           ...c.values.map((v, i) => h('div', { class: 'chart-val' },
             h('div', { class: 'grow stack' },
+              // Combinat: forma seriei și axa ei
+              combo ? h('div', { class: 'fe-row' },
+                seg(v.as || (i === 0 ? 'column' : 'line'), [['column', 'Coloană'], ['line', 'Linie']], as => { c.values[i] = { ...v, as }; changed(); }),
+                h('label', { class: 'swrow chart-y2' }, switchEl(v.axis === 'y2', on => { c.values[i] = { ...v, axis: on ? 'y2' : 'y' }; changed(); }), h('span', {}, 'Axa din dreapta'))) : null,
               select(v.fn, C.CHART_FNS.map(fn => [fn, FN_LABELS[fn]]), fn => {
                 c.values[i] = { ...v, fn, fid: fn === 'count' || fn === 'pct' ? v.fid : (nf.find(f => f.id === v.fid) || nf[0])?.id || '' };
                 changed();
@@ -409,11 +420,12 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
           canAdd ? h('button', { type: 'button', class: 'btn', onclick: () => { c.values.push({ fn: nf.length ? 'sum' : 'count', fid: nf[0]?.id || '' }); changed(); } }, icon('plus'), 'Adaugă o valoare (serie)') : null,
           !nf.length ? hint('Tabelul nu are câmpuri numerice: se pot număra înregistrările.') : null,
           round ? hint('Plăcinta, inelul și cifra-cheie folosesc o singură valoare (prima).') : c.split ? hint('Cu împărțirea pe serii se folosește o singură valoare (prima).') : null,
+          combo ? hint('Fiecare valoare se arată ca o coloană sau ca o linie. „Axa din dreapta” e pentru valorile pe altă scară (ex. sume în lei în stânga, numărul de înregistrări sau procente în dreapta).') : null,
         ];
         break;
       }
-      case 3: body = round || !c.cat
-        ? [hint(round ? 'Plăcinta, inelul și cifra-cheie nu se împart pe serii.' : 'Alege întâi o categorie (pasul 2).')]
+      case 3: body = round || !c.cat || c.type === 'combo'
+        ? [hint(round ? 'Plăcinta, inelul și cifra-cheie nu se împart pe serii.' : c.type === 'combo' ? 'Graficul combinat are seriile lui (pasul 3, Valori), nu se împarte după un câmp.' : 'Alege întâi o categorie (pasul 2).')]
         : [
           fieldRow('Câte o serie pentru fiecare valoare a câmpului', fieldSelect(c.split, '(fără împărțire)', g => { c.split = g; if (g && c.stack === 'none' && c.type !== 'line') c.stack = 'stacked'; }, c.cat.fid)),
           ...groupEditor(c.split, g => { c.split = g; }),
@@ -447,6 +459,8 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
             h('div', { class: 'chart-minmax' }, fieldRow('Minim', numIn(st.axis.min, v => { st.axis.min = v; }, 'automat')), fieldRow('Maxim', numIn(st.axis.max, v => { st.axis.max = v; }, 'automat'))),
             c.stack === 'none' || c.type === 'line' ? swRow('Scară logaritmică', st.axis.log, v => { st.axis.log = v; }) : null) : null,
           c.type === 'kpi' ? swRow('Creșterea e bună (verde); altfel, roșu', st.upGood, v => { st.upGood = v; }) : null,
+          C.TREND_TYPES.includes(c.type) ? fieldRow('Linie de tendință', select(st.trend, C.TRENDS.map(k => [k, C.TREND_LABELS[k]]), v => { st.trend = v; changed(); })) : null,
+          C.TREND_TYPES.includes(c.type) && st.trend !== 'none' ? hint(view?.data?.()?.trendNote || 'Liniară: direcția generală. Medie mobilă: media ultimelor 3, 6 sau 12 categorii, care netezește variațiile.') : null,
         ];
       }
     }

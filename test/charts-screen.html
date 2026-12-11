@@ -128,6 +128,22 @@ try {
   ok(d.querySelector('.chart-types .btn.on')?.textContent.startsWith('Linie') && d.querySelectorAll('.chart-prev svg [data-role="point"]').length === 3, 'expertul deschis cu linia pe lună (3 luni)');
   byText('.chart-steps .chip', 'Selecție').click(); await wait(200);
   ok(d.querySelector('.opt.on')?.textContent.startsWith('Lista afișată'), 'sursa: lista afișată');
+  // R11 G1: linia de tendință și graficul combinat
+  byText('.chart-steps .chip', 'Stil').click(); await wait(200);
+  const trSel = [...d.querySelectorAll('.chart-panel select')].find(s => [...s.options].some(o => o.value === 'linear'));
+  ok(trSel && trSel.value === 'none', 'pasul Stil: „Linie de tendință”, implicit Fără');
+  trSel.value = 'linear'; trSel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await until(() => d.querySelector('.chart-prev svg [data-role="trend"]'));
+  ok(d.querySelectorAll('.chart-prev svg [data-role="trend"]').length === 1, 'tendința liniară apare în previzualizare');
+  byText('.chart-steps .chip', 'Tip').click(); await wait(200);
+  byText('.chart-types .btn', 'Combinat').click();
+  await until(() => d.querySelector('.chart-prev svg [data-role="tick2"]'));
+  ok(d.querySelectorAll('.chart-prev svg [data-role="bar"]').length === 3 && d.querySelectorAll('.chart-prev svg [data-role="line"]').length === 1, 'Combinat: coloanele lunilor și linia numărului de înregistrări');
+  ok(d.querySelectorAll('.chart-prev svg [data-role="tick2"]').length >= 2, 'Combinat: a doua axă, în dreapta');
+  byText('.chart-steps .chip', 'Valori').click(); await wait(200);
+  ok(d.querySelectorAll('.chart-panel .chart-y2').length === 2 && byText('.seg button', 'Coloană') && byText('.seg button', 'Linie'), 'pasul Valori: Coloană / Linie și „Axa din dreapta” pe fiecare valoare');
+  byText('.chart-steps .chip', 'Tip').click(); await wait(200);
+  byText('.chart-types .btn', 'Linie').click(); await wait(300);
   btn('Salvează').click();
   await until(() => /#\/t\/T\/grafic\/[^/]+$/.test(win.location.hash) && d.querySelector('.chart-box svg'));
   t = await db.getTabel('T');

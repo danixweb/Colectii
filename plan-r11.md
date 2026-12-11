@@ -70,29 +70,38 @@ Fazele G2–G4 nu depind una de alta (doar G3 depinde de G1). Ordinea lor se poa
 
 ### Faza G1 – A doua axă, tipul combinat, linia de tendință
 
-- [ ] G1.1 **Modelul:** fiecare serie (`values[i]`) primește:
+- [x] G1.1 **Modelul:** fiecare serie (`values[i]`) primește:
   - `as`: `'column' | 'line'` – cum se desenează seria;
   - `axis`: `'y' | 'y2'` – axa din stânga sau a doua axă, din dreapta.
 
   Tipul nou `combo` („Combinat”). Graficele vechi nu se schimbă: valorile lipsă înseamnă „ca tipul graficului” și axa din stânga.
-- [ ] G1.2 **Desenarea:**
+- [x] G1.2 **Desenarea:**
   - a doua axă, în dreapta, cu diviziunile și formatul ei (ex. lei în stânga, % în dreapta);
   - coloanele întâi, liniile deasupra;
   - legenda arată la fiecare serie forma (coloană / linie);
   - pe telefon, a doua axă se scurtează (`fmtCompact`) ca să rămână loc pentru grafic.
-- [ ] G1.3 **Linia de tendință** pentru coloane, linie și arie (`style.trend`):
+- [x] G1.3 **Linia de tendință** pentru coloane, linie și arie (`style.trend`):
   - „liniară” (cele mai mici pătrate);
   - „medie mobilă” pe 3, 6 sau 12 puncte.
 
   Se desenează punctat, în culoarea seriei, și are numele ei în legendă („Tendință Sumă”). Nu se calculează pe categoria „Altele” și nici când categoriile nu sunt ordonate (ordinea „după valoare”). Atunci expertul arată de ce lipsește.
-- [ ] G1.4 **Expertul:**
+- [x] G1.4 **Expertul:**
   - la pasul „Valori”, fiecare serie are „Coloană / Linie” și „Axa din dreapta”;
   - la pasul „Stil”, „Linie de tendință”;
   - „Combinat” apare la Tip.
-- [ ] **Teste:**
+- [x] **Teste:**
   - `test/charts.html` primește combinatul (scena: numărul coloanelor și al liniilor, a doua axă cu diviziunile ei);
   - tendința: panta și interceptul pe date cunoscute, media mobilă la capete;
   - un grafic vechi salvat arată la fel ca înainte.
+
+  > **Făcut (11.12.2026).**
+  > - Combinatul: implicit prima valoare e coloană, celelalte linie. La alegerea tipului, dacă e o singură valoare, se adaugă „Număr de înregistrări” ca linie pe a doua axă.
+  > - Dacă toate seriile sunt pe aceeași axă, ea rămâne în stânga.
+  > - Combinatul nu se împarte pe serii după un câmp (pasul Serii explică de ce) și nu arată categoria „(fără valoare)”, ca linia.
+  > - Tendința sare peste „Altele” și „(fără valoare)”. Liniara se desenează între primul și ultimul punct cu valoare. Media mobilă apare doar unde sunt toate cele N valori.
+  > - Fără tendință și cu explicație în expert: ordinea „după valoare”, serii stivuite, mai puțin de două categorii.
+  > - SVG-ul și canvasul (PNG, PDF) desenează liniile punctate.
+  > - Teste: `test/charts.html` (+23 verificări), `test/charts-screen.html` (expertul: tendința, Combinat, a doua axă, Coloană / Linie).
 
 ### Faza G2 – Dispersie și histogramă
 

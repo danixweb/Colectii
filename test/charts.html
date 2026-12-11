@@ -175,6 +175,57 @@ try {
   ok(same1(bt?.charts?.[0]) && C.chartRows(bt, await db.listInreg(bt.id), bt.charts[0]).length === 5, 'copia (ca în Drive) îl păstrează, iar selecția lui funcționează');
   C.dropChart(t, t.charts[0].id);
   ok(!t.charts.length, 'ștergerea graficului');
+
+  // ---- R11 G1: graficul combinat, a doua axă, linia de tendință
+  const near = (a, b) => Math.abs(a - b) < 1e-6;
+  const lin = C.trendValues([1860, 600, 1330], 'linear');
+  ok(near(lin[0], 1528.333333333) && near(lin[1], 1263.333333333) && near(lin[2], 998.333333333), 'tendința liniară (cele mai mici pătrate): ' + lin.map(x => x.toFixed(2)).join(' / '));
+  const lg = C.trendValues([null, 2, null, 6, null], 'linear');
+  ok(lg[0] === null && lg[4] === null && near(lg[1], 2) && near(lg[2], 4) && near(lg[3], 6), 'tendința liniară doar între primul și ultimul punct cu valoare');
+  const ma = C.trendValues([1, 2, 3, null, 5, 6, 7], 'ma3');
+  ok(ma[0] === null && ma[1] === null && near(ma[2], 2) && ma[3] === null && ma[4] === null && ma[5] === null && near(ma[6], 6), 'media mobilă (3): doar unde sunt toate cele 3 valori: ' + ma.join());
+  ok(C.trendValues([5], 'linear') === null && C.trendValues([1, 2], 'ma3') === null, 'prea puține puncte: fără tendință');
+  const old = C.normChart({ name: 'Cheltuieli pe categorie', type: 'column', cat, values: [{ fn: 'sum', fid: 's' }] });
+  ok(old.style.trend === 'none' && !old.values[0].axis && !old.values[0].as, 'un grafic salvat înainte se citește la fel (fără tendință, fără a doua axă)');
+  const svgOld = D.toSVG(D.buildScene(C.chartData(t, recs, old), { w: 360, h: 240 }));
+  ok(svgOld === D.toSVG(D.buildScene(dCol, { w: 360, h: 240 })) && !/stroke-dasharray/.test(svgOld), 'și se desenează la fel ca înainte');
+  const cmb = { type: 'combo', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }, { fn: 'count', as: 'line', axis: 'y2' }] };
+  const dCb = C.chartData(t, recs, cmb);
+  ok(dCb.series[0].as === 'column' && dCb.series[1].as === 'line' && dCb.series[1].axis === 'y2' && dCb.fmt2 && dCb.fmt2(3) === '3' && dCb.fmt(3) === '3,00 lei', 'combinat: coloane (lei) și linie (număr) pe a doua axă');
+  let scC = D.buildScene(dCb, { w: 420, h: 260 });
+  const roles = r => scC.items.filter(x => x.role === r);
+  ok(roles('bar').length === 3 && roles('line').length === 1 && roles('point').length === 3, 'combinat: 3 coloane și o linie cu 3 puncte');
+  ok(roles('tick2').length >= 2 && roles('tick').length >= 2, 'a doua axă are diviziunile ei, în dreapta: ' + roles('tick2').map(x => x.t).join(' '));
+  const maxX = Math.max(...roles('tick').map(x => x.x));
+  ok(roles('tick2').every(x => x.x > maxX && x.x < 420), 'diviziunile din dreapta sunt după grafic, în pagină');
+  ok(roles('legend').length === 2 && roles('legend').some(x => x.k === 'line'), 'legenda arată coloana (pătrat) și linia');
+  const pts = roles('point'), bars2 = roles('bar');
+  ok(pts[1].tip === 'feb. 2026 · Număr de înregistrări: 2' || /: 2$/.test(pts[1].tip), 'eticheta punctului folosește formatul axei a doua: ' + pts[1].tip);
+  ok(bars2.every(b => /lei/.test(b.tip)), 'coloanele: formatul în lei');
+  const dCb1 = C.chartData(t, recs, { ...cmb, values: [{ fn: 'sum', fid: 's' }, { fn: 'avg', fid: 's', as: 'line' }] });
+  scC = D.buildScene(dCb1, { w: 420, h: 260 });
+  ok(!dCb1.fmt2 && !roles('tick2').length && roles('line').length === 1, 'fără a doua axă, linia folosește axa din stânga');
+  // tendința
+  const tr = { type: 'column', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }], style: { trend: 'linear' } };
+  const dTr = C.chartData(t, recs, tr);
+  ok(dTr.trends?.length === 1 && near(dTr.trends[0].values[0], 1528.333333333) && /liniară/.test(dTr.trends[0].label), 'tendința se calculează pe serie: ' + dTr.trends?.[0]?.label);
+  let scT = D.buildScene(dTr, { w: 360, h: 240 });
+  ok(scT.items.filter(x => x.role === 'trend').length === 1 && scT.items.some(x => x.role === 'legend' && x.dash), 'linia de tendință e desenată și apare în legendă (punctată)');
+  ok(/stroke-dasharray="6 4"/.test(D.toSVG(scT)), 'în SVG tendința e punctată');
+  const cv2 = document.createElement('canvas'); let cvErr = null;
+  try { D.drawCanvas(scT, cv2, 2); D.drawCanvas(D.buildScene(dCb, { w: 420, h: 260 }), cv2, 2); } catch (e) { cvErr = e; }
+  ok(!cvErr, 'pe canvas, combinatul și tendința se desenează fără erori' + (cvErr ? ': ' + cvErr : ''));
+  const dTs = C.chartData(t, recs, { ...tr, sort: { by: 'value', dir: -1 } });
+  ok(!dTs.trends && /ordinea/.test(dTs.trendNote || ''), 'ordonat după valoare: fără tendință, cu explicație: ' + dTs.trendNote);
+  const dTk = C.chartData(t, recs, { ...tr, stack: 'stacked', split: { fid: 'p', by: 'value' } });
+  ok(!dTk.trends && /stivuite/.test(dTk.trendNote || ''), 'pe serii stivuite: fără tendință, cu explicație');
+  const dTm = C.chartData(t, recs, { ...tr, type: 'line', style: { trend: 'ma3' } });
+  ok(dTm.trends?.length === 1 && near(dTm.trends[0].values[2], (1860 + 600 + 1330) / 3) && dTm.trends[0].values[1] === null, 'media mobilă (3) pe linie');
+  const dTp = C.chartData(t, recs, { type: 'pie', cat, values: [{ fn: 'sum', fid: 's' }], style: { trend: 'linear' } });
+  ok(!dTp.trends && !dTp.trendNote, 'plăcinta nu are tendință');
+  const dTe = C.chartData(t, recs, { ...tr, style: { trend: 'linear', empty: true } });
+  ok(dTe.cats[dTe.cats.length - 1].empty && dTe.trends[0].values[dTe.cats.length - 1] === null && near(dTe.trends[0].values[0], 1528.333333333), 'categoria „(fără valoare)” nu intră în tendință');
+  document.getElementById('vis').innerHTML += '<br>' + [dCb, dTr, dTm].map(x => D.toSVG(D.buildScene(x, { w: 420, h: 260 }))).join('<br>');
 } catch (e) { ok(false, 'eroare: ' + (e.stack || e)); }
 document.getElementById('out').textContent = out.join('\n');
 document.title = 'gata';

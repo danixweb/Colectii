@@ -24,8 +24,8 @@
 - **R11 – extinderile graficelor**, după planul aprobat [plan-r11.md](plan-r11.md). Deciziile: ordinea G0 → G7, panoul de bord pe colecție, toate tipurile.
   - **G0 e gata:** măsurarea vitezei (`test/chart-speed.html`) și cheile de grupare calculate o singură dată pentru fiecare valoare. Totul e sub prag, deci G7 (Web Worker) nu se face acum; se reverifică la G5.
   - **Între G0 și G1 s-au făcut corecturile C4–C6** (§8 din plan-etapa3.md): punctele ⋮ vizibile pe barele raportului, barele la jumătate, derularea editorului cu două degete.
-  - **După G1 urmează C9:** calculatorul lângă câmpurile numerice (§8 din plan-etapa3.md, cerut pe 11.12.2026).
-  - **Urmează G1:** a doua axă, graficul combinat (coloane + linie) și linia de tendință.
+  - **G1 e gata:** a doua axă, graficul combinat (coloane + linie) și linia de tendință (liniară, medie mobilă 3 / 6 / 12).
+  - **Urmează C9:** calculatorul lângă câmpurile numerice (§8 din plan-etapa3.md, cerut pe 11.12.2026). **Apoi G2:** dispersia și histograma.
 - **După R11:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
   - coșul de gunoi inclus opțional în copiile de siguranță;
   - Detaliul pe mai multe coloane în rapoarte (R6.3);
