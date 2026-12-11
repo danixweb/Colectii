@@ -71,6 +71,39 @@ try {
   const img0 = imgs.find(f => f.id === one.data.p[0]);
   ok(recs.length === 2 && imgs.length === 5 && one.data.n === 'Unu "ghilimele" \\ și \n rând nou', `restaurare: ${recs.length} înregistrări, ${imgs.length} imagini, textul păstrat exact`);
   ok(img0 && img0.blob.size === f0.blob.size && img0.thumb?.size > 0, 'imaginea restaurată are aceeași mărime și miniatura');
+
+  // ---- citirea pe bucăți (readJsonBlob)
+  const txt = await full.blob.text();
+  const ref = JSON.parse(txt);
+  const bytesEq = async (a, b) => { const x = new Uint8Array(await a.arrayBuffer()), y = new Uint8Array(await b.arrayBuffer()); return x.length === y.length && x.every((v, i) => v === y[i]); };
+  for (const chunk of [7, 1000, 4 << 20]) {
+    const j = await S.readJsonBlob(full.blob, { chunk });
+    const { fisiere: fa, ...restA } = j, { fisiere: fb, ...restB } = ref;
+    let same = sameJson(restA, restB) && fa.length === fb.length;
+    for (let i = 0; same && i < fa.length; i++) {
+      same = fa[i].id === fb[i].id && fa[i].data === undefined && fa[i].blob instanceof Blob
+        && await bytesEq(fa[i].blob, S.b64ToBlob(fb[i].data)) && (!fb[i].thumb || await bytesEq(fa[i].thumbBlob, S.b64ToBlob(fb[i].thumb)));
+    }
+    ok(same, `citire pe bucăți de ${chunk} octeți: același conținut, ${fa.length} imagini ca Blob, identice`);
+  }
+  const jr = await S.readJsonBlob(full.blob, { chunk: 7 });
+  const res2 = await S.createCollection(jr, { name: 'Restaurată 2' });
+  const rt2 = (await db.listTabele(res2.c.id)).find(x => x.name === 'Poze noi');
+  const one2 = (await db.listInreg(rt2.id)).find(r => r.data.n.startsWith('Unu'));
+  const img2 = await db.getFile(one2.data.p[0]);
+  ok(one2.data.n === 'Unu "ghilimele" \\ și \n rând nou' && img2 && await bytesEq(img2.blob, f0.blob), 'restaurare din citirea pe bucăți: text și imagine identice');
+  // cazuri speciale
+  const rd = async (s, chunk = 5) => S.readJsonBlob(new Blob([s]), { chunk });
+  const tricky = { a: 'fisiere', 'fi\\"s': ['x'], n: { fisiere: [{ data: 'QUJD' }] }, s: 'ăîșțâ „ghilimele” {[]} \\"', fisiere: [{ id: 'z', data: 'QUJD', mime: 'text/plain' }, { id: 'y', data: '' }], dupa: [1, { k: 'v' }] };
+  const jt = await rd(JSON.stringify(tricky));
+  ok(jt.a === 'fisiere' && jt.n.fisiere[0].data === 'QUJD' && jt.s === tricky.s && sameJson(jt.dupa, tricky.dupa) && jt['fi\\"s'][0] === 'x',
+    '„fisiere” ca valoare sau mai jos în fișier nu e tratat ca listă de imagini; textul cu diacritice și ghilimele păstrat');
+  ok(jt.fisiere.length === 2 && jt.fisiere[0].blob.size === 3 && jt.fisiere[1].id === 'y', 'lista de pe primul nivel: imaginile devin Blob');
+  ok(sameJson(await rd('{"format":"x","tabele":[]}'), { format: 'x', tabele: [] }), 'fișier fără imagini: citit ca JSON obișnuit');
+  ok(sameJson(await rd('﻿  {"fisiere" : [ ] , "x":1}  ', 3), { fisiere: [], x: 1 }), 'spații, BOM și listă goală');
+  let err1 = null; try { await rd('{"fisiere":[{"id":1}'); } catch (e) { err1 = e; }
+  let err2 = null; try { await rd(''); } catch (e) { err2 = e; }
+  ok(err1 instanceof SyntaxError && err2 instanceof SyntaxError, 'fișier tăiat sau gol: eroare de JSON');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>

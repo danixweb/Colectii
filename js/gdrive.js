@@ -198,6 +198,11 @@ export async function downloadText(id, o) {
   return (await call(`${API}/files/${encodeURIComponent(id)}?alt=media`, {}, o)).text();
 }
 
+// Conținutul unui fișier, ca Blob (browserul îl poate ține pe disc, nu în memoria paginii).
+export async function downloadBlob(id, o) {
+  return (await call(`${API}/files/${encodeURIComponent(id)}?alt=media`, {}, o)).blob();
+}
+
 export async function removeFile(id, o) {
   await call(`${API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' }, o);
 }

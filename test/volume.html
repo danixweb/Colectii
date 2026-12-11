@@ -119,10 +119,12 @@ try {
   ok(JSON.stringify((await S.exportCollection('C')).json).length === (await blob.text()).length, 'fișierul pe bucăți are aceeași lungime ca textul întreg');
   // restaurarea ca colecție nouă
   tt = now();
-  const r = await S.createCollection(JSON.parse(await blob.text()), { name: 'Volum (restaurat)' });
+  const jr = await S.readJsonBlob(blob); // pe bucăți, ca la restaurarea din Drive
+  const tRead = now() - tt;
+  const r = await S.createCollection(jr, { name: 'Volum (restaurat)' });
   const rt = (await db.listTabele(r.c.id))[0];
   const rn = await db.countInreg(rt.id), rf = (await db.listFilesTable(rt.id)).length;
-  ok(rn === N && rf === NIMG && now() - tt < 30000, `restaurare: ${rn} înregistrări, ${rf} imagini în ${ms(tt)}`);
+  ok(rn === N && rf === NIMG && now() - tt < 30000, `restaurare: ${rn} înregistrări, ${rf} imagini în ${ms(tt)} (citirea pe bucăți ${Math.round(tRead)} ms)`);
   await db.deleteColectie(r.c.id);
 
   // ---- ecranul listei în aplicație

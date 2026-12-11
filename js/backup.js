@@ -6,7 +6,7 @@ import { h, toast, alertBox, confirmBox, sheet, modal, promptBox, swRow, fieldRo
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
 import { safeFileName, pad } from './format.js';
-import { exportCollectionBlob, createCollection, replaceCollection, hasStructure } from './serialize.js';
+import { exportCollectionBlob, readJsonBlob, createCollection, replaceCollection, hasStructure } from './serialize.js';
 
 const LS = 'colectii.drive';
 const DEF = { auto: false, hours: 24, keep: 5, last: {} };
@@ -132,7 +132,7 @@ export async function restoreFromDrive(cid = null) {
   if (act === 'replace' && !(await confirmBox(`Toate tabelele și înregistrările din „${local.name}” vor fi înlocuite cu cele din copia din ${fmtWhen(Date.parse(f.createdTime))}. Continui?`, 'Înlocuiește', true))) return;
   const pr = progress('Descarc copia…');
   let j;
-  try { j = JSON.parse(await gd.downloadText(f.id)); }
+  try { j = await readJsonBlob(await gd.downloadBlob(f.id)); } // pe bucăți: imaginile una câte una
   catch (e) { pr.done(); return fail(e instanceof SyntaxError ? 'Fișierul din Drive nu este un fișier JSON valid.' : e); }
   if (!hasStructure(j)) { pr.done(); return alertBox('Fișierul din Drive nu conține o colecție.'); }
   try {

@@ -122,6 +122,79 @@ export async function exportCollectionBlob(cid, { structure = true, data = true,
   return { blob: new Blob(parts, { type: 'application/json' }), sig, nRec, nFiles: metas.length, name };
 }
 
+// Citește un fișier JSON (Blob / File) pe bucăți. Lista „fisiere” de pe primul nivel (imaginile în base64,
+// partea mare a fișierului) se citește element cu element, iar fiecare imagine devine imediat Blob
+// (f.blob, f.thumbBlob, fără f.data / f.thumb): în memorie stă cel mult o imagine ca text, nu tot fișierul
+// (de 2–3 ori). Restul fișierului (structura, înregistrările) se citește cu JSON.parse.
+// Aruncă SyntaxError dacă fișierul nu e JSON valid. -> obiectul JSON
+export async function readJsonBlob(blob, { chunk = 4 << 20 } = {}) {
+  const dec = new TextDecoder('utf-8');
+  const head = [];          // textul din afara listei „fisiere”
+  let elem = null;          // bucățile elementului curent din „fisiere” (null = nu suntem într-un element)
+  const files = [];
+  let depth = 0, inStr = false, esc = false;
+  let strStart = -1, strParts = null, lastKey = null, afterKey = false;
+  let inFiles = false, sawFiles = false;
+  const finishElem = text => {
+    const f = JSON.parse(text);
+    if (f && typeof f === 'object') {
+      if (typeof f.data === 'string') { f.blob = b64ToBlob(f.data, f.mime); delete f.data; }
+      if (typeof f.thumb === 'string') { f.thumbBlob = b64ToBlob(f.thumb, 'image/jpeg'); delete f.thumb; }
+      files.push(f);
+    }
+  };
+  for (let pos = 0; pos < blob.size || pos === 0; pos += chunk) {
+    const last = pos + chunk >= blob.size;
+    const s = dec.decode(await blob.slice(pos, pos + chunk).arrayBuffer(), { stream: !last });
+    let headStart = inFiles ? -1 : 0, elemStart = elem ? 0 : -1;
+    if (strParts) strStart = 0;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s.charCodeAt(i);
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === 92) esc = true; // \
+        else if (ch === 34) { // " de închidere
+          inStr = false;
+          if (strParts) { strParts.push(s.slice(strStart, i)); lastKey = strParts.join(''); strParts = null; afterKey = true; }
+        }
+        continue;
+      }
+      if (ch === 34) { // " de deschidere
+        inStr = true;
+        // cheile de pe primul nivel (scurte) se rețin, ca să găsim „fisiere”
+        if (depth === 1) { strParts = []; strStart = i + 1; } else afterKey = false;
+        continue;
+      }
+      if (ch === 123 || ch === 91) { // { [
+        if (inFiles && depth === 2 && ch === 123) { elem = []; elemStart = i; }
+        if (!inFiles && depth === 1 && ch === 91 && afterKey && lastKey === 'fisiere') {
+          // începe lista „fisiere”: în text rămâne „[]”, elementele se citesc separat
+          head.push(s.slice(headStart, i + 1)); headStart = -1;
+          inFiles = true; sawFiles = true;
+        }
+        depth++; afterKey = false;
+        continue;
+      }
+      if (ch === 125 || ch === 93) { // } ]
+        depth--; afterKey = false;
+        if (elem && depth === 2 && ch === 125) {
+          elem.push(s.slice(elemStart, i + 1));
+          finishElem(elem.join('')); elem = null; elemStart = -1;
+        } else if (inFiles && depth === 1 && ch === 93) { inFiles = false; headStart = i; } // „]” intră în text
+        continue;
+      }
+      if (ch !== 58 && ch > 32) afterKey = false; // după cheie sunt permise doar „:” și spații
+    }
+    if (strParts) strParts.push(s.slice(strStart)); // cheie tăiată între bucăți
+    if (elem) elem.push(s.slice(elemStart));
+    if (headStart >= 0) head.push(s.slice(headStart));
+    if (last) break;
+  }
+  const j = JSON.parse(head.join(''));
+  if (sawFiles && j && typeof j === 'object' && Array.isArray(j.fisiere)) j.fisiere = files;
+  return j;
+}
+
 async function sha256(s) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -135,9 +208,12 @@ function importFiles(j, recMap, tabMap) {
     if (!recMap[f.recId] || !tabMap[f.tabelId]) continue;
     const id = uid();
     fileMap[f.id] = id;
+    // din readJsonBlob imaginile vin deja ca Blob (f.blob, f.thumbBlob); din JSON obișnuit, ca base64
+    const blob = f.blob instanceof Blob ? f.blob : b64ToBlob(f.data, f.mime);
+    const thumb = f.thumbBlob instanceof Blob ? f.thumbBlob : f.thumb ? b64ToBlob(f.thumb, 'image/jpeg') : null;
     files.push({
       id, tabelId: tabMap[f.tabelId], recId: recMap[f.recId], fid: f.fid, mime: f.mime, w: f.w, h: f.h,
-      created: f.created || Date.now(), blob: b64ToBlob(f.data, f.mime), thumb: f.thumb ? b64ToBlob(f.thumb, 'image/jpeg') : null,
+      created: f.created || Date.now(), blob, thumb,
     });
   }
   return { files, fileMap };

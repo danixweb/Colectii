@@ -5,7 +5,7 @@ import { toast, alertBox, confirmBox, choose, download, pickFile } from './ui.js
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
 import { norm, safeFileName, todayISO } from './format.js';
-import { exportCollection, exportCollectionBlob, createCollection, importData, hasStructure, hasData, F_STRUCT, F_DATA, F_TABLE, exportTable, importTable } from './serialize.js';
+import { exportCollection, exportCollectionBlob, readJsonBlob, createCollection, importData, hasStructure, hasData, F_STRUCT, F_DATA, F_TABLE, exportTable, importTable } from './serialize.js';
 
 export async function saveStructure(c) {
   const { json } = await exportCollection(c.id, { structure: true, data: false });
@@ -23,7 +23,7 @@ export async function saveData(c) {
 async function readJson() {
   const f = await pickFile('.json,application/json');
   if (!f) return null;
-  try { return JSON.parse(await f.text()); }
+  try { return await readJsonBlob(f); } // pe bucăți: imaginile una câte una
   catch { await alertBox('Fișierul nu este un fișier JSON valid.'); return null; }
 }
 

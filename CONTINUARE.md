@@ -9,7 +9,7 @@
   - 10.4: înlocuit de copia automată în Google Drive.
   - 10.5: ecranul „Ghid de utilizare” (meniul ⋮ din Colecții), în `js/guide.js`.
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (30 de pagini).
-- **`sw.js` CACHE:** `colectii-v34`.
+- **`sw.js` CACHE:** `colectii-v35`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## De verificat pe telefon (după urcarea pe GitHub)
@@ -27,7 +27,7 @@
 
 - **10.1** Testare pe Android (Chrome) și iPhone (Safari), inclusiv amprenta / Face ID (E9.3).
 - **10.2** Testare instalare PWA și funcționare offline.
-- **10.3** Volum mare: partea automată e făcută (`test/volume.html`, 10 000 de înregistrări + 300 de imagini, toate operațiile sub 5 s pe calculator; căutarea și exporturile sunt de ~3–4 ori mai rapide după corectura din `fmtNum`). Rămâne proba pe telefon. Copia pentru Drive și „Salvează datele” se construiesc acum pe bucăți (imaginile una câte una), iar copia automată verifică schimbările fără să citească imaginile. Corectat: lista se oprea uneori la primele 60 de înregistrări după o derulare rapidă.
+- **10.3** Volum mare: partea automată e făcută (`test/volume.html`, 10 000 de înregistrări + 300 de imagini, toate operațiile sub 5 s pe calculator; căutarea și exporturile sunt de ~3–4 ori mai rapide după corectura din `fmtNum`). Rămâne proba pe telefon. Copia pentru Drive și „Salvează datele” se construiesc pe bucăți, iar restaurarea din Drive și deschiderea fișierelor se citesc tot pe bucăți (imaginile una câte una, `readJsonBlob`); copia automată verifică schimbările fără să citească imaginile. Corectat: lista se oprea uneori la primele 60 de înregistrări după o derulare rapidă.
 
 ## Reguli de lucru
 
