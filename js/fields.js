@@ -486,6 +486,13 @@ export function remapLookups(tables, idMap) {
       // sursa face parte din tabelele copiate: trece pe noul id; colecția și numele vechi nu mai sunt valabile
       if (f.lookup?.tid && idMap[f.lookup.tid]) { f.lookup.tid = idMap[f.lookup.tid]; f.lookup.cid = ''; f.lookup.names = null; }
     }
+    // subformularele / subrapoartele (links.js) din machetele copiate: trec pe noile id-uri de tabel
+    for (const fm of t.forms || []) {
+      const secs = [...Object.values(fm.sections || {}), ...(fm.groups || []).flatMap(g => [g.header, g.footer])];
+      for (const it of secs.flatMap(x => x?.items || [])) {
+        if (it.kind === 'subform' && it.ref?.tid && idMap[it.ref.tid]) it.ref = { ...it.ref, tid: idMap[it.ref.tid], cid: '' };
+      }
+    }
   }
 }
 

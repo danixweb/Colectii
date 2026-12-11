@@ -189,7 +189,8 @@
   - Editorul de formule existent primește categoria „Raport / formular”, cu exemple ca `="Pagina " & [Page] & " din " & [Pages]`.
   - Referințe la totalurile unui subformular sau subraport (ca în Access): `=[Linii].[Total]` citește caseta „Total” din subsolul subformularului „Linii”.
   - **Teste:** `test/expr.html`.
-- [ ] **R3.3 Legăturile între formulare / rapoarte prin perechi de câmpuri** (modul nou `links.js`).
+- [x] **R3.3 Legăturile între formulare / rapoarte prin perechi de câmpuri** (modul nou `links.js`).
+  - Făcut (11.12.2026): `makeLinker` (index pe valorile legate, o dată pe deschidere; `rowsFor`, `values` pentru copilul nou), `checkLinks`, `pairProblem`, `suggestLinks` (pid, câmpul cu valori din master, același nume), `nestProblem` / `nestDepth` (cicluri, cel mult 3 niveluri), `formGetter`, `resolveSubform`, `fillSubformNames`; la deschiderea unui fișier, subformularele trec pe id-urile noi (`remapLookups`). 10.000 de copii: indexul în câteva zeci de ms. Interfața vine în R4 / R5.
   - Elementul `{ kind: 'subform', ref: { cid, tid, formId }, links: [{ m, c }], ... }`: `m` e câmpul din master, `c` câmpul din tabelul copil.
     - Între 1 și 3 perechi, cu valori egale.
     - Sau, pentru subtabelul intern, legătura automată `pid`.

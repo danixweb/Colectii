@@ -1,0 +1,167 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test legături</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R3.3: legăturile subformularelor / subrapoartelor prin perechi de câmpuri (links.js):
+// potrivirea (text fără diacritice / majuscule, numere, date, alegere multiplă), mai multe perechi, subtabelul intern,
+// valorile pentru o înregistrare copil nouă, verificările (tipuri, câmpuri șterse, cicluri, adâncime),
+// tabel din altă colecție găsit după nume, id-urile noi la deschiderea unui fișier, viteza la 10.000 de înregistrări.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const eq = (a, b, m) => ok(a === b, m + (a === b ? '' : ` (am primit ${JSON.stringify(a)}, așteptam ${JSON.stringify(b)})`));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const L = await import('../js/links.js');
+  const S = await import('../js/sections.js');
+  const F = o => Fm.normField(o);
+  const ids = rs => rs.map(r => r.id).join(',');
+
+  // master: Clienți; copil: Facturi
+  const mt = Fm.normTable({ id: 'TM', colectieId: 'C1', name: 'Clienți', fields: [
+    F({ id: 'mn', name: 'Nume', type: 'text' }), F({ id: 'mc', name: 'Cod', type: 'int' }),
+    F({ id: 'md', name: 'Data', type: 'date' }), F({ id: 'mo', name: 'Oraș', type: 'text' }),
+    F({ id: 'mt', name: 'Etichete', type: 'text', choice: { on: true }, list: { on: true, multi: true, items: ['A', 'B', 'C'] } }),
+    F({ id: 'mp', name: 'Poză', type: 'photo' }), F({ id: 'mb', name: 'Activ', type: 'bool' }),
+  ] });
+  const ct = Fm.normTable({ id: 'TC', colectieId: 'C2', name: 'Facturi', fields: [
+    F({ id: 'cn', name: 'Client', type: 'text' }), F({ id: 'cc', name: 'Cod client', type: 'text' }),
+    F({ id: 'cd', name: 'Ziua', type: 'date' }), F({ id: 'co', name: 'Oraș', type: 'text' }),
+    F({ id: 'cs', name: 'Sumă', type: 'currency' }), F({ id: 'ct', name: 'Etichetă', type: 'text' }),
+  ] });
+  ok(Fm.isMulti(mt.fields[4]), 'pregătire: Etichete e alegere multiplă');
+  const M = (id, n, c, d, o, t) => ({ id, data: { mn: n, mc: c, md: d, mo: o, mt: t } });
+  const C = (id, n, c, d, o, s, t) => ({ id, data: { cn: n, cc: c, cd: d, co: o, cs: s, ct: t } });
+  const ms = [M('m1', 'Ștefan Pop', 7, '2026-03-02', 'Iași', ['A', 'B']), M('m2', 'Ana', 12, '2026-01-01', 'Cluj', []), M('m3', '', null, null, 'Iași', null)];
+  const cs = [
+    C('c1', 'stefan pop', '7', '02.03.2026', 'IASI', 100, 'A'), C('c2', 'STEFAN POP', '7', '2026-03-02', 'Cluj', 50, 'B'),
+    C('c3', 'Ana', '12', '01.01.2026', 'Cluj', 20, 'C'), C('c4', 'Ana', '12,0', null, 'Cluj', 5, 'X'), C('c5', '', '', null, 'Iași', 1, ''),
+  ];
+
+  // ---- o pereche: text fără diacritice și majuscule
+  let lk = L.makeLinker(mt, ct, cs, [{ m: 'mn', c: 'cn' }]);
+  eq(ids(lk.rowsFor(ms[0])), 'c1,c2', 'text: „Ștefan Pop” = „stefan pop” = „STEFAN POP”');
+  eq(ids(lk.rowsFor(ms[1])), 'c3,c4', 'text: Ana');
+  eq(ids(lk.rowsFor(ms[2])), '', 'master cu valoare goală: niciun copil (nici cei cu valoare goală)');
+  eq(ids(lk.rowsFor(null)), '', 'fără master: niciun copil');
+  // număr = text
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'mc', c: 'cc' }]);
+  eq(ids(lk.rowsFor(ms[0])), 'c1,c2', 'număr 7 = text „7”');
+  eq(ids(lk.rowsFor(ms[1])), 'c3', 'număr 12 = text „12” (dar nu „12,0”, ca la Valori din alt tabel)');
+  // date
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'md', c: 'cd' }]);
+  eq(ids(lk.rowsFor(ms[0])), 'c1,c2', 'dată = dată (și textul „02.03.2026” din câmpul dată e aceeași dată)');
+  // alegere multiplă: oricare valoare
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'mt', c: 'ct' }]);
+  eq(ids(lk.rowsFor(ms[0])), 'c1,c2', 'alegere multiplă [A, B]: copiii cu A sau B');
+  eq(ids(lk.rowsFor(ms[1])), '', 'alegere multiplă goală: niciun copil');
+  // două perechi
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'mn', c: 'cn' }, { m: 'mo', c: 'co' }]);
+  eq(ids(lk.rowsFor(ms[0])), 'c1', 'două perechi: Nume și Oraș trebuie să fie egale amândouă');
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'mn', c: 'cn' }, { m: 'mo', c: 'co' }, { m: 'mc', c: 'cc' }]);
+  eq(ids(lk.rowsFor(ms[1])), 'c3', 'trei perechi');
+  // câmpuri după nume (id-uri schimbate)
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'xx', c: 'yy', mn: 'nume', cn: 'CLIENT' }]);
+  eq(ids(lk.rowsFor(ms[0])), 'c1,c2', 'perechea se regăsește după numele câmpurilor');
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'xx', c: 'cn', mn: 'Șters' }]);
+  ok(lk.broken && lk.rowsFor(ms[0]).length === 0, 'câmp șters: legătura e marcată „broken”, fără copii');
+
+  // ---- valorile pentru o înregistrare copil nouă
+  lk = L.makeLinker(mt, ct, cs, [{ m: 'mn', c: 'cn' }, { m: 'mc', c: 'cc' }, { m: 'md', c: 'cd' }]);
+  const nv = lk.values(ms[0]);
+  ok(nv.cn === 'Ștefan Pop' && nv.cc === '7' && nv.cd === '2026-03-02', 'copil nou: valorile legate copiate (numărul ca text în câmp text)');
+  const added = C('c9', nv.cn, nv.cc, nv.cd, 'X', 1, '');
+  ok(L.makeLinker(mt, ct, [...cs, added], [{ m: 'mn', c: 'cn' }, { m: 'mc', c: 'cc' }, { m: 'md', c: 'cd' }]).rowsFor(ms[0]).includes(added), 'copilul nou apare la master-ul lui');
+  eq(JSON.stringify(L.makeLinker(mt, ct, cs, [{ m: 'mt', c: 'ct' }]).values(ms[0])), '{"ct":"A"}', 'din alegere multiplă, în câmp simplu: prima valoare');
+
+  // ---- subtabelul intern (pid)
+  const sub = Fm.normTable({ id: 'TS', colectieId: 'C1', name: 'Linii', parentTid: 'TM', fields: [F({ id: 'q', name: 'Cant', type: 'int' })] });
+  const sr = [{ id: 's1', pid: 'm1', data: {} }, { id: 's2', pid: 'm2', data: {} }, { id: 's3', pid: 'm1', data: {} }];
+  lk = L.makeLinker(mt, sub, sr, 'pid');
+  ok(lk.pid && ids(lk.rowsFor(ms[0])) === 's1,s3' && ids(lk.rowsFor({ data: {} })) === '', 'subtabel intern: legătura automată pid');
+  eq(L.suggestLinks(mt, sub), 'pid', 'propunere: pentru subtabel, legătura pid');
+  ok(L.checkLinks(mt, sub, 'pid').length === 0 && L.checkLinks(ct, sub, 'pid').length === 1, 'pid doar pentru subtabelul tabelului');
+
+  // ---- tipuri și verificări
+  ok(L.pairProblem(mt.fields[0], ct.fields[0]) === null && L.pairProblem(mt.fields[1], ct.fields[1]) === null, 'tipuri: text = text, număr = text');
+  ok(/nu se pot potrivi/.test(L.pairProblem(mt.fields[2], ct.fields[4])), 'tipuri: dată ≠ număr');
+  ok(/nu se poate folosi/.test(L.pairProblem(mt.fields[5], ct.fields[0])), 'tipuri: poza nu se poate lega');
+  ok(/nu se pot potrivi/.test(L.pairProblem(mt.fields[6], ct.fields[2])), 'tipuri: Da/Nu ≠ dată');
+  eq(L.checkLinks(mt, ct, []).join(), 'Alege cel puțin o pereche de câmpuri (master = copil)', 'verificare: fără perechi');
+  const four = [{ m: 'mn', c: 'cn' }, { m: 'mc', c: 'cc' }, { m: 'md', c: 'cd' }, { m: 'mo', c: 'co' }];
+  ok(L.checkLinks(mt, ct, four).some(x => x.includes('Cel mult 3')), 'verificare: cel mult 3 perechi');
+  const gone = L.checkLinks(mt, ct, [{ m: 'zz', c: 'cn', mn: 'Telefon', cn: 'Client' }]);
+  eq(gone.join(), 'Perechea 1: câmpul „Telefon” nu mai există în „Clienți”', 'verificare: câmp șters, semnalat cu numele lui');
+  ok(L.checkLinks(mt, ct, [{ m: 'md', c: 'cs' }]).some(x => x.includes('nu se pot potrivi')), 'verificare: tipuri incompatibile');
+  ok(L.checkLinks(mt, ct, [{ m: 'mn', c: 'cn' }, { m: 'mn', c: 'cn' }]).some(x => x.includes('de două ori')), 'verificare: pereche dublă');
+  ok(L.checkLinks(mt, ct, [{ m: 'mn', c: 'cn' }]).length === 0, 'verificare: legătură bună, fără probleme');
+  const named = L.fillLinkNames(mt, ct, [{ m: 'mn', c: 'cn' }]);
+  eq(JSON.stringify(named), '{"m":"mn","c":"cn","mn":"Nume","cn":"Client"}'.replace(/^/, '[').replace(/$/, ']'), 'numele câmpurilor se păstrează în pereche');
+  eq(JSON.stringify(L.suggestLinks(mt, ct)), JSON.stringify([{ m: 'mo', c: 'co', mn: 'Oraș', cn: 'Oraș' }]), 'propunere: câmpul cu același nume');
+  const ct2 = Fm.normTable({ ...ct, fields: [...ct.fields, F({ id: 'cl', name: 'Cumpărător', type: 'text', lookup: { on: true, tid: 'TM', fid: 'mn' } })] });
+  eq(JSON.stringify(L.suggestLinks(mt, ct2)), JSON.stringify([{ m: 'mn', c: 'cl', mn: 'Nume', cn: 'Cumpărător' }]), 'propunere: câmpul copil cu valori din tabelul master');
+
+  // ---- cicluri și adâncime
+  const sf = (tid, formId, extra = {}) => ({ id: 'i' + Math.random().toString(36).slice(2), kind: 'subform', ref: { tid, formId }, links: [], ...extra });
+  const form = (id, name, subs = []) => S.migrateForm({ id, name, kind: 'screen', items: subs });
+  const tA = { id: 'A', name: 'TA', forms: [form('fa', 'Formular A')] };
+  const tB = { id: 'B', name: 'TB', forms: [form('fb', 'Formular B')] };
+  const tC = { id: 'Cx', name: 'TC', forms: [form('fc', 'Formular C')] };
+  const tD = { id: 'D', name: 'TD', forms: [form('fd', 'Formular D')] };
+  const tE = { id: 'E', name: 'TE', forms: [form('fe', 'Formular E')] };
+  const all = [tA, tB, tC, tD, tE];
+  const g = L.formGetter(all);
+  const R = (tid, formId) => ({ tid, formId });
+  ok(L.nestProblem(g, R('A', 'fa'), R('B', 'fb')) === null, 'A poate conține B');
+  tA.forms[0].sections.detail.items.push(sf('B', 'fb'));
+  ok(/ea însăși/.test(L.nestProblem(g, R('A', 'fa'), R('A', 'fa'))), 'ciclu: A în A');
+  ok(/cerc/.test(L.nestProblem(g, R('B', 'fb'), R('A', 'fa'))), 'ciclu: B nu poate conține A (A îl conține pe B)');
+  tB.forms[0].sections.detail.items.push(sf('Cx', 'fc'));
+  ok(/cerc/.test(L.nestProblem(g, R('Cx', 'fc'), R('A', 'fa'))), 'ciclu pe 3 niveluri: C nu poate conține A');
+  eq(L.nestDepth(g, R('A', 'fa')), 2, 'adâncimea lui A: 2 (A → B → C)');
+  ok(L.nestProblem(g, R('Cx', 'fc'), R('D', 'fd')) === null, 'al treilea nivel: C poate conține D (A → B → C → D)');
+  tC.forms[0].sections.detail.items.push(sf('D', 'fd'));
+  ok(/Cel mult 3 niveluri/.test(L.nestProblem(g, R('D', 'fd'), R('E', 'fe'))), 'al patrulea nivel: D nu mai poate conține E');
+  ok(/Cel mult 3 niveluri/.test(L.nestProblem(g, R('E', 'fe'), R('A', 'fa'))), 'nici E nu poate conține lanțul A → B → C → D');
+  ok(/nu mai există/.test(L.nestProblem(g, R('A', 'fa'), R('B', 'nu-e'))), 'machetă ștearsă: semnalată');
+  tA.forms[0].sections.footer.items.push(sf('E', 'fe'));
+  eq(L.subformItems(tA.forms[0]).length, 2, 'subformularele din toate secțiunile (și din subsol)');
+  const cyc = { id: 'Z', name: 'TZ', forms: [form('fz', 'Z')] };
+  cyc.forms[0].sections.detail.items.push(sf('Z', 'fz'));
+  eq(L.nestDepth(L.formGetter([cyc]), R('Z', 'fz')), Infinity, 'un ciclu deja salvat (fișier stricat) nu blochează: adâncime infinită');
+  ok(L.formGetter(all)({ tid: 'nu', formId: 'nu', names: { tab: 'tb', form: 'formular b' } })?.id === 'fb', 'macheta se găsește și după numele tabelului și al machetei');
+
+  // ---- tabel din altă colecție, după id sau după nume
+  await db.saveColectie({ id: 'C1', name: 'Clienți și facturi', created: 1 });
+  await db.saveColectie({ id: 'C2', name: 'Contabilitate', created: 2 });
+  const ctF = { ...ct, forms: [S.migrateForm({ id: 'FF', name: 'Lista facturilor', kind: 'screen', items: [] })] };
+  await db.saveTabel(mt); await db.saveTabel(ctF);
+  let rs = await L.resolveSubform({ tid: 'TC', formId: 'FF' });
+  ok(rs?.t.id === 'TC' && rs.fm?.name === 'Lista facturilor', 'subformular din altă colecție, după id');
+  rs = await L.resolveSubform({ tid: 'vechi', formId: 'vechi', names: { col: 'Contabilitate', tab: 'facturi', form: 'Lista facturilor' } });
+  ok(rs?.t.id === 'TC' && rs.fm?.id === 'FF', 'după nume (structură deschisă pe alt telefon)');
+  rs = await L.resolveSubform({ tid: 'TC', formId: 'sters' });
+  ok(rs && rs.t.id === 'TC' && rs.fm === null, 'macheta ștearsă: tabelul găsit, macheta null');
+  ok((await L.resolveSubform({ tid: 'nu', names: { tab: 'Nimic' } })) === null, 'tabel șters: null');
+  const item = L.fillSubformNames(sf('TC', 'FF', { links: [{ m: 'mn', c: 'cn' }] }), mt, ctF, 'Contabilitate');
+  ok(item.ref.names.tab === 'Facturi' && item.ref.names.form === 'Lista facturilor' && item.ref.names.col === 'Contabilitate' && item.ref.cid === 'C2' && item.links[0].cn === 'Client', 'numele se completează înainte de salvare');
+
+  // ---- id-uri noi la deschiderea unei structuri din fișier
+  const t1 = Fm.normTable({ id: 'old1', colectieId: 'X', name: 'Master', fields: [], forms: [S.migrateForm({ id: 'f1', name: 'F', kind: 'screen', items: [sf('old2', 'f2', { links: [{ m: 'a', c: 'b' }] }), sf('alt', 'f9')] })] });
+  Fm.remapLookups([t1], { old1: 'new1', old2: 'new2' });
+  const its = L.subformItems(t1.forms[0]);
+  ok(its[0].ref.tid === 'new2' && its[1].ref.tid === 'alt', 'fișier: subformularele din tabelele copiate trec pe id-urile noi, celelalte rămân');
+
+  // ---- viteză: 10.000 de copii, 1.000 de master-e
+  const big = Array.from({ length: 10000 }, (_, i) => C('b' + i, 'Client ' + (i % 1000), String(i % 1000), null, 'Oraș ' + (i % 7), i, ''));
+  const masters = Array.from({ length: 1000 }, (_, i) => M('x' + i, 'client ' + i, i, null, 'Oraș ' + (i % 7), null));
+  let t0 = performance.now();
+  lk = L.makeLinker(mt, ct, big, [{ m: 'mn', c: 'cn' }, { m: 'mc', c: 'cc' }]);
+  const tIndex = performance.now() - t0;
+  t0 = performance.now();
+  let n = 0;
+  for (const m of masters) n += lk.rowsFor(m).length;
+  const tLook = performance.now() - t0;
+  ok(n === 10000 && tIndex < 500 && tLook < 100, `10.000 de copii: indexul ${Math.round(tIndex)} ms, 1.000 de master-e ${Math.round(tLook)} ms (fiecare cu 10 copii)`);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
