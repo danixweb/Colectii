@@ -3,7 +3,7 @@
 // (ecran, raport, formular). Desenul îl face chartdraw.js.
 //
 // Grafic: {
-//   id, name, type: 'column' | 'bar' | 'line' | 'area' | 'combo' | 'pie' | 'donut' | 'kpi' | 'scatter' | 'histogram' | 'pareto' | 'waterfall',
+//   id, name, type: 'column' | 'bar' | 'line' | 'area' | 'combo' | 'pie' | 'donut' | 'kpi' | 'scatter' | 'histogram' | 'pareto' | 'waterfall' | 'gauge' | 'calendar',
 //   source: { kind: 'table' | 'selection' | 'view', sid },   – tot tabelul, o selecție salvată (R0.1), lista afișată
 //   cat:    { fid, by, n } | null,                           – categoria (grupare ca în aggregate.js)
 //   split:  { fid, by, n } | null,                           – câte o serie pentru fiecare valoare a acestui câmp
@@ -15,6 +15,9 @@
 //             axis: { zero, min, max, log }, upGood, empty,
 //             trend: 'none' | 'linear' | 'ma3' | 'ma6' | 'ma12' },  – linia de tendință (R11 G1)
 //   values[0].minus: { fid, value } – Cascadă: înregistrările cu această valoare a câmpului scad din total (R11 G3)
+//   target: { kind: 'fixed' | 'field', value, fid, fn } – Indicator: ținta (un număr sau un câmp, adunat pe perioadă)
+//   style.bands: [a, b] – Indicator: benzile roșu / galben / verde, în % din țintă (implicit 70, 90)
+//   style.months: 3 | 6 | 12 – Harta calendar: câte luni arată (până la ultima zi cu date)
 //   size:   fid | ''                                         – Dispersie: mărimea punctului (bule) după un câmp numeric
 //   created }
 // Dispersie (R11 G2): fiecare înregistrare e un punct; cat.fid = axa X (număr sau dată), values[0].fid = axa Y,
@@ -25,8 +28,10 @@ import { ftype, getVal, show } from './fields.js';
 import { aggregate, topN, FN_LABELS, BY_LABELS } from './aggregate.js';
 import { selectionRows } from './selections.js';
 
-export const CHART_TYPES = ['column', 'bar', 'line', 'area', 'combo', 'scatter', 'histogram', 'pareto', 'waterfall', 'pie', 'donut', 'kpi'];
-export const TYPE_LABELS = { column: 'Coloane', bar: 'Bare', line: 'Linie', area: 'Arie', combo: 'Combinat', scatter: 'Dispersie', histogram: 'Histogramă', pareto: 'Pareto', waterfall: 'Cascadă', pie: 'Plăcintă', donut: 'Inel', kpi: 'Cifră-cheie' };
+export const CHART_TYPES = ['column', 'bar', 'line', 'area', 'combo', 'scatter', 'histogram', 'pareto', 'waterfall', 'pie', 'donut', 'kpi', 'gauge', 'calendar'];
+export const TYPE_LABELS = { column: 'Coloane', bar: 'Bare', line: 'Linie', area: 'Arie', combo: 'Combinat', scatter: 'Dispersie', histogram: 'Histogramă', pareto: 'Pareto', waterfall: 'Cascadă', pie: 'Plăcintă', donut: 'Inel', kpi: 'Cifră-cheie', gauge: 'Indicator', calendar: 'Hartă calendar' };
+export const TARGET_FNS = ['sum', 'avg', 'max', 'min'];
+export const CAL_MONTHS = [3, 6, 12];
 export const PARETO_CUT = 80; // pragul liniei Pareto (%)
 export const WATERFALL_FNS = ['sum', 'count']; // la cascadă, valorile se adună pas cu pas
 export const TRENDS = ['none', 'linear', 'ma3', 'ma6', 'ma12'];
@@ -45,6 +50,16 @@ export const OTHER_LABEL = 'Altele';
 const str = v => (typeof v === 'string' ? v : '');
 const numOr = (v, d = null) => (v === '' || v == null || !isFinite(+v) ? d : +v);
 const grp = g => (g && g.fid ? { fid: String(g.fid), by: g.by || 'value', n: numOr(g.n, 0) } : null);
+
+// benzile indicatorului: două praguri crescătoare între 1 și 200 (% din țintă)
+function normBands(b) {
+  const v = (Array.isArray(b) ? b : []).map(Number).filter(x => isFinite(x) && x > 0 && x <= 200).slice(0, 2);
+  return v.length === 2 && v[0] < v[1] ? v : [70, 90];
+}
+function normTarget(tg) {
+  const kind = tg?.kind === 'field' ? 'field' : 'fixed';
+  return { kind, value: numOr(tg?.value), fid: str(tg?.fid), fn: TARGET_FNS.includes(tg?.fn) ? tg.fn : 'sum' };
+}
 
 export function normChart(c) {
   const type = CHART_TYPES.includes(c?.type) ? c.type : 'column';
@@ -75,7 +90,10 @@ export function normChart(c) {
       upGood: st.upGood !== false,
       empty: st.empty !== false,
       trend: TRENDS.includes(st.trend) ? st.trend : 'none',
+      bands: normBands(st.bands),
+      months: CAL_MONTHS.includes(+st.months) ? +st.months : 12,
     },
+    target: normTarget(c?.target),
     size: str(c?.size),
     created: c?.created || Date.now(),
   };
@@ -297,7 +315,7 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
   if (c.type === 'scatter') return scatterData(t, rows, c, base, findField);
   let catF = c.cat ? findField(c.cat.fid) : null;
   const splitF = c.split ? findField(c.split.fid) : null;
-  const round = ['pie', 'donut', 'kpi'].includes(c.type);
+  const round = ['pie', 'donut', 'kpi', 'gauge', 'calendar'].includes(c.type);
   const combo = c.type === 'combo';
   // Histograma: numărul înregistrărilor pe intervale egale ale unui câmp numeric (gruparea „interval”)
   const hist = c.type === 'histogram';
@@ -326,20 +344,59 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
   const what = measures.map(m => measureLabel(m, findField)).join(', ');
   base.subtitle = c.style.subtitle || [what, hist && catF ? `pe ${catF.name} (intervale de ${fmtNum(hw)})` : catF ? 'pe ' + groupLabel(c.cat, findField) : '', split ? 'câte o serie pe ' + groupLabel(split, findField) : ''].filter(Boolean).join(', ');
 
-  // cifra-cheie: ultima perioadă față de cea dinainte (categoria = dată, grupată pe perioadă)
-  if (c.type === 'kpi') {
+  // cifra-cheie și indicatorul: ultima perioadă față de cea dinainte (categoria = dată, grupată pe perioadă)
+  if (c.type === 'kpi' || c.type === 'gauge') {
     const name = measureLabel(measures[0], findField);
+    let k, lastRows = rows;
     if (!catF) {
       const all = aggregate(t, rows, { measures, findField });
-      return { ...base, kpi: { name, value: plain(all.values[0]), label: '', prev: null, prevLabel: '' } };
+      k = { name, value: plain(all.values[0]), label: '', prev: null, prevLabel: '' };
+    } else {
+      const tree = aggregate(t, rows, { groups: [{ ...c.cat }], measures, findField });
+      const ks = tree.children.filter(x => !x.empty);
+      const last = ks[ks.length - 1], prev = ks[ks.length - 2];
+      lastRows = last?.rows || [];
+      k = { name, value: last ? plain(last.values[0]) : null, label: last?.label || '',
+        prev: prev ? plain(prev.values[0]) : null, prevLabel: prev?.label || '' };
     }
-    const tree = aggregate(t, rows, { groups: [{ ...c.cat }], measures, findField });
-    const ks = tree.children.filter(x => !x.empty);
-    const last = ks[ks.length - 1], prev = ks[ks.length - 2];
-    return { ...base, kpi: {
-      name, value: last ? plain(last.values[0]) : null, label: last?.label || '',
-      prev: prev ? plain(prev.values[0]) : null, prevLabel: prev?.label || '',
-    } };
+    if (c.type === 'gauge') {
+      // ținta: un număr fix sau un câmp adunat pe aceeași perioadă (ex. „Bugetul lunii”)
+      const tg = c.target;
+      let target = null, tname = '';
+      if (tg.kind === 'field') {
+        const tf = tg.fid ? findField(tg.fid) : null;
+        if (tf) { target = plain(aggregate(t, lastRows, { measures: [{ fn: tg.fn, fid: tf.id }], findField }).values[0]); tname = `${FN_LABELS[tg.fn]} ${tf.name}`; }
+      } else target = tg.value;
+      k.target = target; k.targetName = tname;
+      k.bands = c.style.bands;
+      if (!(target > 0)) base.note = 'Alege ținta indicatorului (un număr mai mare decât zero sau un câmp).';
+    }
+    return { ...base, kpi: k };
+  }
+
+  // harta calendar: o zi = un pătrat; ultimele N luni până la luna ultimei zile cu valoare
+  if (c.type === 'calendar') {
+    if (!isDateField(catF)) return { ...base, note: 'Alege un câmp dată pentru harta calendar.' };
+    const tree = aggregate(t, rows, { groups: [{ fid: catF.id, by: 'day' }], measures, findField });
+    const byDay = new Map(tree.children.filter(x => !x.empty).map(x => [x.key, x]));
+    const out = { ...base, cats: [], series: [{ key: 'm0', label: measureLabel(measures[0], findField), values: [], ids: [] }] };
+    if (!byDay.size) return { ...out, note: 'Nu sunt zile cu date.' };
+    const lastKey = [...byDay.keys()].sort().pop();
+    const [ly, lm] = lastKey.split('-').map(Number);
+    const months = c.style.months;
+    const start = Date.UTC(ly, lm - 1 - (months - 1), 1), end = Date.UTC(ly, lm, 0);
+    let outside = 0;
+    for (const k of byDay.keys()) { const d = Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)); if (d < start) outside++; }
+    for (let d = start; d <= end; d += DAYMS) {
+      const iso = new Date(d).toISOString().slice(0, 10), n = byDay.get(iso);
+      out.cats.push({ key: iso, label: show({ type: 'date' }, iso) });
+      out.series[0].values.push(n ? plain(n.values[0]) : null);
+      out.series[0].ids.push(n ? ids(n.rows) : []);
+    }
+    out.calendar = { start: new Date(start).toISOString().slice(0, 10), months };
+    out.subtitle = c.style.subtitle || `${measureLabel(measures[0], findField)} pe zile (${catF.name}), ${out.cats[0].label} – ${out.cats[out.cats.length - 1].label}`;
+    if (outside) out.note = `${outside} ${outside === 1 ? 'zi mai veche nu apare' : 'zile mai vechi nu apar'} (se arată ultimele ${months} luni)`;
+    return out;
   }
 
   const dir = c.sort.dir;

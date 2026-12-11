@@ -333,6 +333,48 @@ try {
   try { D.drawCanvas(scP, cvW, 2); D.drawCanvas(scW, cvW, 2); } catch (e) { wErr = e; }
   ok(!wErr, 'pe canvas, Pareto și cascada se desenează fără erori' + (wErr ? ': ' + wErr : ''));
   document.getElementById('vis').innerHTML += '<br>' + [dP, dW, dWm, dWr].map(x => D.toSVG(D.buildScene(x, { w: 420, h: 280 }))).join('<br>');
+
+  // ---- R11 G4: indicatorul și harta calendar
+  const gz = { type: 'gauge', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }], target: { kind: 'fixed', value: 2000 } };
+  const dG = C.chartData(t, recs, gz);
+  ok(dG.kpi.value === 1330 && dG.kpi.prev === 600 && dG.kpi.target === 2000 && dG.kpi.label === 'apr. 2026', 'indicatorul: ultima lună (1.330) față de ținta 2.000, cu luna dinainte');
+  let scG = D.buildScene(dG, { w: 360, h: 260 });
+  const needle = scG.items.find(x => x.role === 'needle');
+  ok(near(needle.angle, Math.PI + Math.PI * 1330 / 2500), 'acul: 1.330 pe o scală până la 2.500 (ținta + 25 %), unghiul ' + (needle.angle * 180 / Math.PI).toFixed(1) + '°');
+  const bands = scG.items.filter(x => x.role === 'band');
+  ok(bands.length === 3 && bands.map(b => b.range.map(v => Math.round(v)).join('–')).join(' ') === '0–1400 1400–1800 1800–2500', 'benzile la 70 % și 90 % din țintă: ' + bands.map(b => b.range.map(v => Math.round(v)).join('–')).join(' '));
+  ok(bands[0].fill === D.THEMES.dark.down && bands[1].fill === D.THEMES.dark.mid && bands[2].fill === D.THEMES.dark.up, 'roșu, galben, verde');
+  const tl2 = scG.items.find(x => x.role === 'target');
+  ok(tl2 && Math.abs(Math.atan2(tl2.y2 - tl2.y1, tl2.x2 - tl2.x1) + 2 * Math.PI - D.gaugeAngle(2000, 2500)) < 0.02, 'semnul țintei, la 2.000');
+  ok(scG.items.find(x => x.role === 'gauge-pct')?.t.startsWith('67 % din țintă') && /▲/.test(scG.items.find(x => x.role === 'kpi-delta')?.t), 'textul: 67 % din țintă și creșterea față de feb.: ' + scG.items.find(x => x.role === 'gauge-pct')?.t);
+  const dGb = C.chartData(t, recs, { ...gz, style: { bands: [50, 80], upGood: false } });
+  scG = D.buildScene(dGb, { w: 360, h: 260 });
+  const bands2 = scG.items.filter(x => x.role === 'band');
+  ok(bands2[0].range[1] === 1000 && bands2[1].range[1] === 1600 && bands2[0].fill === D.THEMES.dark.up && bands2[2].fill === D.THEMES.dark.down, 'benzile modificate (50 / 80 %) și „mai puțin e mai bine”: verde jos');
+  const dGf = C.chartData(t, recs, { ...gz, target: { kind: 'field', fid: 's', fn: 'max' } });
+  scG = D.buildScene(dGf, { w: 360, h: 260 });
+  ok(dGf.kpi.target === 900 && near(scG.items.find(x => x.role === 'needle').angle, 2 * Math.PI), 'ținta dintr-un câmp (maximul Sumei în aprilie = 900); peste țintă, acul la capăt');
+  ok(/Alege ținta/.test(C.chartData(t, recs, { ...gz, target: { kind: 'fixed' } }).note) && C.normChart({ style: { bands: [90, 70] } }).style.bands.join() === '70,90', 'fără țintă: mesaj; benzile greșite revin la 70 / 90');
+  // harta calendar
+  const cz = { type: 'calendar', cat: { fid: 'd', by: 'day' }, values: [{ fn: 'sum', fid: 's' }], style: { months: 3 } };
+  const dC = C.chartData(t, recs, cz);
+  ok(dC.cats.length === 89 && dC.cats[0].key === '2026-02-01' && dC.cats[88].key === '2026-04-30', 'ultimele 3 luni: 1 feb. – 30 apr. (89 de zile)');
+  ok(/3 zile mai vechi nu apar/.test(dC.note), 'zilele din ianuarie: nota: ' + dC.note);
+  ok(dC.series[0].values[2] === 200 && dC.series[0].values[1] === null && dC.series[0].ids[2].join() === '3', 'valorile pe zile (3 feb. = 200), zilele fără valoare');
+  let scC2 = D.buildScene(dC, { w: 400, h: 230 });
+  const days = scC2.items.filter(x => x.role === 'day');
+  const dx = it => it.ops[0][1], dy = it => it.ops[0][2];
+  ok(days.length === 89, '89 de pătrate');
+  ok(dy(days[0]) > dy(days[1]) && dx(days[1]) > dx(days[0]) && Math.abs(dy(days[1]) - Math.min(...days.map(dy))) < 0.5, '1 feb. 2026 e duminică (jos), 2 feb. e luni (sus, săptămâna următoare)');
+  ok(days[1].fill === D.THEMES.dark.grid && days[2].lvl === 1 && days.find(x => dC.cats[x.i].key === '2026-04-10').lvl === 4, 'fără valoare: gri; 200 din 900 → treapta 2, 900 → treapta 5');
+  ok(D.calStep(0, 10) === -1 && D.calStep(1, 10) === 0 && D.calStep(10, 10) === 4 && D.calStep(5, 10) === 2, 'treptele culorii');
+  ok(scC2.items.filter(x => x.role === 'month').map(x => x.t).join() === 'feb. 2026,mar.,apr.' && scC2.items.filter(x => x.role === 'cal-legend').length === 7, 'numele lunilor și legenda Mai puțin … Mai mult');
+  ok(D.calendarWidth(365) > 900 && D.CAL_STEPS.light.length === 5, 'un an e mai lat decât ecranul (se derulează)');
+  ok(/Alege un câmp dată/.test(C.chartData(t, recs, { ...cz, cat: { fid: 'c', by: 'value' } }).note), 'pe un câmp text: mesaj');
+  const cvC = document.createElement('canvas'); let cErr = null;
+  try { D.drawCanvas(scG, cvC, 2); D.drawCanvas(scC2, cvC, 2); } catch (e) { cErr = e; }
+  ok(!cErr, 'pe canvas, indicatorul și harta se desenează fără erori' + (cErr ? ': ' + cErr : ''));
+  document.getElementById('vis').innerHTML += '<br>' + [dG, dGb, dGf].map(x => D.toSVG(D.buildScene(x, { w: 360, h: 260 }))).join('') + '<br>' + D.toSVG(D.buildScene(dC, { w: 420, h: 230 })) + D.toSVG(D.buildScene(dG, { w: 360, h: 260, theme: 'light' })) + D.toSVG(D.buildScene(dC, { w: 420, h: 230, theme: 'light' }));
   document.getElementById('vis').innerHTML += '<br>' + [dSc, dScC, dScT, dScB, dScD, dH, dH2, dHs].map(x => D.toSVG(D.buildScene(x, { w: 420, h: 280 }))).join('<br>');
   document.getElementById('vis').innerHTML += '<br>' + [dCb, dTr, dTm].map(x => D.toSVG(D.buildScene(x, { w: 420, h: 260 }))).join('<br>');
 } catch (e) { ok(false, 'eroare: ' + (e.stack || e)); }

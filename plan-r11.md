@@ -162,18 +162,26 @@ Fazele G2–G4 nu depind una de alta (doar G3 depinde de G1). Ordinea lor se poa
 
 ### Faza G4 – Indicator și hartă calendar
 
-- [ ] G4.1 **Indicator** (`gauge`): un semicerc cu valoarea, ținta și benzile de culoare (ex. roșu / galben / verde).
+- [x] G4.1 **Indicator** (`gauge`): un semicerc cu valoarea, ținta și benzile de culoare (ex. roșu / galben / verde).
   - ținta e un număr fix sau o valoare dintr-un câmp (ex. „Bugetul lunii”);
   - benzile: procente din țintă (implicit 0–70–90–100%), modificabile;
   - aceeași perioadă ca la cifra-cheie: ultima lună sau ultimul an, cu variația față de perioada dinainte.
-- [ ] G4.2 **Harta calendar** (`calendar`): pe un câmp dată, câte un pătrat pentru fiecare zi, colorat după valoare (număr de înregistrări sau sumă).
+- [x] G4.2 **Harta calendar** (`calendar`): pe un câmp dată, câte un pătrat pentru fiecare zi, colorat după valoare (număr de înregistrări sau sumă).
   - pe telefon arată ultimele 3, 6 sau 12 luni, pe coloane de săptămâni, cu zilele de la luni la duminică;
   - paleta e o singură culoare în trepte (5 nuanțe), verificată pe fundalul întunecat și pe alb;
   - atingerea unei zile arată data și valoarea, iar „Vezi înregistrările” deschide lista zilei;
   - mai lungă decât ecranul: se derulează lateral, ca graficele pe perioade lungi (R2.4).
-- [ ] **Teste:**
+- [x] **Teste:**
   - unghiul acului indicatorului și benzile, pe valori cunoscute;
   - harta: numărul pătratelor, ziua de început a săptămânii, zilele fără valoare, valorile pe zile.
+
+  > **Făcut (11.12.2026).**
+  > - Indicatorul: scala merge până la ținta + 25 % (sau până la valoare, dacă o trece). Acul stă la capăt peste scală.
+  > - Ținta dintr-un câmp se adună (sumă / medie / maxim / minim) pe înregistrările aceleiași perioade. „Mai mult e mai bine” oprit pune verdele jos.
+  > - Harta calendar numără lunile până la ultima zi cu date, nu până azi, ca datele vechi să se vadă. Zilele mai vechi sunt numărate în notă.
+  > - Nuanțele hărții sunt 5 trepte egale din maxim. Zilele fără valoare sunt gri. Tabelul cu date arată doar zilele cu valoare.
+  > - Cifra-cheie a primit și ea pașii fără Serii.
+  > - Teste: `test/charts.html` (+22), `test/charts-screen.html` (+8).
 
 ### Faza G5 – Panoul de bord
 

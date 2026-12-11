@@ -229,6 +229,29 @@ try {
   ok(d.querySelectorAll('.chart-prev svg [data-role="bar"]').length >= 2 && d.querySelector('.chart-prev svg [data-role="total"]'), 'cascada cu pașii și Totalul în previzualizare');
   byText('.chart-steps .chip', 'Stil').click(); await wait(200);
   ok(/Creșterea e bună/.test(d.querySelector('.chart-panel').textContent), 'la cascadă: „Creșterea e bună”');
+
+  // ---- R11 G4: indicatorul și harta calendar în expert
+  byText('.chart-steps .chip', 'Tip').click(); await wait(200);
+  byText('.chart-types .btn', 'Indicator').click();
+  await until(() => d.querySelector('.chart-prev svg [data-role="needle"]') || d.querySelector('.chart-prev svg [data-role="kpi-value"]'));
+  ok(chips3() === '1. Tip|2. Perioada|3. Valoare și țintă|4. Selecție|5. Stil', 'Indicator: pașii ' + chips3());
+  byText('.chart-steps .chip', 'Valoare și țintă').click(); await wait(200);
+  const tIn = [...d.querySelectorAll('.chart-panel input')].find(x => x.placeholder === 'ex. 10000');
+  tIn.value = '2000'; tIn.dispatchEvent(new win.Event('input', { bubbles: true }));
+  await until(() => d.querySelectorAll('.chart-prev svg [data-role="band"]').length === 3);
+  ok(d.querySelectorAll('.chart-prev svg [data-role="band"]').length === 3 && /din țintă/.test(d.querySelector('.chart-prev svg').textContent), 'ținta 2.000: benzile și „% din țintă”');
+  byText('.chart-panel .seg button', 'Dintr-un câmp').click(); await wait(300);
+  ok(/aceleiași perioade/.test(d.querySelector('.chart-panel').textContent), 'ținta dintr-un câmp');
+  byText('.chart-steps .chip', 'Stil').click(); await wait(200);
+  ok(/Banda roșie până la/.test(d.querySelector('.chart-panel').textContent), 'pasul Stil: benzile');
+  byText('.chart-steps .chip', 'Tip').click(); await wait(200);
+  byText('.chart-types .btn', 'Hartă calendar').click();
+  await until(() => d.querySelectorAll('.chart-prev svg [data-role="day"]').length);
+  ok(chips3() === '1. Tip|2. Data|3. Valori|4. Selecție|5. Stil' && d.querySelectorAll('.chart-prev svg [data-role="day"]').length === 365, 'Harta calendar: un an (mai 2025 – apr. 2026), câte un pătrat pe zi: ' + d.querySelectorAll('.chart-prev svg [data-role="day"]').length);
+  byText('.chart-steps .chip', 'Stil').click(); await wait(200);
+  byText('.chart-panel .seg button', 'ultimele 3').click();
+  await until(() => d.querySelectorAll('.chart-prev svg [data-role="day"]').length === 89);
+  ok(d.querySelectorAll('.chart-prev svg [data-role="day"]').length === 89, 'ultimele 3 luni: 89 de zile');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>

@@ -7,7 +7,8 @@
 // Tipuri: coloane / bare (alăturate, stivuite, stivuite 100%), linie, arie, combinat (coloane + linie, a doua axă),
 // plăcintă, inel, cifră-cheie; linia de tendință (punctată) pe coloane, linie, arie și combinat;
 // dispersie (un punct pe înregistrare, bule, tendința cu R²) și histogramă (coloane lipite, suprapuse pe serii) – R11 G2;
-// Pareto (coloane descrescătoare + % cumulat pe a doua axă, pragul de 80 %) și cascadă (pași, Total) – R11 G3.
+// Pareto (coloane descrescătoare + % cumulat pe a doua axă, pragul de 80 %) și cascadă (pași, Total) – R11 G3;
+// indicator (semicerc cu ac, țintă, benzi) și harta calendar (o zi = un pătrat, 5 nuanțe) – R11 G4.
 import { fmtNum } from './format.js';
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -17,9 +18,14 @@ export const PALETTES = {
   dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
   light: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
 };
+// Harta calendar: o singură culoare în 5 trepte (de la puțin la mult), pentru fundalul închis și pentru alb
+export const CAL_STEPS = {
+  dark: ['#1f4a82', '#2766b3', '#3a86e0', '#6aaaf5', '#b3d4ff'],
+  light: ['#d6e6fb', '#a3c8f5', '#5f9fe8', '#2a72d0', '#174f99'],
+};
 export const THEMES = {
-  dark: { name: 'dark', bg: '#181b21', ink: '#e9ecf1', ink2: '#9aa3b1', grid: '#2a2f39', axis: '#4a5160', other: '#6b7280', up: '#53c556', down: '#ff7b7b' },
-  light: { name: 'light', bg: '#ffffff', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2', other: '#a3a3a3', up: '#006c10', down: '#c62828' },
+  dark: { name: 'dark', bg: '#181b21', ink: '#e9ecf1', ink2: '#9aa3b1', grid: '#2a2f39', axis: '#4a5160', other: '#6b7280', up: '#53c556', down: '#ff7b7b', mid: '#e8b23a' },
+  light: { name: 'light', bg: '#ffffff', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2', other: '#a3a3a3', up: '#006c10', down: '#c62828', mid: '#b77800' },
 };
 const PAD = 12, GAP = 2, BAR_MAX = 24, RADIUS = 4;
 
@@ -678,6 +684,97 @@ function kpi(S, d, th, top, bottom) {
   }
 }
 
+// ---- Indicator: semicerc de la 0 la capătul scalei (ținta + 25 %, sau valoarea dacă trece de ea);
+// benzile: până la bands[0] % din țintă roșu, până la bands[1] galben, apoi verde (invers dacă scăderea e bună);
+// acul arată valoarea; un semn și eticheta pentru țintă; sub ac: valoarea, % din țintă și variația față de perioada dinainte.
+export const gaugeAngle = (v, max) => Math.PI + Math.PI * Math.max(0, Math.min(1, (v || 0) / max));
+function gauge(S, d, th, top, bottom) {
+  const k = d.kpi || {}, W = S.w;
+  const fmt = d.fmt || (v => fmtNum(v, null, 2));
+  if (!hasNum(k.value)) { message(S, th, 'Nu sunt valori de desenat.', top); return; }
+  const tg = hasNum(k.target) && k.target > 0 ? k.target : null;
+  const label = [k.name, k.label].filter(Boolean).join(' · ');
+  S.text(PAD, top + 8, fitText(label, W - 2 * PAD, 13), { size: 13, fill: th.ink2, role: 'kpi-label' });
+  top += 22;
+  const hasDelta = hasNum(k.prev);
+  const below = 30 + (tg ? 18 : 0) + (hasDelta ? 18 : 0);
+  const R = Math.max(30, Math.min((W - 2 * PAD) / 2 - 8, bottom - top - below - 4));
+  const cx = W / 2, cy = top + R + 4, r0 = R * 0.68;
+  const max = tg ? Math.max(tg * 1.25, k.value) : Math.max(k.value, 1);
+  const good = d.upGood !== false;
+  const [b1, b2] = k.bands || [70, 90];
+  // benzile (sau, fără țintă, un singur arc gri)
+  const bands = tg ? [[0, tg * b1 / 100, good ? th.down : th.up], [tg * b1 / 100, tg * b2 / 100, th.mid], [tg * b2 / 100, max, good ? th.up : th.down]] : [[0, max, th.grid]];
+  for (const [a, b, color] of bands) {
+    if (b <= a) continue;
+    S.path(sliceOps(r1(cx), r1(cy), r0, R, gaugeAngle(a, max), gaugeAngle(Math.min(b, max), max)), { fill: color, op: 0.85, stroke: th.bg, sw: 1.5, role: 'band', range: [a, b] });
+  }
+  // ținta: o liniuță peste arc și valoarea ei
+  if (tg) {
+    const a = gaugeAngle(tg, max);
+    S.line(r1(cx + (r0 - 6) * Math.cos(a)), r1(cy + (r0 - 6) * Math.sin(a)), r1(cx + (R + 6) * Math.cos(a)), r1(cy + (R + 6) * Math.sin(a)), th.ink, 3, 'target');
+  }
+  S.text(r1(cx - (R + r0) / 2), r1(cy + 12), fmtCompactU(d, 0), { size: 11, fill: th.ink2, anchor: 'middle', role: 'gauge-min' });
+  S.text(r1(cx + (R + r0) / 2), r1(cy + 12), fmtCompactU(d, max), { size: 11, fill: th.ink2, anchor: 'middle', role: 'gauge-max' });
+  // acul
+  const a = gaugeAngle(k.value, max), len = R - 4;
+  S.add({ k: 'line', x1: r1(cx), y1: r1(cy), x2: r1(cx + len * Math.cos(a)), y2: r1(cy + len * Math.sin(a)), stroke: th.ink, sw: 3, role: 'needle', angle: a });
+  S.circle(r1(cx), r1(cy), 6, { fill: th.ink, role: 'hub' });
+  let y = cy + 22;
+  let vt = fmt(k.value), size = 22;
+  if (textW(vt, size, 600) > W - 2 * PAD) vt = (d.unit?.prefix || '') + fmtCompact(k.value) + (d.unit?.suffix || '');
+  S.text(cx, y + 6, vt, { size, weight: 600, fill: th.ink, anchor: 'middle', role: 'kpi-value' });
+  y += 26;
+  if (tg) {
+    const pct = (k.value / tg) * 100;
+    S.text(cx, y, fitText(`${fmtNum(pct, pct < 10 ? 1 : 0)} % din țintă (${k.targetName ? k.targetName + ': ' : ''}${fmt(tg)})`, W - 2 * PAD, 12), { size: 12, fill: th.ink2, anchor: 'middle', role: 'gauge-pct' });
+    y += 18;
+  }
+  if (hasDelta) {
+    const diff = k.value - k.prev, up = diff > 0, flat = diff === 0;
+    const ok = flat ? null : up === good;
+    const rel = k.prev ? `${diff > 0 ? '+' : ''}${fmtNum((diff / Math.abs(k.prev)) * 100, 1)} %` : `${diff > 0 ? '+' : ''}${fmt(diff)}`;
+    S.text(cx, y, fitText(`${flat ? '■' : up ? '▲' : '▼'} ${rel} față de ${k.prevLabel || 'perioada anterioară'}`, W - 2 * PAD, 12), { size: 12, weight: 600, fill: ok == null ? th.ink2 : ok ? th.up : th.down, anchor: 'middle', role: 'kpi-delta' });
+  }
+}
+const fmtCompactU = (d, v) => (d.unit?.prefix || '') + (Math.abs(v) >= 1e4 ? fmtCompact(v) : fmtNum(v, null, Math.abs(v) < 10 ? 1 : 0)) + (d.unit?.suffix || '');
+
+// ---- Harta calendar: coloane de săptămâni (luni sus, duminică jos), lunile deasupra, 5 nuanțe după valoare
+export const CAL_CELL = 14, CAL_GAP = 3;
+const ZILE_S = ['L', '', 'Mi', '', 'V', '', 'D'];
+const LUNI_C = ['ian.', 'feb.', 'mar.', 'apr.', 'mai', 'iun.', 'iul.', 'aug.', 'sep.', 'oct.', 'nov.', 'dec.'];
+export const calStep = (v, max) => (v == null || !(max > 0) || v <= 0 ? -1 : Math.min(4, Math.floor((v / max) * 5 - 1e-9)));
+function calendar(S, d, th, top) {
+  const vs = d.series[0].values, n = d.cats.length;
+  const pal = CAL_STEPS[th.name] || CAL_STEPS.dark;
+  const max = Math.max(0, ...vs.filter(hasNum));
+  const first = new Date(d.cats[0].key + 'T00:00:00Z');
+  const wd0 = (first.getUTCDay() + 6) % 7; // 0 = luni
+  const step = CAL_CELL + CAL_GAP, left = PAD + 22, gridTop = top + 16;
+  for (let r = 0; r < 7; r++) if (ZILE_S[r]) S.text(PAD, gridTop + r * step + CAL_CELL / 2, ZILE_S[r], { size: 10, fill: th.ink2, role: 'weekday' });
+  let lastMonth = -1;
+  for (let i = 0; i < n; i++) {
+    const pos = wd0 + i, col = Math.floor(pos / 7), row = pos % 7;
+    const x = left + col * step, y = gridTop + row * step;
+    const key = d.cats[i].key, m = +key.slice(5, 7) - 1;
+    if (m !== lastMonth) { // numele lunii deasupra primei săptămâni în care apare
+      S.text(x, top + 6, LUNI_C[m] + (m === 0 || lastMonth === -1 ? ' ' + key.slice(0, 4) : ''), { size: 10, fill: th.ink2, role: 'month' });
+      lastMonth = m;
+    }
+    const v = vs[i], k = calStep(v, max);
+    S.path(rectOps(x, y, CAL_CELL, CAL_CELL, [2, 2, 2, 2]), { fill: k < 0 ? th.grid : pal[k], role: 'day', s: 0, i, ...(k >= 0 ? { lvl: k } : {}),
+      tip: `${d.cats[i].label}: ${v == null ? 'fără valoare' : d.fmt ? d.fmt(v) : fmtNum(v, null, 2)}` });
+  }
+  // legenda: Mai puțin ■■■■■ Mai mult
+  const ly = gridTop + 7 * step + 8;
+  let lx = left;
+  S.text(lx, ly + 6, 'Mai puțin', { size: 10, fill: th.ink2, role: 'cal-legend' });
+  lx += textW('Mai puțin', 10) + 6;
+  for (const c of pal) { S.path(rectOps(lx, ly, 12, 12, [2, 2, 2, 2]), { fill: c, role: 'cal-legend' }); lx += 15; }
+  S.text(lx + 3, ly + 6, 'Mai mult', { size: 10, fill: th.ink2, role: 'cal-legend' });
+}
+export const calendarWidth = n => PAD + 22 + Math.ceil((n + 6) / 7) * (CAL_CELL + CAL_GAP) + PAD;
+
 // data: ce întoarce chartData (sau echivalent); o: { w, h, theme: 'dark' | 'light', header }
 export function buildScene(d, { w = 360, h = 240, theme = 'dark', header: showHeader = true } = {}) {
   const th = THEMES[theme] || THEMES.dark;
@@ -686,7 +783,7 @@ export function buildScene(d, { w = 360, h = 240, theme = 'dark', header: showHe
   S.label = [d.title, d.subtitle].filter(Boolean).join(' – ') || 'Grafic';
   // seriile ascunse (atingerea legendei): rămân în legendă, estompate; culorile celorlalte nu se schimbă
   const hidden = new Set(d.hidden || []);
-  const cart = !['kpi', 'pie', 'donut'].includes(d.type);
+  const cart = !['kpi', 'pie', 'donut', 'gauge', 'calendar'].includes(d.type);
   if (cart && d.series?.length) {
     d.legendAll = d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other, as: s.as, off: hidden.has(i) }));
     if (d.trends) d.trends = d.trends.filter(tr => !hidden.has(tr.s));
@@ -694,9 +791,11 @@ export function buildScene(d, { w = 360, h = 240, theme = 'dark', header: showHe
   }
   let top = showHeader ? header(S, d, th, w) : PAD;
   const bottom = h - PAD - (d.note ? 18 : 0);
-  const noData = d.type === 'kpi' ? !d.kpi : d.type === 'scatter' ? !d.points?.length : !d.cats?.length || !(cart ? d.legendAll : d.series)?.length;
+  const noData = d.type === 'kpi' || d.type === 'gauge' ? !d.kpi : d.type === 'scatter' ? !d.points?.length : !d.cats?.length || !(cart ? d.legendAll : d.series)?.length;
   if (noData) message(S, th, d.note && (!d.cats?.length || d.type === 'scatter') ? d.note : 'Nu sunt date pentru grafic.', top);
   else if (d.type === 'kpi') kpi(S, d, th, top, bottom);
+  else if (d.type === 'gauge') gauge(S, d, th, top, bottom);
+  else if (d.type === 'calendar') calendar(S, d, th, top, bottom);
   else if (d.type === 'scatter') scatter(S, d, th, top, bottom, hidden);
   else if (d.type === 'pie' || d.type === 'donut') round(S, d, th, top, bottom);
   else cartesian(S, d, th, top, bottom);
