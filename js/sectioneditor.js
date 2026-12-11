@@ -460,9 +460,12 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       return fieldRow(label, h('div', { class: 'fe-row' }, inp, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { s[key] = ''; inp.value = '#ffffff'; } }, 'Fără')));
     };
     const sw2 = (key, label) => h('label', { class: 'checkrow' }, switchEl(!!s[key], v => { s[key] = v; }), h('span', {}, label));
+    // „O fișă pe înregistrare”: fiecare înregistrare e un raport separat, deci începe mereu pe o pagină nouă
+    const perRecord = isPrint && !isLabels() && fm.source?.kind === 'record' && !pageHF;
+    let toSource = false;
     const ok = await modal({
       title: secName(x),
-      body: h('div', { class: 'stack fe-secprops' },
+      body: close => h('div', { class: 'stack fe-secprops' },
         !isDetail ? sw2('visible', 'Secțiunea se vede') : null,
         fieldRow('Înălțimea (rânduri de grilă; gol = după elemente)', h('input', { type: 'number', min: 0, step: step(), value: s.h ?? '', placeholder: 'automat', oninput: e => { s.h = e.target.value === '' ? null : Math.max(0, +e.target.value); } })),
         color('bg', 'Culoarea de fond'),
@@ -471,11 +474,15 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         sw2('canShrink', 'Poate scădea (elementele goale nu ocupă loc)'),
         isPrint && !pageHF ? fieldRow('Pagină nouă', h('select', { onchange: e => { s.forceNew = e.target.value; } },
           [['none', 'Nu'], ['before', 'Înainte de secțiune'], ['after', 'După secțiune'], ['both', 'Înainte și după']].map(([k, l]) => h('option', { value: k, selected: s.forceNew === k }, l)))) : null,
+        perRecord ? h('div', { class: 'fe-note' },
+          h('p', { class: 'small' }, 'Sursa raportului este „O fișă pe înregistrare”: fiecare înregistrare se tipărește separat și începe pe o pagină nouă, oricum ar fi „Pagină nouă”. Ca înregistrările să vină una după alta, alege sursa „Tot tabelul”, „Lista afișată acum” sau „O selecție salvată”.'),
+          h('button', { type: 'button', class: 'btn sm', onclick: () => { toSource = true; close(false); } }, 'Schimbă sursa…')) : null,
         isPrint && !pageHF ? sw2('keepTogether', 'Păstrează secțiunea pe aceeași pagină') : null,
         !isPrint && !isDetail ? sw2('fixed', 'Fix pe ecran (nu se derulează cu formularul)') : null,
         isPrint && isGroupH ? sw2('repeat', 'Repetă antetul grupei pe fiecare pagină') : null),
       buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }],
     });
+    if (toSource) { Object.assign(x.s, s); changed(); return reportDialog(); }
     if (!ok) return;
     Object.assign(x.s, s);
     if (x.s.h != null) x.s.h = Math.max(x.s.h, bottom(x.s.items));

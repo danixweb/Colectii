@@ -465,3 +465,6 @@
     - **C6, deselectarea:** atingerea unui loc gol deselectează acum la atingerea scurtă (click), nu la apăsare. Altfel desenul se refăcea sub degete și derularea se oprea.
     - Indiciul de sub machetă pomenește cele două degete.
     - Test: `test/editor-touch.html`. `editor-sections` și `report-charts` aleg secțiunea prin click.
+- [x] C7 **„Pagină nouă: Nu” pe Detaliu nu are efect când sursa e „O fișă pe înregistrare”.** Cu această sursă, fiecare înregistrare e un raport separat și începe pe o pagină nouă. Editorul nu spunea asta, așa că setarea părea că nu merge.
+  - Făcut (11.12.2026): proprietățile secțiunilor raportului au acum un avertisment: „Sursa raportului este «O fișă pe înregistrare»…”. El arată ce sursă trebuie aleasă și are butonul „Schimbă sursa…”, care deschide alegerea sursei.
+  - Motorul a fost verificat cu sursele „Tot tabelul” și „Lista afișată acum”, cu grupare, cod QR și „Poate scădea”: înregistrările vin una sub alta. Test: `test/editor-touch.html`.

@@ -82,9 +82,27 @@ try {
   const it5 = d.querySelector('.fe-sec[data-sec="detail"] .fe-item');
   ok(parseFloat(it5.style.top) > top0, `un deget mută elementul (${top0} → ${parseFloat(it5.style.top)} px)`);
 
+  // ---- „O fișă pe înregistrare”: Detaliul spune că „Pagină nouă” nu are efect și duce la alegerea sursei
+  const rec = RB.buildReport(t, { name: 'Fișe', fids: ['n', 'o'], layout: 'columnar' });
+  rec.source = { kind: 'record', sid: '' };
+  t.forms = [fm, rec];
+  await db.saveTabel(t);
+  await open('#/t/T/form/' + rec.id);
+  [...d.querySelectorAll('.fe-band[data-sec="detail"] .icon-btn')].pop().click(); await wait(300);
+  const note = d.querySelector('.fe-secprops .fe-note');
+  ok(note && /O fișă pe înregistrare/.test(note.textContent) && /Tot tabelul/.test(note.textContent), 'Detaliul: avertismentul despre „O fișă pe înregistrare”');
+  [...note.querySelectorAll('button')].find(b => b.textContent === 'Schimbă sursa…').click(); await wait(500);
+  ok([...d.querySelectorAll('.modal-title')].some(x => x.textContent === 'Raportul') && d.querySelector('select[aria-label="Sursa"]'), '„Schimbă sursa…” deschide alegerea sursei');
+  d.querySelector('select[aria-label="Sursa"]').value = 'table';
+  d.querySelector('select[aria-label="Sursa"]').dispatchEvent(new w.Event('change'));
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Aplică').click(); await wait(400);
+  [...d.querySelectorAll('.fe-band[data-sec="detail"] .icon-btn')].pop().click(); await wait(300);
+  ok(!d.querySelector('.fe-secprops .fe-note'), 'cu sursa „Tot tabelul” avertismentul dispare');
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Renunță').click(); await wait(300);
+
   // ---- editorul de formular (tema aplicației)
   const nf = { id: 'F1', name: 'Fișa', kind: 'screen' };
-  t.forms = [fm, nf];
+  t.forms = [fm, rec, nf];
   await db.saveTabel(t);
   await open('#/t/T/form/F1');
   const b2 = d.querySelector('.fe-band');
