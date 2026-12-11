@@ -117,11 +117,14 @@ export function aggregate(t, rows, { groups = [], measures = [], findField = id 
     const base = totalBase[i];
     return base ? (pctBase(t, rs, m.f) / base) * 100 : null;
   });
-  // cheile fiecărei înregistrări, calculate o singură dată pe nivel
+  // cheile de grupare se calculează o singură dată pentru fiecare valoare distinctă a nivelului
+  // (o dată se repetă pe multe înregistrări: textul afișat, normalizarea și perioada nu se refac)
   const keyCache = levels.map(() => new Map());
   const keysFor = (li, r) => {
-    let k = keyCache[li].get(r);
-    if (!k) { const g = levels[li]; k = keysOf(g.f, getVal(t, r, g.f), g); keyCache[li].set(r, k); }
+    const g = levels[li], v = getVal(t, r, g.f);
+    if (v !== null && typeof v === 'object') return keysOf(g.f, v, g); // valori multiple: fără cache
+    let k = keyCache[li].get(v);
+    if (!k) { k = keysOf(g.f, v, g); keyCache[li].set(v, k); }
     return k;
   };
   const build = (rs, li) => {

@@ -75,10 +75,11 @@ export function chartView(t, c, o = {}) {
   const hidden = new Set();
   let sc = null, d = null, tip = null;
   const closeTip = () => { tip?.remove(); tip = null; };
-  const draw = () => {
+  // fresh = false: doar desenul se reface (ex. seria ascunsă din legendă), datele calculate rămân
+  const draw = (fresh = true) => {
     closeTip();
     // o.rows(): înregistrările date de apelant (ex. Antetul / Subsolul formularului: lista din care s-a deschis)
-    d = o.rows ? C.chartData(t, o.rows() || [], c) : dataFor(t, c);
+    if (fresh || !d) d = o.rows ? C.chartData(t, o.rows() || [], c) : dataFor(t, c);
     d.hidden = [...hidden];
     const width = o.width || Math.max(280, Math.floor(box.clientWidth || box.parentElement?.clientWidth || 360));
     const sz = sizeFor(d, width);
@@ -92,7 +93,7 @@ export function chartView(t, c, o = {}) {
     const x = ((e.clientX - r.left) * sc.w) / r.width, y = ((e.clientY - r.top) * sc.h) / r.height;
     const hit = D.hitTest(sc, x, y);
     if (!hit) return closeTip();
-    if (hit.kind === 'legend') { if (hidden.has(hit.s)) hidden.delete(hit.s); else hidden.add(hit.s); draw(); return; }
+    if (hit.kind === 'legend') { if (hidden.has(hit.s)) hidden.delete(hit.s); else hidden.add(hit.s); draw(false); return; }
     closeTip();
     const it = hit.item;
     const ids = d.series[it.s]?.ids?.[it.i] || [];
@@ -108,7 +109,7 @@ export function chartView(t, c, o = {}) {
     tip.style.left = left + 'px';
     tip.style.top = (top < 4 ? e.clientY - bx.top + 16 : top) + 'px';
   });
-  box.redraw = draw;
+  box.redraw = (fresh = true) => draw(fresh);
   box.data = () => d;
   return box;
 }
@@ -198,7 +199,7 @@ export async function screenGrafic(ctx, el, tid, cid) {
   info.textContent = `Sursa: ${sourceLabel(t, c)} (${plural(n(view), 'înregistrare', 'înregistrări')}). `
     + (c.type === 'kpi' ? '' : 'Atinge o bară, un punct sau o felie pentru valoare și înregistrări; atinge legenda ca să ascunzi o serie.');
   let rt;
-  const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (view.isConnected) view.redraw(); }, 200); };
+  const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (view.isConnected) view.redraw(false); }, 200); };
   window.addEventListener('resize', onResize);
   ctx.destroy = () => window.removeEventListener('resize', onResize);
 }

@@ -15,28 +15,21 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 nu s-a făcut**, intenționat („pregătit pentru mai târziu”).
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (49 de pagini).
-- **`sw.js` CACHE:** `colectii-v52`.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (50 de pagini).
+- **`sw.js` CACHE:** `colectii-v53`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
-## Ce urmează (de ales)
+## Ce urmează
 
-Nu există încă un plan aprobat pentru pasul următor. Variantele, în ordinea recomandată:
-
-1. **Verificarea pe telefon a Etapei 3:** formulare și rapoarte pe secțiuni, expertul de raport, etichetele tipărite pe o coală reală (la „mărime reală”), codurile QR / de bare citite cu un telefon, previzualizarea (glisare, două degete), graficele în rapoarte, coșul de gunoi, glisarea în formular. Ce iese la probă devine o listă de corecturi (C4, C5…).
-2. **R11 – extinderi ale graficelor** (din [plan-etapa3.md](plan-etapa3.md)), de ales ce și în ce ordine:
-   - tipuri noi: combinat (coloane + linie pe axa a doua), stivuit 100%, dispersie, histogramă, Pareto, cascadă, hartă calendar, indicator, linie de tendință;
-   - panou de bord (mai multe grafice și cifre-cheie pe un ecran, cu filtru comun);
-   - grafice din mai multe tabele (ex. Facturi + Linii);
-   - calculul în fundal (Web Worker) pentru volume foarte mari.
-3. **Lucruri lăsate deoparte pe parcurs**, care se pot face la cerere:
-   - coșul de gunoi inclus opțional în copiile de siguranță (C2 a făcut doar varianta fără coș);
-   - Detaliul pe mai multe coloane în rapoarte (R6.3; etichetele acoperă deocamdată acest caz);
-   - text vectorial (selectabil) în PDF, în loc de imagine: cere fonturi încorporate, de studiat separat;
-   - ștergerea unui câmp Subtabel din Design să treacă și ea prin coș (acum e definitivă).
-4. **3.16 rămâne amânat:** scanarea cu camera pe iPhone, până există un iPhone pentru probă.
-
-Pentru orice variantă nouă: întâi un plan scurt (fișier `plan-*.md`), aprobat, apoi execuția pe faze, ca până acum.
+- **R11 – extinderile graficelor**, după planul aprobat [plan-r11.md](plan-r11.md). Deciziile: ordinea G0 → G7, panoul de bord pe colecție, toate tipurile.
+  - **G0 e gata:** măsurarea vitezei (`test/chart-speed.html`) și cheile de grupare calculate o singură dată pentru fiecare valoare. Totul e sub prag, deci G7 (Web Worker) nu se face acum; se reverifică la G5.
+  - **Urmează G1:** a doua axă, graficul combinat (coloane + linie) și linia de tendință.
+- **După R11:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
+  - coșul de gunoi inclus opțional în copiile de siguranță;
+  - Detaliul pe mai multe coloane în rapoarte (R6.3);
+  - text selectabil în PDF;
+  - ștergerea unui câmp Subtabel din Design să treacă prin coș.
+- **3.16 rămâne amânat:** scanarea cu camera pe iPhone.
 
 ## Reguli de lucru
 
@@ -44,7 +37,7 @@ Pentru orice variantă nouă: întâi un plan scurt (fișier `plan-*.md`), aprob
 - **Commit:** doar cu toate testele trecute (R=0). Mesajele de commit sunt în română și se termină cu `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **`sw.js`:** la fiecare modificare se mărește `CACHE`, iar fișierele JS noi se adaugă în `FILES`.
 - **Testele:**
-  - la rularea completă, paginile cu interfață (ex. `cards`, `undo`, `editor-sections`, `subform-link`) pică uneori din încărcare lentă; rulate separat, trec;
+  - la rularea completă, paginile cu interfață (ex. `cards`, `undo`, `editor-sections`, `subform-link`, `sections`, `selections`, `rows`, `forms`, `tableref`) pică uneori din încărcare lentă; rulate separat, trec;
   - sunt pagini `test/*.html` rulate în Edge fără fereastră;
   - `--shot` salvează capturi în `test/shots/`;
   - paginile temporare `test/zz-*.html` se șterg după verificare;
