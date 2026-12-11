@@ -3,7 +3,7 @@
 > Legendă: `[ ]` de făcut · `[~]` în lucru · `[x]` gata
 > Bifează punctele pe măsură ce se finalizează.
 >
-> **Stadiu (10.12.2026):** Fazele 0–8 și 7B sunt gata și testate automat în Edge, împreună cu cerințele adăugate 4.11–4.17 și 8.7–8.11 (valori din alt tabel, poziție în listă, Da/Nu ca bifă, editare din listă, grupare, culori, Google Maps, partajare ca în listă). Excel-ul exportat a fost verificat și în Microsoft Excel. Urmează fazele 9 și 10.
+> **Stadiu (11.12.2026):** Fazele 0–10 sunt gata, testate automat în Edge (30 de pagini de test) și verificate pe telefon. Etapa 2 este și ea gata ([plan-etapa2.md](plan-etapa2.md)). Rămâne parțial doar 3.16: scanarea codurilor de bare / QR cu camera pe iPhone (acolo deocamdată se introduc de mână).
 >
 > **Etapa 2** (cerințele din 10.12.2026: câmpuri Alegere / Parolă / imagini multiple, taburi, subtabele, editor de formular, PDF cu imagini, Google Drive): vezi [plan-etapa2.md](plan-etapa2.md).
 
@@ -162,9 +162,9 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 9.3 *(făcut: meniul tabelului → „Salvează ca șablon…”; șabloanele mele apar la + „Tabel nou” în orice colecție și se pot șterge)* Salvare tabel propriu ca șablon – *după etapa 2 (P9); fișierul unui tabel (`Nume.tabel.json`, E9.4) este baza*
 
 ## Faza 10 – Finalizare
-- [ ] 10.1 Testare pe Android (Chrome) și iPhone (Safari)
-- [ ] 10.2 Testare instalare PWA și funcționare offline
-- [~] 10.3 *(partea automată făcută în `test/volume.html`: 10 000 de înregistrări + 300 de imagini (18 MB) – salvare ~3 s, citire ~0,4 s, listă ~0,6 s, căutare ~0,1–0,2 s (după păstrarea formatoarelor de numere în `fmtNum`; înainte ~0,7 s), Excel ~0,2 s, copia completă pentru Drive 26 MB în ~1 s, construită pe bucăți (o imagine în memorie odată), verificarea „s-a schimbat ceva?” fără citirea imaginilor ~0,3 s, restaurare ~4 s cu citirea fișierului pe bucăți (~0,6 s), pe calculator. Corectat: încărcarea la derulare se oprea uneori după primele 60 de carduri. Rămâne proba pe telefon.)* Testare volum mare de date + imagini (limite spațiu)
+- [x] 10.1 *(verificat pe telefon de utilizator, 11.12.2026)* Testare pe Android (Chrome) și iPhone (Safari)
+- [x] 10.2 *(verificat pe telefon de utilizator, 11.12.2026)* Testare instalare PWA și funcționare offline
+- [x] 10.3 *(verificat și pe telefon de utilizator, 11.12.2026; partea automată făcută în `test/volume.html`: 10 000 de înregistrări + 300 de imagini (18 MB) – salvare ~3 s, citire ~0,4 s, listă ~0,6 s, căutare ~0,1–0,2 s (după păstrarea formatoarelor de numere în `fmtNum`; înainte ~0,7 s), Excel ~0,2 s, copia completă pentru Drive 26 MB în ~1 s, construită pe bucăți (o imagine în memorie odată), verificarea „s-a schimbat ceva?” fără citirea imaginilor ~0,3 s, restaurare ~4 s cu citirea fișierului pe bucăți (~0,6 s), pe calculator. Corectat: încărcarea la derulare se oprea uneori după primele 60 de carduri.)* Testare volum mare de date + imagini (limite spațiu)
 - [x] 10.4 *(înlocuit de copia automată în Google Drive, etapa 2 – E8.5)* Mesaj de reamintire backup (salvare date) periodic
 - [x] 10.5 *(făcut: ecranul „Ghid de utilizare” (`js/guide.js`, `#/ghid`), din meniul ⋮ al ecranului Colecții și din ecranul gol; 11 secțiuni care se deschid la atingere; testat în `test/guide.html`)* Ghid scurt de utilizare în aplicație
 - [x] 10.6 Publicare pe GitHub Pages: https://danixweb.github.io/Colectii/ (HTTPS, necesar pentru cameră, GPS, PWA)
