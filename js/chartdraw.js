@@ -5,7 +5,8 @@
 //   drawCanvas(scene, canvas, k) – la rezoluția cerută, pentru PNG și PDF (rapoartele o folosesc așa, R10).
 // data vine din charts.js (chartData), dar poate fi dată și direct (teste, rapoarte).
 // Tipuri: coloane / bare (alăturate, stivuite, stivuite 100%), linie, arie, combinat (coloane + linie, a doua axă),
-// plăcintă, inel, cifră-cheie; linia de tendință (punctată) pe coloane, linie, arie și combinat.
+// plăcintă, inel, cifră-cheie; linia de tendință (punctată) pe coloane, linie, arie și combinat;
+// dispersie (un punct pe înregistrare, bule, tendința cu R²) și histogramă (coloane lipite, suprapuse pe serii) – R11 G2.
 import { fmtNum } from './format.js';
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -319,7 +320,7 @@ function cartesian(S, d, th, top, bottom) {
     const m = k => barIdx[k];
     drawBars(S, sub, th, {
       n: nC, nS: barIdx.length, band, start: left, base, pos: y, stacked, horiz: false, showLabels,
-      stackVal: (k, i) => stackVal(m(k), i), val: (k, i) => val(m(k), i), tip: (k, i, v) => tip(m(k), i, v),
+      stackVal: (k, i) => stackVal(m(k), i), val: (k, i) => val(m(k), i), tip: (k, i, v) => tip(m(k), i, v), hist: d.type === 'histogram',
       fmt, short: combo ? null : short, ...(combo ? { posS: k => yS(m(k)), baseS: k => baseS(m(k)), fmtS: k => fmtS(m(k)) } : {}),
     });
   }
@@ -370,6 +371,108 @@ function cartesian(S, d, th, top, bottom) {
     const flush = () => { if (run.length > 1) S.path(run.map((p, k) => [k ? 'L' : 'M', r1(p[0]), r1(p[1])]), { stroke: color, sw: 2, dash: '6 4', role: 'trend', s: d.series[tr.s].ci ?? tr.s }); run = []; };
     tr.values.forEach((v, i) => { if (v == null) flush(); else run.push([xs(i), yy(v)]); });
     flush();
+  }
+}
+
+// ---- Axa timpului (dispersie): diviziunile la început de an, de lună (din k în k) sau la zile întregi.
+// lo, hi = zile de la 1970 -> { min, max, ticks, labels }
+const LUNI_S = ['ian.', 'feb.', 'mar.', 'apr.', 'mai', 'iun.', 'iul.', 'aug.', 'sep.', 'oct.', 'nov.', 'dec.'];
+export function dateTicks(lo, hi, maxCount = 6) {
+  const DAY = 864e5, dt = d => new Date(d * DAY);
+  const span = Math.max(1, hi - lo), padd = span * 0.03;
+  const min = lo - padd, max = hi + padd;
+  const ticks = [], labels = [];
+  const y0 = dt(min).getUTCFullYear(), y1 = dt(max).getUTCFullYear();
+  if (span > 365 * 2.5) {
+    const step = Math.max(1, Math.ceil((y1 - y0 + 1) / maxCount));
+    for (let y = y0; y <= y1 + 1; y++) { const d = Date.UTC(y, 0, 1) / DAY; if (d >= min && d <= max && (y - y0) % step === 0) { ticks.push(d); labels.push(String(y)); } }
+  } else if (span > 45) {
+    const months = (y1 - y0) * 12 + dt(max).getUTCMonth() - dt(min).getUTCMonth() + 1;
+    const step = [1, 2, 3, 4, 6, 12].find(k => months / k <= maxCount) || 12;
+    for (let y = y0; y <= y1; y++) for (let m = 0; m < 12; m++) {
+      if ((y * 12 + m) % step) continue;
+      const d = Date.UTC(y, m, 1) / DAY;
+      if (d >= min && d <= max) { ticks.push(d); labels.push(m === 0 || !labels.length ? `${LUNI_S[m]} ${y}` : LUNI_S[m]); }
+    }
+  } else {
+    const step = Math.max(1, Math.ceil(span / maxCount));
+    for (let d = Math.ceil(min); d <= max; d++) if (d % step === 0) { const x = dt(d); ticks.push(d); labels.push(`${String(x.getUTCDate()).padStart(2, '0')}.${String(x.getUTCMonth() + 1).padStart(2, '0')}`); }
+  }
+  return { min, max, ticks, labels };
+}
+
+// ---- Dispersie: axa X (număr sau dată) și axa Y, un punct pe înregistrare; bulele după al treilea câmp;
+// culoarea după serie; peste SCATTER_DENSE puncte, puncte mici și transparente; tendința liniară cu R².
+const DENSE = 3000;
+function scatter(S, d, th, top, bottom, hidden) {
+  const W = S.w;
+  const pts = d.points.filter(p => !hidden.has(p.s));
+  const legSrc = d.legendAll || [];
+  const r2 = d.fit ? 'R² = ' + fmtNum(d.fit.r2, 2) : '';
+  const legendItems = d.legend !== 'off' && (legSrc.length > 1 || d.fit)
+    ? [...(legSrc.length > 1 ? legSrc.map(s => ({ label: s.label, s: s.ci, off: s.off, color: seriesColor(th, s.ci, s.other) })) : []),
+      ...(d.fit ? [{ label: `Tendință (liniară), ${r2}`, color: th.ink2, shape: 'dash' }] : [])]
+    : [];
+  if (legendItems.length) top += legendFlow(S, legendItems, PAD, top, W - 2 * PAD, th, false) + 6;
+  if (!pts.length) { message(S, th, 'Atinge legenda ca să arăți o serie.', top); return; }
+  let xlo = Infinity, xhi = -Infinity, ylo = Infinity, yhi = -Infinity, zmax = 0;
+  for (const p of pts) {
+    if (p.x < xlo) xlo = p.x; if (p.x > xhi) xhi = p.x; if (p.y < ylo) ylo = p.y; if (p.y > yhi) yhi = p.y;
+    if (p.z > zmax) zmax = p.z;
+  }
+  const ax = d.axis || {};
+  if (ax.zero !== false) { ylo = Math.min(ylo, 0); yhi = Math.max(yhi, 0); }
+  if (hasNum(ax.min)) ylo = ax.min;
+  if (hasNum(ax.max) && ax.max > ylo) yhi = ax.max;
+  const valLen = bottom - top;
+  const tk = niceTicks(ylo, yhi, Math.max(2, Math.min(6, Math.floor(valLen / 45))));
+  const tl = tickLabels(tk, d.unit || {});
+  const left = PAD + Math.max(...tl.map(s => textW(s, 11))) + 6;
+  // axa X: la date, diviziunile sunt zile întregi, scrise ca date
+  const right0 = W - PAD;
+  if (xlo === xhi) { xlo -= 1; xhi += 1; }
+  const xcount = Math.max(2, Math.min(7, Math.floor((right0 - left) / (d.xDate ? 70 : 80))));
+  // numerele: diviziuni rotunde, fără să pornească neapărat de la zero; datele: început de an / lună / zile
+  const tx = d.xDate ? dateTicks(xlo, xhi, xcount) : niceTicks(xlo - (xhi - xlo) * 0.02, xhi + (xhi - xlo) * 0.02, xcount);
+  const xl = d.xDate ? tx.labels : tx.ticks.map(v => (Math.abs(v) >= 1e4 ? fmtCompact(v) : fmtNum(v, null, tx.dec)));
+  const right = right0 - Math.max(0, textW(xl[xl.length - 1] || '', 11) / 2 - 4);
+  const plotB = bottom - 32, plotT = top + 6;
+  const X = v => left + ((v - tx.min) / (tx.max - tx.min)) * (right - left);
+  const Y = v => plotB + ((v - tk.min) / (tk.max - tk.min)) * (plotT - plotB);
+  for (let k = 0; k < tk.ticks.length; k++) {
+    const gy = r1(Y(tk.ticks[k]));
+    S.line(left, gy, right, gy, tk.ticks[k] === 0 ? th.axis : th.grid, 1, tk.ticks[k] === 0 ? 'baseline' : 'grid');
+    S.text(left - 6, gy, tl[k], { size: 11, fill: th.ink2, anchor: 'end', role: 'tick' });
+  }
+  if (tk.min !== 0) S.line(left, plotB, right, plotB, th.axis, 1, 'baseline');
+  // diviziunile axei X: din k în k dacă textele nu încap
+  const xw = Math.max(0, ...xl.map(s => textW(s, 11))) + 8, xstep = Math.max(1, Math.ceil(xw / ((right - left) / Math.max(1, tx.ticks.length))));
+  tx.ticks.forEach((v, k) => {
+    const gx = r1(X(v));
+    S.line(gx, plotT, gx, plotB, th.grid, 1, 'gridx');
+    if (k % xstep === 0) S.text(gx, plotB + 10, xl[k], { size: 11, fill: th.ink2, anchor: 'middle', role: 'tickx' });
+  });
+  if (d.xName) S.text((left + right) / 2, plotB + 25, fitText(d.xName, right - left, 11), { size: 11, fill: th.ink2, anchor: 'middle', role: 'xname' });
+  const dense = pts.length > DENSE;
+  // bulele: cea mai mare are 6–18 px, mai mică dacă sunt multe puncte
+  const zR = Math.max(6, Math.min(18, 18 * Math.sqrt(40 / Math.max(1, pts.length))));
+  const rOf = p => (d.sizeName ? (zmax > 0 && p.z > 0 ? 2.5 + (zR - 2.5) * Math.sqrt(p.z / zmax) : 2.5) : dense ? 2 : 4);
+  const op = dense ? 0.45 : d.sizeName ? 0.6 : null;
+  // bulele mari întâi, ca cele mici să rămână deasupra (și atingibile)
+  const order = d.sizeName ? d.points.map((p, i) => i).filter(i => !hidden.has(d.points[i].s)).sort((a, b) => (d.points[b].z || 0) - (d.points[a].z || 0)) : d.points.map((p, i) => i).filter(i => !hidden.has(d.points[i].s));
+  for (const i of order) {
+    const p = d.points[i];
+    const tipTxt = `${p.label ? p.label + ': ' : ''}${d.xName} ${d.fmtX(p.x)}, ${d.yName} ${d.fmt(p.y)}${d.sizeName && p.z != null ? `, ${d.sizeName} ${fmtNum(p.z, null, 2)}` : ''}`;
+    S.circle(r1(X(p.x)), r1(Y(p.y)), r1(rOf(p)), { fill: seriesColor(th, p.s, d.series.find(x => x.ci === p.s)?.other), ...(op != null ? { op } : {}), ...(dense ? {} : { stroke: th.bg, sw: d.sizeName ? 1 : 1.5 }), role: 'point', s: p.s, i, tip: tipTxt });
+  }
+  if (d.fit) {
+    const f = d.fit, x0 = tx.min, x1 = tx.max;
+    // dreapta tăiată la marginile zonei graficului
+    const clipY = v => Math.max(tk.min, Math.min(tk.max, v));
+    const ya = f.a + f.b * Math.max(xlo, x0), yb = f.a + f.b * Math.min(xhi, x1);
+    S.path([['M', r1(X(Math.max(xlo, x0))), r1(Y(clipY(ya)))], ['L', r1(X(Math.min(xhi, x1))), r1(Y(clipY(yb)))]], { stroke: th.ink2, sw: 2, dash: '6 4', role: 'trend' });
+    // R² stă în legendă; fără legendă, în colțul graficului
+    if (!legendItems.length) S.text(right - 4, plotT + 8, r2, { size: 11, fill: th.ink2, anchor: 'end', role: 'r2' });
   }
 }
 
@@ -427,6 +530,17 @@ function drawBars(S, d, th, o) {
           const fits = horiz ? tw + 8 <= L && thick >= 14 : tw + 4 <= thick && L >= 16;
           if (fits) label(txt, horiz ? (a + b) / 2 : c0 + thick / 2, horiz ? c0 + thick / 2 : (a + b) / 2, 'middle', inkOn(color));
         }
+      }
+    } else if (o.hist) {
+      // histograma: coloanele se ating (o linie subțire în culoarea fundalului le desparte); seriile se suprapun, transparente
+      for (let s = 0; s < nS; s++) {
+        const v = val(s, i);
+        if (v == null || v === 0) continue;
+        const color = seriesColor(th, d.series[s].ci ?? s, d.series[s].other);
+        const end = pos(v), a = Math.min(base, end), L = Math.abs(end - base);
+        if (L < 0.5) continue;
+        S.path(rectOps(r1(c), r1(a), r1(band), r1(L)), { fill: color, op: nS > 1 ? 0.55 : null, stroke: nS > 1 ? null : th.bg, sw: 1, role: 'bar', s: d.series[s].ci ?? s, i, tip: tip(s, i, v) });
+        if (showLabels && nS === 1 && textW(fmt(v), 11) <= band) label(fmt(v), c + band / 2, end - 8, 'middle');
       }
     } else {
       const avail = band * 0.72;
@@ -544,13 +658,14 @@ export function buildScene(d, { w = 360, h = 240, theme = 'dark', header: showHe
   }
   let top = showHeader ? header(S, d, th, w) : PAD;
   const bottom = h - PAD - (d.note ? 18 : 0);
-  const noData = d.type === 'kpi' ? !d.kpi : !d.cats?.length || !(cart ? d.legendAll : d.series)?.length;
-  if (noData) message(S, th, d.note && !d.cats?.length ? d.note : 'Nu sunt date pentru grafic.', top);
+  const noData = d.type === 'kpi' ? !d.kpi : d.type === 'scatter' ? !d.points?.length : !d.cats?.length || !(cart ? d.legendAll : d.series)?.length;
+  if (noData) message(S, th, d.note && (!d.cats?.length || d.type === 'scatter') ? d.note : 'Nu sunt date pentru grafic.', top);
   else if (d.type === 'kpi') kpi(S, d, th, top, bottom);
+  else if (d.type === 'scatter') scatter(S, d, th, top, bottom, hidden);
   else if (d.type === 'pie' || d.type === 'donut') round(S, d, th, top, bottom);
   else cartesian(S, d, th, top, bottom);
   // nota graficului („Altele: …”, selecția lipsă) stă pe grafic, nu doar pe ecran
-  if (d.note && !(noData && !d.cats?.length)) S.text(PAD, h - PAD - 6, fitText(d.note, w - 2 * PAD, 11), { size: 11, fill: th.ink2, role: 'note' });
+  if (d.note && !(noData && (!d.cats?.length || d.type === 'scatter'))) S.text(PAD, h - PAD - 6, fitText(d.note, w - 2 * PAD, 11), { size: 11, fill: th.ink2, role: 'note' });
   return S;
 }
 
@@ -584,7 +699,7 @@ export function toSVG(sc) {
       const paint = `fill="${it.fill || 'none'}"${it.op != null ? ` fill-opacity="${it.op}"` : ''}${it.stroke ? ` stroke="${it.stroke}" stroke-width="${it.sw || 1}" stroke-linejoin="round" stroke-linecap="round"` : ''}${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}`;
       o.push(`<path d="${svgPath(it.ops)}" ${paint}${dataAttrs(it)}>${t}</path>`);
     } else if (it.k === 'circle') {
-      o.push(`<circle cx="${it.cx}" cy="${it.cy}" r="${it.r}" fill="${it.fill}"${it.stroke ? ` stroke="${it.stroke}" stroke-width="${it.sw}"` : ''}${dataAttrs(it)}>${t}</circle>`);
+      o.push(`<circle cx="${it.cx}" cy="${it.cy}" r="${it.r}" fill="${it.fill}"${it.op != null ? ` fill-opacity="${it.op}"` : ''}${it.stroke ? ` stroke="${it.stroke}" stroke-width="${it.sw}"` : ''}${dataAttrs(it)}>${t}</circle>`);
     } else if (it.k === 'line') {
       o.push(`<line x1="${r1(it.x1)}" y1="${r1(it.y1)}" x2="${r1(it.x2)}" y2="${r1(it.y2)}" stroke="${it.stroke}" stroke-width="${it.sw}" stroke-linecap="round"${it.dash ? ` stroke-dasharray="${it.dash}"` : ''}${it.op != null ? ` stroke-opacity="${it.op}"` : ''}${dataAttrs(it)}/>`);
     } else if (it.k === 'text') {
@@ -622,7 +737,7 @@ export function drawCanvas(sc, canvas, k = 2) {
       if (it.stroke) { c.strokeStyle = it.stroke; c.lineWidth = it.sw || 1; c.lineJoin = 'round'; c.lineCap = 'round'; c.setLineDash(it.dash ? it.dash.split(' ').map(Number) : []); c.stroke(); c.setLineDash([]); }
     } else if (it.k === 'circle') {
       c.beginPath(); c.arc(it.cx, it.cy, it.r, 0, 2 * Math.PI);
-      c.fillStyle = it.fill; c.fill();
+      c.globalAlpha = it.op ?? 1; c.fillStyle = it.fill; c.fill(); c.globalAlpha = 1;
       if (it.stroke) { c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.stroke(); }
     } else if (it.k === 'line') {
       c.beginPath(); c.moveTo(it.x1, it.y1); c.lineTo(it.x2, it.y2);

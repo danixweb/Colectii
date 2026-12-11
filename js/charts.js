@@ -3,7 +3,7 @@
 // (ecran, raport, formular). Desenul îl face chartdraw.js.
 //
 // Grafic: {
-//   id, name, type: 'column' | 'bar' | 'line' | 'area' | 'combo' | 'pie' | 'donut' | 'kpi',
+//   id, name, type: 'column' | 'bar' | 'line' | 'area' | 'combo' | 'pie' | 'donut' | 'kpi' | 'scatter' | 'histogram',
 //   source: { kind: 'table' | 'selection' | 'view', sid },   – tot tabelul, o selecție salvată (R0.1), lista afișată
 //   cat:    { fid, by, n } | null,                           – categoria (grupare ca în aggregate.js)
 //   split:  { fid, by, n } | null,                           – câte o serie pentru fiecare valoare a acestui câmp
@@ -14,18 +14,26 @@
 //   style:  { title, subtitle, labels: 'auto' | 'on' | 'off', legend: 'auto' | 'off', dec, prefix, suffix,
 //             axis: { zero, min, max, log }, upGood, empty,
 //             trend: 'none' | 'linear' | 'ma3' | 'ma6' | 'ma12' },  – linia de tendință (R11 G1)
+//   size:   fid | ''                                         – Dispersie: mărimea punctului (bule) după un câmp numeric
 //   created }
+// Dispersie (R11 G2): fiecare înregistrare e un punct; cat.fid = axa X (număr sau dată), values[0].fid = axa Y,
+//   split = culoarea după un câmp. Histogramă: cat.fid = câmpul numeric, cat.n = lățimea intervalului (0 = aleasă singură),
+//   valoarea = numărul înregistrărilor din interval, split = câte o histogramă (suprapuse) pe valoare.
 import { uid, fmtNum } from './format.js';
-import { ftype } from './fields.js';
+import { ftype, getVal, show } from './fields.js';
 import { aggregate, topN, FN_LABELS, BY_LABELS } from './aggregate.js';
 import { selectionRows } from './selections.js';
 
-export const CHART_TYPES = ['column', 'bar', 'line', 'area', 'combo', 'pie', 'donut', 'kpi'];
-export const TYPE_LABELS = { column: 'Coloane', bar: 'Bare', line: 'Linie', area: 'Arie', combo: 'Combinat', pie: 'Plăcintă', donut: 'Inel', kpi: 'Cifră-cheie' };
+export const CHART_TYPES = ['column', 'bar', 'line', 'area', 'combo', 'scatter', 'histogram', 'pie', 'donut', 'kpi'];
+export const TYPE_LABELS = { column: 'Coloane', bar: 'Bare', line: 'Linie', area: 'Arie', combo: 'Combinat', scatter: 'Dispersie', histogram: 'Histogramă', pie: 'Plăcintă', donut: 'Inel', kpi: 'Cifră-cheie' };
 export const TRENDS = ['none', 'linear', 'ma3', 'ma6', 'ma12'];
 export const TREND_LABELS = { none: 'Fără', linear: 'Liniară', ma3: 'Medie mobilă (3)', ma6: 'Medie mobilă (6)', ma12: 'Medie mobilă (12)' };
 // tipurile care pot avea linie de tendință (categoriile pe axa orizontală, în ordinea lor)
-export const TREND_TYPES = ['column', 'line', 'area', 'combo'];
+export const TREND_TYPES = ['column', 'line', 'area', 'combo', 'scatter'];
+// câmpurile pe care le acceptă axele: numere (și, pe axa X a dispersiei, date)
+export const isNumField = f => !!f && ['int', 'decimal', 'currency', 'autonumber', 'formula'].includes(ftype(f)) && f.type !== 'password';
+export const isDateField = f => !!f && ['date', 'datetime'].includes(ftype(f));
+export const SCATTER_DENSE = 3000; // peste atâtea puncte, punctele se desenează mai mici și transparente
 export const STACK_LABELS = { none: 'alăturate', stacked: 'stivuite', percent: 'stivuite 100%' };
 export const CHART_FNS = ['count', 'sum', 'avg', 'min', 'max', 'pct'];
 export const MAX_SERIES = 8; // câte culori are paleta; seriile în plus intră în „Altele”
@@ -64,6 +72,7 @@ export function normChart(c) {
       empty: st.empty !== false,
       trend: TRENDS.includes(st.trend) ? st.trend : 'none',
     },
+    size: str(c?.size),
     created: c?.created || Date.now(),
   };
 }
@@ -159,6 +168,114 @@ export function trendValues(values, kind, skip = () => false) {
   return any ? out : null;
 }
 
+// ---- Histograma: lățimea intervalelor
+// Regula Freedman–Diaconis (2 × distanța intercuartilă / ∛n), rotunjită în sus la 1, 2, 5 × 10ⁿ;
+// cel puțin 1 la numere întregi și cel mult MAX_BINS intervale.
+export const MAX_BINS = 60;
+export function niceUp(x) {
+  if (!(x > 0) || !isFinite(x)) return 1;
+  const mag = 10 ** Math.floor(Math.log10(x)), r = x / mag;
+  return +((r <= 1 + 1e-9 ? 1 : r <= 2 + 1e-9 ? 2 : r <= 5 + 1e-9 ? 5 : 10) * mag).toPrecision(12);
+}
+const quantile = (a, q) => { const p = (a.length - 1) * q, i = Math.floor(p); return a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (p - i); };
+export function binWidth(values, { int = false } = {}) {
+  const a = values.filter(v => typeof v === 'number' && isFinite(v)).sort((x, y) => x - y);
+  if (!a.length) return 1;
+  const span = a[a.length - 1] - a[0];
+  let w = 2 * (quantile(a, 0.75) - quantile(a, 0.25)) / Math.cbrt(a.length);
+  if (!(w > 0)) w = span / Math.max(1, Math.ceil(Math.sqrt(a.length)));
+  if (!(w > 0)) w = 1;
+  w = niceUp(w);
+  if (span / w > MAX_BINS) w = niceUp(span / MAX_BINS);
+  if (int && w < 1) w = 1;
+  return w;
+}
+
+// Culoarea după un câmp (dispersie): seriile = valorile câmpului (cele mai multe 7 + „Altele”); of: id → indicele seriei
+function colorSeries(t, rows, split, findField, dropEmpty) {
+  const all = aggregate(t, rows, { groups: [{ ...split, dir: 1, sortBy: 'key' }], measures: [{ fn: 'count' }], findField }).children.filter(x => !dropEmpty || !x.empty);
+  let keep = all;
+  if (all.length > MAX_SERIES) {
+    const big = new Set([...all].sort((a, b) => b.rows.length - a.rows.length).slice(0, MAX_SERIES - 1).map(x => x.key));
+    keep = all.filter(x => big.has(x.key));
+  }
+  const series = keep.map(x => ({ key: x.key, label: x.label, values: [] }));
+  const of = new Map();
+  keep.forEach((x, s) => { for (const r of x.rows) if (!of.has(r.id)) of.set(r.id, s); });
+  if (keep.length < all.length) {
+    const o = series.push({ key: '\u0000altele', label: OTHER_LABEL, other: true, values: [] }) - 1;
+    for (const x of all) if (!keep.includes(x)) for (const r of x.rows) if (!of.has(r.id)) of.set(r.id, o);
+  }
+  return { series, of, rest: all.length - keep.length };
+}
+
+// Dreapta celor mai mici pătrate prin puncte [x, y], cu R² (cât din variația lui y o explică dreapta)
+export function linearFit(pts) {
+  const n = pts.length;
+  if (n < 2) return null;
+  let mx = 0, my = 0;
+  for (const [x, y] of pts) { mx += x; my += y; }
+  mx /= n; my /= n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (const [x, y] of pts) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; }
+  if (!sxx) return null;
+  const b = sxy / sxx, a = my - b * mx;
+  return { a, b, r2: syy ? (sxy * sxy) / (sxx * syy) : 1 };
+}
+
+const DAYMS = 864e5;
+// valoarea unei înregistrări pe o axă: numărul sau, la date, ziua (numărul de zile de la 1970)
+function axisVal(f, v) {
+  if (v == null || Array.isArray(v)) return null;
+  if (isDateField(f)) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(v));
+    return m ? (Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) / DAYMS) : null;
+  }
+  return typeof v === 'number' && isFinite(v) ? v : null;
+}
+export const dayToISO = d => new Date(Math.round(d * DAYMS)).toISOString().slice(0, 10);
+
+function scatterData(t, rows, c, base, findField) {
+  const xf = c.cat ? findField(c.cat.fid) : null, yf = c.values[0].fid ? findField(c.values[0].fid) : null;
+  const sf = c.size ? findField(c.size) : null, cf = c.split ? findField(c.split.fid) : null;
+  const out = { ...base, cats: [], series: [], points: [] };
+  if (!xf || !yf || !(isNumField(xf) || isDateField(xf)) || !isNumField(yf)) {
+    out.note = 'Alege câmpurile axelor: X (număr sau dată) și Y (număr).';
+    return out;
+  }
+  const yu = unitOf(c, findField, { fn: 'sum', fid: yf.id });
+  const xu = isDateField(xf) ? null : unitOf({ ...c, style: { ...c.style, dec: null, prefix: '', suffix: '' } }, findField, { fn: 'sum', fid: xf.id });
+  out.unit = yu; out.fmt = v => fmtUnit(yu, v);
+  out.xDate = !xu; out.xUnit = xu;
+  out.fmtX = xu ? v => fmtUnit(xu, v) : v => show({ type: 'date' }, dayToISO(v));
+  out.xName = xf.name; out.yName = yf.name;
+  out.subtitle = c.style.subtitle || [`${yf.name} după ${xf.name}`, sf ? `mărimea după ${sf.name}` : '', cf ? `culoarea după ${cf.name}` : ''].filter(Boolean).join(', ');
+  const nameF = t.fields.find(f => f.type === 'text');
+  const col = cf ? colorSeries(t, rows, c.split, findField, !c.style.empty) : null;
+  out.series = col ? col.series : [{ key: 'p', label: `${yf.name} după ${xf.name}`, values: [] }];
+  let skipped = 0;
+  for (const r of rows) {
+    const x = axisVal(xf, getVal(t, r, xf)), y = axisVal(yf, getVal(t, r, yf));
+    const si = col ? col.of.get(r.id) : 0;
+    if (x == null || y == null || si == null) { skipped++; continue; }
+    const p = { x, y, s: si, id: r.id };
+    if (sf) { const z = getVal(t, r, sf); if (typeof z === 'number' && isFinite(z)) p.z = z; }
+    if (nameF) { const nm = r.data?.[nameF.id]; if (nm) p.label = String(nm); }
+    out.points.push(p);
+  }
+  if (sf) out.sizeName = sf.name;
+  const notes = [];
+  if (skipped) notes.push(`${skipped} ${skipped === 1 ? 'înregistrare fără valori pe axe nu apare' : 'înregistrări fără valori pe axe nu apar'}`);
+  if (out.points.length > SCATTER_DENSE) notes.push(`${out.points.length.toLocaleString('ro-RO')} puncte`);
+  if (col?.rest) notes.push(`${OTHER_LABEL}: ${col.rest} valori ale câmpului ${cf.name}`);
+  out.note = notes.join(' · ');
+  if (c.style.trend === 'linear') {
+    const fit = linearFit(out.points.map(p => [p.x, p.y]));
+    if (fit) out.fit = fit; else out.trendNote = 'Tendința are nevoie de cel puțin două puncte cu valori X diferite.';
+  } else if (c.style.trend !== 'none') out.trendNote = 'La dispersie, tendința este doar liniară.';
+  return out;
+}
+
 // Datele gata de desenat:
 // { type, stack, title, subtitle, cats: [{ key, label, other?, empty? }],
 //   series: [{ key, label, values, ids (id-urile înregistrărilor pe categorie), other?, as?, axis? }],
@@ -169,20 +286,37 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
   rows = rows || [];
   const unit = unitOf(c, findField);
   const base = {
-    type: c.type, stack: c.type === 'line' || c.type === 'combo' ? 'none' : c.stack, title: c.style.title || c.name,
+    type: c.type, stack: ['line', 'combo', 'scatter', 'histogram'].includes(c.type) ? 'none' : c.stack, title: c.style.title || c.name,
     unit, fmt: v => fmtUnit(unit, v), axis: c.style.axis, labels: c.style.labels, legend: c.style.legend,
     upGood: c.style.upGood, n: rows.length, note: '', cats: [], series: [],
   };
-  const catF = c.cat ? findField(c.cat.fid) : null, splitF = c.split ? findField(c.split.fid) : null;
+  if (c.type === 'scatter') return scatterData(t, rows, c, base, findField);
+  let catF = c.cat ? findField(c.cat.fid) : null;
+  const splitF = c.split ? findField(c.split.fid) : null;
   const round = ['pie', 'donut', 'kpi'].includes(c.type);
   const combo = c.type === 'combo';
+  // Histograma: numărul înregistrărilor pe intervale egale ale unui câmp numeric (gruparea „interval”)
+  const hist = c.type === 'histogram';
+  let hw = 0, hx = null;
+  if (hist) {
+    if (!isNumField(catF)) { catF = null; base.note = 'Alege un câmp numeric pentru histogramă.'; }
+    else {
+      hx = rows.map(r => getVal(t, r, catF)).filter(v => typeof v === 'number' && isFinite(v));
+      hw = c.cat.n > 0 ? c.cat.n : binWidth(hx, { int: catF.type === 'int' || catF.type === 'autonumber' });
+      const span = hx.length ? Math.max(...hx) - Math.min(...hx) : 0;
+      if (span / hw > 200) { hw = binWidth(hx); base.note = 'Intervalul ales e prea mic: s-a folosit ' + fmtNum(hw) + '.'; }
+      base.binWidth = hw;
+      base.unit = unitOf(c, findField, { fn: 'count' });
+      base.fmt = v => fmtUnit(base.unit, v);
+    }
+  }
   const split = !round && !combo && catF && splitF ? c.split : null;
-  const measures = split || round ? [c.values[0]] : c.values;
+  const measures = hist ? [{ fn: 'count', fid: '' }] : split || round ? [c.values[0]] : c.values;
   const opt = { measures, findField };
 
   // subtitlul implicit spune ce arată graficul
   const what = measures.map(m => measureLabel(m, findField)).join(', ');
-  base.subtitle = c.style.subtitle || [what, catF ? 'pe ' + groupLabel(c.cat, findField) : '', split ? 'câte o serie pe ' + groupLabel(split, findField) : ''].filter(Boolean).join(', ');
+  base.subtitle = c.style.subtitle || [what, hist && catF ? `pe ${catF.name} (intervale de ${fmtNum(hw)})` : catF ? 'pe ' + groupLabel(c.cat, findField) : '', split ? 'câte o serie pe ' + groupLabel(split, findField) : ''].filter(Boolean).join(', ');
 
   // cifra-cheie: ultima perioadă față de cea dinainte (categoria = dată, grupată pe perioadă)
   if (c.type === 'kpi') {
@@ -201,14 +335,30 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
   }
 
   const dir = c.sort.dir;
-  const groups = catF ? [{ ...c.cat, dir, sortBy: c.sort.by === 'value' ? 0 : 'key' }] : [];
+  const groups = hist ? (catF ? [{ fid: catF.id, by: 'interval', n: hw, dir: 1, sortBy: 'key' }] : [])
+    : catF ? [{ ...c.cat, dir, sortBy: c.sort.by === 'value' ? 0 : 'key' }] : [];
   if (split) groups.push({ ...split, dir: 1, sortBy: 'key' });
   const tree = aggregate(t, rows, { groups, measures, findField });
   let nodes = catF ? tree.children : [{ key: 'total', label: 'Total', rows, values: tree.values, children: [] }];
-  const dropEmpty = !c.style.empty || c.type === 'line' || c.type === 'area' || c.type === 'combo';
+  const dropEmpty = !c.style.empty || c.type === 'line' || c.type === 'area' || c.type === 'combo' || hist;
   if (dropEmpty) nodes = nodes.filter(x => !x.empty);
+  if (hist && !catF) nodes = [];
+  if (hist && nodes.length) {
+    // toate intervalele dintre cel mai mic și cel mai mare, și cele fără înregistrări (aceeași cheie ca în aggregate.js)
+    const byKey = new Map(nodes.map(x => [x.key, x]));
+    const k0 = Math.floor(Math.min(...hx) / hw), k1 = Math.floor(Math.max(...hx) / hw);
+    const dec = Math.max(0, -Math.floor(Math.log10(hw) + 1e-9));
+    const lab = v => fmtNum(+v.toFixed(dec), null, dec);
+    nodes = [];
+    for (let k = k0; k <= k1; k++) {
+      const lo = k * hw, n = byKey.get('i' + lo) || { key: 'i' + lo, rows: [], values: [0], children: [] };
+      nodes.push({ ...n, label: `${lab(lo)}–${lab(lo + hw)}`, lo, hi: lo + hw });
+    }
+    const none = rows.length - hx.length;
+    if (none) base.note = [base.note, `${none} ${none === 1 ? 'înregistrare fără valoare nu apare' : 'înregistrări fără valoare nu apar'}`].filter(Boolean).join(' · ');
+  }
   // plăcinta și inelul: cel mult 8 felii (7 + „Altele”)
-  const top = round ? (c.top > 0 ? Math.min(c.top, MAX_SERIES - 1) : nodes.length > MAX_SERIES ? MAX_SERIES - 1 : 0) : c.top;
+  const top = hist ? 0 : round ? (c.top > 0 ? Math.min(c.top, MAX_SERIES - 1) : nodes.length > MAX_SERIES ? MAX_SERIES - 1 : 0) : c.top;
   if (top > 0 && nodes.length > top) {
     nodes = topN(t, nodes, top, { ...opt, label: OTHER_LABEL });
     // „Altele” se împarte și el pe serii
@@ -247,7 +397,7 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
         if (measures[0].fn === 'pct') return rest.reduce((s, x) => s + (plain(x.values[0]) || 0), 0);
         return plain(aggregate(t, [...new Set(rest.flatMap(x => x.rows))], opt).values[0]);
       }), ids: nodes.map(n => ids([...new Set(n.children.filter(ch => !keys.has(ch.key) && (!dropEmpty || !ch.empty)).flatMap(x => x.rows))])) });
-      base.note = `${OTHER_LABEL}: ${all.length - keep.length} valori ale câmpului ${splitF.name}`;
+      base.note = [base.note, `${OTHER_LABEL}: ${all.length - keep.length} valori ale câmpului ${splitF.name}`].filter(Boolean).join(' · ');
     }
   }
   // linia de tendință: pe fiecare serie, doar cu categoriile în ordinea lor și fără stivuire

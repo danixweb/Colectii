@@ -105,24 +105,33 @@ Fazele G2–G4 nu depind una de alta (doar G3 depinde de G1). Ordinea lor se poa
 
 ### Faza G2 – Dispersie și histogramă
 
-- [ ] G2.1 **Dispersie** (`scatter`), primul tip în care **fiecare înregistrare e un punct**, fără grupare:
+- [x] G2.1 **Dispersie** (`scatter`), primul tip în care **fiecare înregistrare e un punct**, fără grupare:
   - axa X și axa Y sunt câmpuri numerice sau dată;
   - opțional, culoarea după un câmp (câte o serie pe valoare, cel mult 8 + „Altele”) și mărimea punctului după un câmp numeric (bule);
   - peste ~3.000 de puncte, punctele se desenează mai mici și transparente, iar nota spune câte sunt;
   - linia de tendință din G1 (liniară) se poate pune și aici, cu R² afișat;
   - atingerea unui punct arată valorile și „Deschide înregistrarea”.
-- [ ] G2.2 **Histogramă** (`histogram`) pe un câmp numeric:
+- [x] G2.2 **Histogramă** (`histogram`) pe un câmp numeric:
   - intervalele se aleg singure (regula Freedman–Diaconis, cu rotunjire la 1, 2, 5 × 10ⁿ), sau se dă lățimea;
   - coloanele se ating, fără spații, iar eticheta arată intervalul („100–200”);
   - opțional, o serie pe valoare a unui câmp (histograme suprapuse, transparente);
   - atingerea unei coloane deschide lista cu înregistrările ei, ca la celelalte grafice.
 
   Se refolosește gruparea `interval` din `aggregate.js`, cu o lățime calculată, nu un cod nou de grupare.
-- [ ] G2.3 Expertul: la Tip apar „Dispersie” și „Histogramă”. Pașii lor sunt mai puțini: „Categorie” devine „Axa X”, iar „Serii” devine „Culoare după”.
-- [ ] **Teste:** `test/charts.html`:
+- [x] G2.3 Expertul: la Tip apar „Dispersie” și „Histogramă”. Pașii lor sunt mai puțini: „Categorie” devine „Axa X”, iar „Serii” devine „Culoare după”.
+- [x] **Teste:** `test/charts.html`:
   - punctele (număr, poziții pe axe, înregistrările fără valoare lăsate deoparte);
   - lățimea intervalelor alese singure pe date cunoscute;
   - suma coloanelor histogramei = numărul înregistrărilor cu valoare.
+
+  > **Făcut (11.12.2026).**
+  > - Dispersia: `cat.fid` = axa X (număr sau dată), `values[0].fid` = axa Y, `split` = culoarea, `size` = mărimea bulelor. Pe axa X, datele au diviziuni la început de an, lună sau zi. Bula cea mai mare are 6–18 px, după câte puncte sunt.
+  > - R² stă în legendă, lângă „Tendință (liniară)”, sau în colț dacă legenda e oprită. Înregistrările fără valori pe axe sunt numărate în notă.
+  > - Histograma: lățimea aleasă singură (`binWidth`) sau dată. Intervalele goale dintre cel mai mic și cel mai mare apar și ele. Peste 200 de intervale cu lățimea dată, se revine la cea automată, cu notă.
+  > - Gruparea e `interval` din `aggregate.js`, ca în plan, iar coloanele au înregistrările lor („Vezi înregistrările”).
+  > - Expertul are pașii pe tip (`stepsFor`). De la Histogramă la Dispersie, câmpul histogramei trece pe axa Y. „Grafic din lista afișată” propune histograma pentru câmpurile numerice.
+  > - Tabelul cu date al dispersiei: un rând pe punct (cel mult 1.000).
+  > - Teste: `test/charts.html` (+33), `test/charts-screen.html` (+13).
 
 ### Faza G3 – Pareto și cascadă
 

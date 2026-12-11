@@ -26,7 +26,8 @@
   - **Între G0 și G1 s-au făcut corecturile C4–C6** (§8 din plan-etapa3.md): punctele ⋮ vizibile pe barele raportului, barele la jumătate, derularea editorului cu două degete.
   - **G1 e gata:** a doua axă, graficul combinat (coloane + linie) și linia de tendință (liniară, medie mobilă 3 / 6 / 12).
   - **C9 e gata:** calculatorul lângă câmpurile numerice (§8 din plan-etapa3.md).
-  - **Urmează G2:** dispersia și histograma.
+  - **G2 e gata:** dispersia (cu bule, culoare și tendința cu R²) și histograma.
+  - **Urmează G3:** Pareto și cascadă.
 - **După R11:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
   - coșul de gunoi inclus opțional în copiile de siguranță;
   - Detaliul pe mai multe coloane în rapoarte (R6.3);

@@ -26,7 +26,8 @@ const fieldOf = (t, id) => t.fields.find(f => f.id === id) || null;
 const ROUND = ['pie', 'donut', 'kpi'];
 const TYPE_SUB = {
   column: 'compară valori pe categorii', bar: 'pentru nume lungi sau multe categorii', line: 'evoluția în timp',
-  area: 'evoluția și totalul în timp', combo: 'coloane și linie, cu a doua axă', pie: 'părțile unui întreg', donut: 'părțile unui întreg, cu totalul', kpi: 'o singură cifră și variația',
+  area: 'evoluția și totalul în timp', combo: 'coloane și linie, cu a doua axă',
+  scatter: 'un punct pe înregistrare: legătura dintre două câmpuri', histogram: 'cum se împart valorile unui câmp numeric', pie: 'părțile unui întreg', donut: 'părțile unui întreg, cu totalul', kpi: 'o singură cifră și variația',
 };
 
 async function prepare(tid) {
@@ -57,7 +58,8 @@ export function sizeFor(d, w) {
   if (d.type === 'pie' || d.type === 'donut') return { w, h: Math.round(Math.max(240, Math.min(420, w * 0.72))) };
   const grouped = d.stack === 'none' && nS > 1;
   if (d.type === 'bar') return { w, h: Math.max(260, nC * (grouped ? nS * 10 + 14 : 26) + 120) };
-  const per = d.type === 'column' ? (grouped ? nS * 12 + 10 : 28) : 30;
+  if (d.type === 'scatter') return { w, h: Math.round(Math.min(460, Math.max(280, w * 0.72))) };
+  const per = d.type === 'histogram' ? 16 : d.type === 'column' ? (grouped ? nS * 12 + 10 : 28) : 30;
   return { w: Math.max(w, nC * per + 80), h: Math.round(Math.min(420, Math.max(260, w * 0.68))) };
 }
 
@@ -96,19 +98,30 @@ export function chartView(t, c, o = {}) {
     if (hit.kind === 'legend') { if (hidden.has(hit.s)) hidden.delete(hit.s); else hidden.add(hit.s); draw(false); return; }
     closeTip();
     const it = hit.item;
+    if (d.type === 'scatter') {
+      // dispersie: punctul e o înregistrare
+      const p = d.points[it.i];
+      tip = h('div', { class: 'chart-tip', role: 'status' }, h('div', {}, it.tip),
+        o.drill !== false && p ? h('button', { type: 'button', class: 'btn sm primary', onclick: ev => { ev.stopPropagation(); go(`#/t/${t.id}/r/${p.id}`); } },
+          icon('edit'), 'Deschide înregistrarea') : null);
+      return placeTip(e);
+    }
     const ids = d.series[it.s]?.ids?.[it.i] || [];
     const label = [d.cats[it.i]?.label, d.series.length > 1 ? d.series[it.s]?.label : null].filter(Boolean).join(' · ');
     tip = h('div', { class: 'chart-tip', role: 'status' }, h('div', {}, it.tip),
       o.drill !== false && ids.length ? h('button', { type: 'button', class: 'btn sm primary', onclick: ev => { ev.stopPropagation(); drill(t, ids, label); } },
         icon('table'), `Vezi înregistrările (${ids.length})`) : null);
+    placeTip(e);
+  });
+  // lângă punctul atins, în interiorul graficului
+  const placeTip = e => {
     box.append(tip);
-    // lângă punctul atins, în interiorul graficului
     const bx = box.getBoundingClientRect();
     const left = Math.min(Math.max(4, e.clientX - bx.left + box.scrollLeft - 40), box.scrollLeft + bx.width - tip.offsetWidth - 4);
     const top = e.clientY - bx.top - tip.offsetHeight - 12;
     tip.style.left = left + 'px';
     tip.style.top = (top < 4 ? e.clientY - bx.top + 16 : top) + 'px';
-  });
+  };
   box.redraw = (fresh = true) => draw(fresh);
   box.data = () => d;
   return box;
@@ -208,7 +221,14 @@ export async function screenGrafic(ctx, el, tid, cid) {
 export function dataTable(d) {
   if (!d) return;
   let head, rows;
-  if (d.type === 'kpi') {
+  let more = '';
+  if (d.type === 'scatter') {
+    // dispersie: un rând pe punct (cel mult 1.000)
+    head = ['', d.xName, d.yName, ...(d.sizeName ? [d.sizeName] : []), ...(d.series.length > 1 ? ['Culoare'] : [])];
+    const pts = (d.points || []).slice(0, 1000);
+    rows = pts.map(p => [p.label || '', d.fmtX(p.x), d.fmt(p.y), ...(d.sizeName ? [p.z == null ? '' : String(p.z).replace('.', ',')] : []), ...(d.series.length > 1 ? [d.series[p.s]?.label || ''] : [])]);
+    if ((d.points || []).length > pts.length) more = `Primele ${pts.length} din ${d.points.length} puncte.`;
+  } else if (d.type === 'kpi') {
     head = ['', d.kpi?.name || 'Valoare'];
     rows = [[d.kpi?.label || 'Total', d.fmt(d.kpi?.value)], ...(d.kpi?.prevLabel ? [[d.kpi.prevLabel, d.fmt(d.kpi.prev)]] : [])];
   } else {
@@ -217,7 +237,7 @@ export function dataTable(d) {
   }
   return modal({
     title: d.title, cls: 'wide',
-    body: h('div', { class: 'chart-table' }, h('table', {},
+    body: h('div', { class: 'chart-table' }, more ? h('p', { class: 'hint' }, more) : null, h('table', {},
       h('thead', {}, h('tr', {}, head.map(x => h('th', {}, x)))),
       h('tbody', {}, rows.map(r => h('tr', {}, r.map((x, k) => h(k ? 'td' : 'th', {}, x))))))),
     buttons: [{ label: 'Închide', value: true, cls: 'primary' }],
@@ -275,9 +295,10 @@ export function suggest(t, f) {
   const what = C.measureLabel(values[0], id => fieldOf(t, id));
   if (['date', 'datetime'].includes(ty)) return { type: 'line', cat: { fid: f.id, by: 'month' }, values, name: `${what} pe lună` };
   if (ty === 'bool') return { type: 'donut', cat: { fid: f.id, by: 'value' }, values, name: `${what} – ${f.name}` };
+  if (C.isNumField(f)) return { type: 'histogram', cat: { fid: f.id, by: 'interval', n: 0 }, values: [{ fn: 'count', fid: '' }], name: `Cum se împarte ${f.name}` };
   return { type: 'column', cat: { fid: f.id, by: 'value' }, values, sort: { by: 'value', dir: -1 }, top: 12, name: `${what} pe ${f.name}` };
 }
-const suggestLabel = s => ({ line: 'linie pe lună', donut: 'inel', column: 'coloane, cele mai mari întâi' }[s.type]);
+const suggestLabel = s => ({ line: 'linie pe lună', donut: 'inel', column: 'coloane, cele mai mari întâi', histogram: 'histogramă (cum se împart valorile)' }[s.type]);
 export async function quickChart(t) {
   const fs = groupFields(t);
   if (!fs.length) return toast('Tabelul nu are câmpuri potrivite pentru grafic', 'err');
@@ -291,7 +312,13 @@ export async function quickChart(t) {
 }
 
 // ================= Expertul =================
-const STEPS = ['Tip', 'Categorie', 'Valori', 'Serii', 'Selecție', 'Stil'];
+// Pașii expertului, după tip: la Dispersie, „Categorie” devine „Axa X”, „Valori” devine „Axa Y”, „Serii” devine
+// „Culoare după”; Histograma nu are pasul Valori (numără înregistrările din fiecare interval).
+export function stepsFor(type) {
+  if (type === 'scatter') return [['type', 'Tip'], ['cat', 'Axa X'], ['values', 'Axa Y'], ['split', 'Culoare după'], ['source', 'Selecție'], ['style', 'Stil']];
+  if (type === 'histogram') return [['type', 'Tip'], ['cat', 'Câmpul'], ['split', 'Serii'], ['source', 'Selecție'], ['style', 'Stil']];
+  return [['type', 'Tip'], ['cat', 'Categorie'], ['values', 'Valori'], ['split', 'Serii'], ['source', 'Selecție'], ['style', 'Stil']];
+}
 function defaultChart(t) {
   const fs = groupFields(t);
   const f = fs.find(x => x.choice?.on) || fs.find(x => ['text'].includes(x.type)) || fs.find(x => ['date', 'datetime'].includes(ftype(x))) || fs[0];
@@ -345,6 +372,37 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     if (c.values.length < 2) c.values.push({ fn: 'count', fid: '', as: 'line', axis: 'y2' });
     c.values = c.values.map((v, i) => ({ ...v, as: v.as || (i === 0 ? 'column' : 'line') }));
   };
+  // Dispersie: axa X = un câmp număr sau dată, axa Y = un câmp număr (altul, dacă există)
+  const axisXFields = () => t.fields.filter(f => (C.isNumField(f) || C.isDateField(f)));
+  // was = tipul de dinainte: câmpul histogramei devine axa Y, iar pe X vine o dată (sau alt număr)
+  const toScatter = was => {
+    const nf = numFields(t), xs = axisXFields();
+    const fromHist = was === 'histogram' && nf.some(f => f.id === c.cat?.fid) ? c.cat.fid : null;
+    if (fromHist) {
+      const x = xs.find(f => C.isDateField(f)) || xs.find(f => f.id !== fromHist) || xs[0];
+      c.cat = { fid: x.id, by: 'value', n: 0 };
+    } else if (!xs.some(f => f.id === c.cat?.fid)) c.cat = xs.length ? { fid: (xs.find(f => C.isDateField(f)) || xs[0]).id, by: 'value', n: 0 } : null;
+    else c.cat = { ...c.cat, by: 'value', n: 0 };
+    const y0 = fromHist && fromHist !== c.cat?.fid ? fromHist : c.values.find(v => v.fid && nf.some(f => f.id === v.fid) && v.fid !== c.cat?.fid)?.fid;
+    c.values = [{ fn: 'sum', fid: y0 || (nf.find(f => f.id !== c.cat?.fid) || nf[0])?.id || '' }];
+    c.stack = 'none';
+    if (!['none', 'linear'].includes(c.style.trend)) c.style.trend = 'none';
+  };
+  // Histogramă: un câmp numeric, intervalele alese singure
+  const toHist = () => {
+    const nf = numFields(t);
+    const f = nf.find(x => x.id === c.cat?.fid) || nf.find(x => x.id === c.values[0]?.fid) || nf[0];
+    c.cat = f ? { fid: f.id, by: 'interval', n: 0 } : null;
+    c.values = [{ fn: 'count', fid: '' }];
+    c.stack = 'none'; c.sort = { by: 'cat', dir: 1 }; c.top = 0; c.style.trend = 'none';
+    if (c.split?.fid === c.cat?.fid) c.split = null;
+  };
+  // înapoi la un tip pe categorii: o dată grupată pe valoare devine pe lună, un număr pe interval rămâne pe valoare
+  const fromXY = () => {
+    const f = c.cat ? fieldOf(t, c.cat.fid) : null;
+    if (f && C.isDateField(f) && c.cat.by === 'value') c.cat = { ...c.cat, by: 'month' };
+    if (f && c.cat.by === 'interval' && !(c.cat.n > 0)) c.cat = { ...c.cat, by: 'value', n: 0 };
+  };
   let deb;
   const typed = () => { dirty = true; clearTimeout(deb); deb = setTimeout(redraw, 250); };
 
@@ -379,17 +437,28 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
   });
 
   function drawPanel() {
-    stepsEl.replaceChildren(...STEPS.map((s, i) => h('button', { type: 'button', class: 'chip' + (i === step ? ' on' : ''), role: 'tab', 'aria-selected': i === step ? 'true' : 'false', onclick: () => { step = i; drawPanel(); } }, `${i + 1}. ${s}`)));
+    const steps = stepsFor(c.type);
+    if (step >= steps.length) step = steps.length - 1;
+    const sid = steps[step][0];
+    stepsEl.replaceChildren(...steps.map(([, s], i) => h('button', { type: 'button', class: 'chip' + (i === step ? ' on' : ''), role: 'tab', 'aria-selected': i === step ? 'true' : 'false', onclick: () => { step = i; drawPanel(); } }, `${i + 1}. ${s}`)));
     const round = ROUND.includes(c.type);
     const multi = c.split || c.values.length > 1;
     let body;
-    switch (step) {
-      case 0: body = [
-        h('div', { class: 'chart-types' }, C.CHART_TYPES.map(ty => h('button', { type: 'button', class: 'btn' + (c.type === ty ? ' on' : ''), onclick: () => { c.type = ty; if (ty === 'combo') toCombo(); changed(); } },
+    const scat = c.type === 'scatter', hist = c.type === 'histogram';
+    switch (sid) {
+      case 'type': body = [
+        h('div', { class: 'chart-types' }, C.CHART_TYPES.map(ty => h('button', { type: 'button', class: 'btn' + (c.type === ty ? ' on' : ''), onclick: () => { const was = c.type; c.type = ty; if (['scatter', 'histogram'].includes(was) && !['scatter', 'histogram'].includes(ty)) fromXY(); if (ty === 'combo') toCombo(); if (ty === 'scatter') toScatter(was); if (ty === 'histogram') toHist(); changed(); } },
           h('span', { class: 'ttl' }, C.TYPE_LABELS[ty]), h('small', {}, TYPE_SUB[ty])))),
         ['column', 'bar', 'area'].includes(c.type) && multi ? fieldRow('Seriile', seg(c.stack, Object.entries(C.STACK_LABELS), v => { c.stack = v; changed(); })) : null,
       ]; break;
-      case 1: body = [
+      case 'cat': body = scat ? [
+        fieldRow('Axa X (orizontală): un câmp număr sau dată', select(c.cat?.fid || '', [['', '(alege)'], ...axisXFields().map(f => [f.id, f.name])], v => { c.cat = v ? { fid: v, by: 'value', n: 0 } : null; changed(); })),
+        hint('Fiecare înregistrare e un punct: poziția pe orizontală e valoarea acestui câmp, pe verticală valoarea câmpului de la Axa Y.'),
+      ] : hist ? [
+        fieldRow('Câmpul numeric', select(c.cat?.fid || '', [['', '(alege)'], ...numFields(t).map(f => [f.id, f.name])], v => { c.cat = v ? { fid: v, by: 'interval', n: 0 } : null; changed(); })),
+        fieldRow('Lățimea intervalului', numIn(c.cat?.n || null, v => { if (c.cat) c.cat = { ...c.cat, n: v > 0 ? v : 0 }; }, `automat (acum ${String(view?.data?.()?.binWidth ?? '').replace('.', ',')})`)),
+        hint('Histograma arată câte înregistrări au valoarea în fiecare interval (ex. prețuri 0–100, 100–200…). Lățimea aleasă automat ține cont de câte valori sunt și cât de împrăștiate.'),
+      ] : [
         fieldRow(c.type === 'kpi' ? 'Perioada (pentru variație)' : 'Categoria (axa graficului)', fieldSelect(c.cat, '(niciuna – un singur total)', g => { c.cat = g; if (!g) c.split = null; })),
         ...groupEditor(c.cat, g => { c.cat = g; }),
         c.type === 'kpi' ? hint('Alege un câmp dată grupat pe lună sau pe an: cifra arată ultima perioadă, cu variația față de cea dinainte. Fără perioadă, arată totalul.') : null,
@@ -397,7 +466,15 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
         c.cat && c.type !== 'kpi' ? fieldRow('Câte categorii', select(c.top, [[0, 'toate'], ...[3, 5, 8, 10, 12, 15, 20].map(n => [n, `primele ${n} + Altele`])], v => { c.top = +v; changed(); })) : null,
         c.cat && !['line', 'area', 'kpi'].includes(c.type) ? swRow('Arată grupa „(fără valoare)”', c.style.empty, v => { c.style.empty = v; }) : null,
       ]; break;
-      case 2: {
+      case 'values': if (scat) {
+        const nf = numFields(t);
+        body = [
+          fieldRow('Axa Y (verticală): un câmp număr', select(c.values[0]?.fid || '', [['', '(alege)'], ...nf.map(f => [f.id, f.name])], v => { c.values = [{ fn: 'sum', fid: v }]; changed(); })),
+          fieldRow('Mărimea punctului (bule)', select(c.size || '', [['', '(aceeași pentru toate)'], ...nf.map(f => [f.id, f.name])], v => { c.size = v; changed(); })),
+          hint('Cu „Mărimea punctului”, fiecare punct devine o bulă cu atât mai mare cu cât valoarea câmpului e mai mare.'),
+        ];
+        break;
+      } else {
         const nf = numFields(t);
         const canAdd = !round && !c.split && c.values.length < C.MAX_SERIES;
         const combo = c.type === 'combo';
@@ -424,7 +501,15 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
         ];
         break;
       }
-      case 3: body = round || !c.cat || c.type === 'combo'
+      case 'split': body = scat ? [
+          fieldRow('Culoarea punctelor după câmpul', fieldSelect(c.split, '(o singură culoare)', g => { c.split = g; })),
+          ...groupEditor(c.split, g => { c.split = g; }),
+          hint('Câte o culoare pentru fiecare valoare a câmpului (cel mult 8; restul intră în „Altele”). Atingi legenda ca să ascunzi o culoare.'),
+        ] : hist ? [
+          fieldRow('Câte o histogramă pentru fiecare valoare a câmpului', fieldSelect(c.split, '(una singură)', g => { c.split = g; }, c.cat?.fid)),
+          ...groupEditor(c.split, g => { c.split = g; }),
+          hint('Histogramele se desenează una peste alta, transparente, ca să se poată compara (ex. prețurile pe categorii).'),
+        ] : round || !c.cat || c.type === 'combo'
         ? [hint(round ? 'Plăcinta, inelul și cifra-cheie nu se împart pe serii.' : c.type === 'combo' ? 'Graficul combinat are seriile lui (pasul 3, Valori), nu se împarte după un câmp.' : 'Alege întâi o categorie (pasul 2).')]
         : [
           fieldRow('Câte o serie pentru fiecare valoare a câmpului', fieldSelect(c.split, '(fără împărțire)', g => { c.split = g; if (g && c.stack === 'none' && c.type !== 'line') c.stack = 'stacked'; }, c.cat.fid)),
@@ -432,7 +517,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
           hint('Exemplu: categoria = Data (pe lună), seriile = Categorie: câte o culoare pentru fiecare categorie, în fiecare lună. Peste 8 serii, restul intră în „Altele”.'),
         ];
         break;
-      case 4: {
+      case 'source': {
         const recs = cache.records;
         const opt = (on, label, sub, run) => h('button', { type: 'button', class: 'opt' + (on ? ' on' : ''), onclick: () => { run(); changed(); } },
           h('span', { class: 'grow' }, h('span', { class: 'ttl' }, label), h('small', { class: 'sheet-sub' }, sub)), on ? icon('check') : null);
@@ -454,13 +539,15 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
           !round ? fieldRow('Legenda', seg(st.legend, [['auto', 'Automat'], ['off', 'Fără']], v => { st.legend = v; changed(); })) : null,
           fieldRow('Zecimale', select(st.dec ?? '', [['', 'automat'], ...[0, 1, 2, 3, 4].map(n => [n, String(n)])], v => { st.dec = v === '' ? null : +v; changed(); })),
           fieldRow('Unitatea (după număr)', textIn(st.suffix, v => { st.suffix = v; }, 'automat (ex. lei)')),
-          ['column', 'bar', 'line', 'area'].includes(c.type) ? h('div', { class: 'sec' }, h('h3', {}, 'Axa valorilor'),
-            c.type === 'line' ? swRow('Pornește de la zero', st.axis.zero, v => { st.axis.zero = v; }) : null,
+          ['column', 'bar', 'line', 'area', 'histogram', 'scatter'].includes(c.type) ? h('div', { class: 'sec' }, h('h3', {}, scat ? 'Axa Y' : 'Axa valorilor'),
+            c.type === 'line' || scat ? swRow('Pornește de la zero', st.axis.zero, v => { st.axis.zero = v; }) : null,
             h('div', { class: 'chart-minmax' }, fieldRow('Minim', numIn(st.axis.min, v => { st.axis.min = v; }, 'automat')), fieldRow('Maxim', numIn(st.axis.max, v => { st.axis.max = v; }, 'automat'))),
-            c.stack === 'none' || c.type === 'line' ? swRow('Scară logaritmică', st.axis.log, v => { st.axis.log = v; }) : null) : null,
+            !scat && !hist && (c.stack === 'none' || c.type === 'line') ? swRow('Scară logaritmică', st.axis.log, v => { st.axis.log = v; }) : null) : null,
           c.type === 'kpi' ? swRow('Creșterea e bună (verde); altfel, roșu', st.upGood, v => { st.upGood = v; }) : null,
-          C.TREND_TYPES.includes(c.type) ? fieldRow('Linie de tendință', select(st.trend, C.TRENDS.map(k => [k, C.TREND_LABELS[k]]), v => { st.trend = v; changed(); })) : null,
-          C.TREND_TYPES.includes(c.type) && st.trend !== 'none' ? hint(view?.data?.()?.trendNote || 'Liniară: direcția generală. Medie mobilă: media ultimelor 3, 6 sau 12 categorii, care netezește variațiile.') : null,
+          C.TREND_TYPES.includes(c.type) ? fieldRow('Linie de tendință', select(st.trend, (scat ? ['none', 'linear'] : C.TRENDS).map(k => [k, C.TREND_LABELS[k]]), v => { st.trend = v; changed(); })) : null,
+          C.TREND_TYPES.includes(c.type) && st.trend !== 'none' ? hint(view?.data?.()?.trendNote || (scat
+            ? 'Dreapta care trece cel mai aproape de puncte. R² (între 0 și 1) spune cât de strânsă e legătura: aproape de 1 = punctele stau pe dreaptă, aproape de 0 = nu e o legătură liniară.'
+            : 'Liniară: direcția generală. Medie mobilă: media ultimelor 3, 6 sau 12 categorii, care netezește variațiile.')) : null,
         ];
       }
     }
@@ -468,7 +555,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     navEl.replaceChildren(...[
       step > 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { step--; drawPanel(); } }, icon('left'), 'Înapoi') : null,
       h('span', { class: 'grow' }),
-      step < STEPS.length - 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { step++; drawPanel(); } }, 'Înainte', icon('right')) : null,
+      step < stepsFor(c.type).length - 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { step++; drawPanel(); } }, 'Înainte', icon('right')) : null,
       h('button', { type: 'button', class: 'btn primary', onclick: save }, icon('check'), 'Salvează')].filter(Boolean));
   }
   redraw();

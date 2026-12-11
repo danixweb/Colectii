@@ -33,9 +33,11 @@ const SECTIONS = [
   ]],
   ['Grafice', 'chart', [
     'Din lista unui tabel, meniul ⋮ → „Grafice…” arată graficele tabelului. + creează unul nou, cu un expert pe 6 pași: tipul, categoria, valorile, împărțirea pe serii, selecția și stilul. Graficul de sus se schimbă la fiecare alegere.',
-    'Tipuri: coloane și bare (alăturate, stivuite sau stivuite 100%), linie, arie, combinat (coloane și linie), plăcintă, inel și cifră-cheie (ultima perioadă, cu variația față de cea dinainte).',
+    'Tipuri: coloane și bare (alăturate, stivuite sau stivuite 100%), linie, arie, combinat (coloane și linie), dispersie, histogramă, plăcintă, inel și cifră-cheie (ultima perioadă, cu variația față de cea dinainte).',
     'Combinat: fiecare valoare e o coloană sau o linie, iar „Axa din dreapta” (pasul Valori) pune o valoare pe altă scară, de exemplu sumele în lei în stânga și numărul înregistrărilor în dreapta.',
-    'La coloane, linie, arie și combinat, pasul Stil are „Linie de tendință”: liniară (direcția generală) sau medie mobilă pe 3, 6 sau 12 categorii. Se desenează punctat și apare doar cu categoriile în ordinea lor, fără serii stivuite.',
+    'Dispersie: fiecare înregistrare e un punct, cu un câmp număr sau dată pe orizontală (Axa X) și un câmp număr pe verticală (Axa Y). Opțional: culoarea după un câmp și mărimea punctului după un număr (bule). Atingi un punct ca să-i vezi valorile și „Deschide înregistrarea”.',
+    'Histogramă: arată câte înregistrări au valoarea unui câmp numeric în fiecare interval (ex. prețuri 0–100, 100–200…). Intervalele se aleg singure sau le dai lățimea; cu „Serii”, câte o histogramă pe valoare, suprapuse.',
+    'La coloane, linie, arie și combinat, pasul Stil are „Linie de tendință”: liniară (direcția generală) sau medie mobilă pe 3, 6 sau 12 categorii. Se desenează punctat și apare doar cu categoriile în ordinea lor, fără serii stivuite. La dispersie, tendința e liniară și are R² în legendă: aproape de 1 = punctele stau pe dreaptă.',
     'Categoria grupează înregistrările după un câmp: pe valori, pe primele litere, pe intervale de numere sau, la date, pe zi, săptămână, lună, trimestru ori an. Valorile pot fi numărul înregistrărilor, suma, media, minimul, maximul sau procentul din total.',
     'Sursa graficului poate fi tot tabelul, lista afișată (cu căutarea, filtrele și tabul de acum) sau o selecție salvată.',
     '„Grafic din lista afișată…” din meniul ⋮ al listei propune singur graficul după câmpul ales: o dată dă o linie pe lună, un câmp Da / Nu dă un inel, iar celelalte dau coloane.',

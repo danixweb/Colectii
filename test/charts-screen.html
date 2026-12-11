@@ -159,6 +159,50 @@ try {
   byText('.modal .btn', 'Șterge').click();
   await until(() => d.querySelectorAll('.chart-card').length === 2);
   ok((await db.getTabel('T')).charts.length === 2 && (await db.listInreg('T')).length === 6, 'graficul șters (după confirmare); înregistrările rămân');
+
+  // ---- R11 G2: dispersie și histogramă în expert; atingerea unui punct deschide înregistrarea
+  win.location.hash = '#/t/T/grafic/new/edit';
+  await until(() => d.querySelector('.chart-prev svg'));
+  byText('.chart-types .btn', 'Histogramă').click();
+  await until(() => d.querySelector('.chart-types .btn.on')?.textContent.startsWith('Histogramă') && d.querySelectorAll('.chart-prev svg [data-role="bar"]').length);
+  const chips = () => [...d.querySelectorAll('.chart-steps .chip')].map(x => x.textContent).join('|');
+  ok(chips() === '1. Tip|2. Câmpul|3. Serii|4. Selecție|5. Stil', 'Histogramă: pașii ' + chips());
+  ok(/intervale de/.test(d.querySelector('.chart-prev svg [data-role="subtitle"]')?.textContent || ''), 'histograma pe Sumă, cu intervalele alese singure: ' + d.querySelector('.chart-prev svg [data-role="subtitle"]')?.textContent);
+  byText('.chart-steps .chip', 'Câmpul').click(); await wait(200);
+  ok(/automat \(acum \d/.test(d.querySelector('.chart-panel input')?.placeholder || ''), 'lățimea intervalului: ' + d.querySelector('.chart-panel input')?.placeholder);
+  byText('.chart-steps .chip', 'Tip').click(); await wait(200);
+  byText('.chart-types .btn', 'Dispersie').click();
+  await until(() => d.querySelectorAll('.chart-prev svg [data-role="point"]').length === 6);
+  ok(chips() === '1. Tip|2. Axa X|3. Axa Y|4. Culoare după|5. Selecție|6. Stil', 'Dispersie: pașii ' + chips());
+  ok(d.querySelectorAll('.chart-prev svg [data-role="point"]').length === 6, 'dispersia: 6 puncte (Sumă după Data)');
+  byText('.chart-steps .chip', 'Culoare după').click(); await wait(200);
+  const colSel = d.querySelector('.chart-panel select');
+  colSel.value = 'p'; colSel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await until(() => d.querySelectorAll('.chart-prev svg [data-role="legend"]').length === 2);
+  ok(d.querySelectorAll('.chart-prev svg [data-role="legend"]').length === 2, 'culoarea după Plătit: legendă cu 2 culori');
+  byText('.chart-steps .chip', 'Stil').click(); await wait(200);
+  const trS = [...d.querySelectorAll('.chart-panel select')].find(x => [...x.options].some(o => o.value === 'linear'));
+  ok(trS && [...trS.options].map(o => o.value).join() === 'none,linear', 'la dispersie, tendința e doar liniară');
+  trS.value = 'linear'; trS.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await until(() => d.querySelector('.chart-prev svg [data-role="trend"]'));
+  ok(/R²/.test(d.querySelector('.chart-prev svg')?.textContent || '') && /R²/.test(d.querySelector('.chart-panel .hint')?.textContent || ''), 'tendința cu R², și explicația lui R²');
+  byText('.chart-nav .btn', 'Salvează').click();
+  await until(() => /#\/t\/T\/grafic\/[^/]+$/.test(win.location.hash) && d.querySelector('.chart-box svg [data-role="point"]'));
+  const sv = (await db.getTabel('T')).charts.find(x => x.type === 'scatter');
+  ok(sv && sv.cat.fid === 'd' && sv.values[0].fid === 's' && sv.split?.fid === 'p' && sv.style.trend === 'linear', 'dispersia salvată (X Data, Y Sumă, culoarea după Plătit)');
+  const pt = [...d.querySelectorAll('.chart-box svg [data-role="point"]')].find(x => /Casă: Data 05\.01\.2026/.test(x.textContent));
+  tapAt(pt); await wait(300);
+  const tipEl = d.querySelector('.chart-tip');
+  ok(tipEl && /Sumă 1\.500,00 lei/.test(tipEl.textContent) && byText('.chart-tip .btn', 'Deschide înregistrarea'), 'atingerea punctului: valorile și „Deschide înregistrarea”');
+  byText('.chart-tip .btn', 'Deschide înregistrarea').click();
+  await until(() => win.location.hash === '#/t/T/r/1' && d.querySelector('.form .flabel'));
+  ok(win.location.hash === '#/t/T/r/1', 'se deschide înregistrarea punctului');
+  win.location.hash = '#/t/T/grafic/' + sv.id;
+  await until(() => d.querySelector('.chart-box svg'));
+  btn('Meniu').click(); await wait(300);
+  item('Tabelul cu date').click(); await wait(400);
+  ok(d.querySelectorAll('.chart-table tbody tr').length === 6 && /Data/.test(d.querySelector('.chart-table thead').textContent), 'tabelul cu date: un rând pe punct');
+  byText('.modal .btn', 'Închide').click(); await wait(400);
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>
