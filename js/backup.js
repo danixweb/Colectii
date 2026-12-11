@@ -6,7 +6,7 @@ import { h, toast, alertBox, confirmBox, sheet, modal, promptBox, swRow, fieldRo
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
 import { safeFileName, pad } from './format.js';
-import { exportCollection, createCollection, replaceCollection, hasStructure } from './serialize.js';
+import { exportCollectionBlob, createCollection, replaceCollection, hasStructure } from './serialize.js';
 
 const LS = 'colectii.drive';
 const DEF = { auto: false, hours: 24, keep: 5, last: {} };
@@ -34,25 +34,19 @@ export function fmtShort(t, now = new Date()) {
 }
 export const fmtSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 
-async function sha(s) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-}
-
 // Salvează colecția în Drive. opts: { onlyChanged } – nu încarcă dacă nu s-a schimbat nimic de la ultima copie;
 // { interactive } – poate deschide fereastra Google; { onProgress }.
 // -> { uploaded: bool, file, removed: număr de copii vechi șterse }
 export async function backupCollection(c, { onlyChanged = false, interactive = true, onProgress } = {}) {
   const o = { interactive };
-  const { json, nRec } = await exportCollection(c.id, { structure: true, data: true });
-  const hash = await sha(JSON.stringify({ ...json, saved: '' }));
+  // fișierul se construiește pe bucăți (imaginile una câte una); dacă nu s-a schimbat nimic, imaginile nici nu se citesc
   const s = settings();
-  if (onlyChanged && s.last[c.id]?.hash === hash) {
+  const { blob, sig: hash, nRec } = await exportCollectionBlob(c.id, { skipIfSig: onlyChanged ? s.last[c.id]?.hash : null });
+  if (!blob) {
     s.last[c.id] = { ...s.last[c.id], checked: Date.now() };
     saveSettings(s);
     return { uploaded: false, removed: 0 };
   }
-  const blob = new Blob([JSON.stringify(json)], { type: 'application/json' });
   const file = await gd.upload(`${safeFileName(c.name)}.colectie.${stamp()}.json`, blob, {
     colectii: 'backup', cid: c.id, cname: String(c.name).slice(0, 60), nrec: String(nRec),
   }, { onProgress, ...o });

@@ -525,7 +525,8 @@ export async function screenLista(ctx, el, tid) {
       if (n < items.length) {
         const s = h('div', { class: 'sentinel' });
         listEl.append(s);
-        io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); s.remove(); more(); } }, { rootMargin: '600px' });
+        // contează ultima notificare: la o derulare rapidă pot sosi deodată „nu se vede” și „se vede”
+        io = new IntersectionObserver(es => { if (es[es.length - 1].isIntersecting) { io.disconnect(); s.remove(); more(); } }, { rootMargin: '600px' });
         io.observe(s);
       }
     };

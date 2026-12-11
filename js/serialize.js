@@ -53,9 +53,10 @@ function tableStructure(t) {
   };
 }
 
-// Colecția ca obiect JSON. opts: { structure, data } (implicit ambele).
+// Colecția ca obiect JSON. opts: { structure, data } (implicit ambele); { files: false } – fără imagini
+// (le adaugă exportCollectionBlob, una câte una).
 // Fără structură, câmpurile apar doar cu { id, name, type } (pentru potrivirea datelor la încărcare).
-export async function exportCollection(cid, { structure = true, data = true } = {}) {
+export async function exportCollection(cid, { structure = true, data = true, files = true } = {}) {
   const c = await db.getColectie(cid);
   if (!c) throw new Error('Colecția nu există');
   const tabs = await db.listTabele(cid);
@@ -79,17 +80,51 @@ export async function exportCollection(cid, { structure = true, data = true } = 
       nRec += recs.length;
       ot.autoNext = t.autoNext || {};
       ot.records = recs.map(({ id, pid, data: d, seq, created, updated }) => ({ id, ...(pid ? { pid } : {}), data: d, seq, created, updated }));
-      for (const f of await db.listFilesTable(t.id)) {
-        fisiere.push({
-          id: f.id, tabelId: f.tabelId, recId: f.recId, fid: f.fid, mime: f.mime || f.blob?.type || '',
-          w: f.w, h: f.h, created: f.created, data: await blobToB64(f.blob), ...(f.thumb ? { thumb: await blobToB64(f.thumb) } : {}),
-        });
-      }
+      if (files) for (const f of await db.listFilesTable(t.id)) fisiere.push(await fileEntry(f));
     }
     out.tabele.push(ot);
   }
-  if (data) out.fisiere = fisiere;
+  if (data && files) out.fisiere = fisiere;
   return { json: out, nRec, nFiles: fisiere.length, name: c.name };
+}
+
+// O imagine din „fisiere”, așa cum se scrie în fișier (base64).
+const fileEntry = async f => ({
+  id: f.id, tabelId: f.tabelId, recId: f.recId, fid: f.fid, mime: f.mime || f.blob?.type || '',
+  w: f.w, h: f.h, created: f.created, data: await blobToB64(f.blob), ...(f.thumb ? { thumb: await blobToB64(f.thumb) } : {}),
+});
+
+// Colecția ca fișier (Blob), construit pe bucăți: structura și înregistrările, apoi imaginile una câte una.
+// În memorie stă cel mult o imagine în base64, nu tot fișierul ca text (de 2–3 ori), ca la colecțiile mari
+// cu imagini telefonul să nu rămână fără memorie. Conținutul e același JSON ca exportCollection.
+// sig = amprentă ieftină a conținutului (fără citirea imaginilor): structura, înregistrările și lista
+// imaginilor (id, mărime) – pentru „doar dacă s-a schimbat ceva”. Imaginile nu se modifică pe loc decât
+// prin recomprimare, care le schimbă mărimea.
+// -> { blob (sau null cu onlySig), sig, nRec, nFiles, name }
+export async function exportCollectionBlob(cid, { structure = true, data = true, onlySig = false, skipIfSig = null } = {}) {
+  const { json, nRec, name } = await exportCollection(cid, { structure, data, files: false });
+  const metas = [];
+  if (data) for (const t of await db.listTabele(cid)) for (const f of await db.listFilesTable(t.id)) metas.push(f);
+  const sig = await sha256(JSON.stringify({ ...json, saved: '', fisiere: undefined })
+    + '|' + metas.map(f => `${f.id}:${f.blob?.size || 0}:${f.thumb?.size || 0}`).join(','));
+  if (onlySig || (skipIfSig && skipIfSig === sig)) return { blob: null, sig, nRec, nFiles: metas.length, name };
+  const parts = [];
+  if (data) {
+    // „fisiere” e ultima cheie: textul se termină cu „"fisiere":[]}”; se taie „]}” și imaginile se adaugă după „[”
+    const head = JSON.stringify({ ...json, fisiere: [] });
+    parts.push(head.slice(0, -2));
+    for (let i = 0; i < metas.length; i++) {
+      // textul imaginii trece imediat într-un Blob și poate fi eliberat din memorie
+      parts.push(new Blob([(i ? ',' : '') + JSON.stringify(await fileEntry(metas[i]))]));
+    }
+    parts.push(']}');
+  } else parts.push(JSON.stringify(json));
+  return { blob: new Blob(parts, { type: 'application/json' }), sig, nRec, nFiles: metas.length, name };
+}
+
+async function sha256(s) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
 // Fișierele din JSON pentru înregistrările încărcate. recMap: idVechi -> idNou, tabMap: idTabelVechi -> idTabelNou.

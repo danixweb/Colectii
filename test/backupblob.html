@@ -1,0 +1,76 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test copie pe bucăți</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Copia colecției construită pe bucăți (exportCollectionBlob): același JSON ca exportCollection, amprenta
+// „s-a schimbat ceva?” fără citirea imaginilor, restaurarea din fișier.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const jpeg = (w, h, seed) => new Promise(res => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = `hsl(${seed * 40},70%,50%)`; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff'; g.fillText('img ' + seed, 10, 20);
+  c.toBlob(res, 'image/jpeg', 0.8);
+});
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const S = await import('../js/serialize.js');
+  const F = o => Fm.normField(o);
+  await db.saveColectie({ id: 'C', name: 'Album „ăîșț”', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Poze', order: 0, fields: [F({ id: 'n', name: 'Nume', type: 'text' }), F({ id: 'p', name: 'Poză', type: 'photo' })] });
+  await db.saveTabel({ id: 'U', colectieId: 'C', name: 'Fără poze', order: 1, fields: [F({ id: 'x', name: 'X', type: 'text' })] });
+  const files = [];
+  for (let i = 0; i < 4; i++) files.push({ id: 'f' + i, tabelId: 'T', recId: 'r' + (i % 2), fid: 'p', blob: await jpeg(200, 150, i), thumb: i % 2 ? null : await jpeg(40, 30, i), w: 200, h: 150, mime: 'image/jpeg', created: i });
+  await db.saveFiles(files);
+  await db.saveInregMany([
+    { id: 'r0', tabelId: 'T', seq: 1, data: { n: 'Unu "ghilimele" \\ și \n rând nou', p: ['f0', 'f2'] } },
+    { id: 'r1', tabelId: 'T', seq: 2, data: { n: 'Doi', p: ['f1', 'f3'] } },
+    { id: 'u0', tabelId: 'U', seq: 1, data: { x: 'fără imagini' } },
+  ]);
+
+  // ---- același conținut ca exportCollection (complet și doar date)
+  for (const opts of [{ structure: true, data: true }, { structure: false, data: true }, { structure: true, data: false }]) {
+    const ref = (await S.exportCollection('C', opts)).json;
+    const r = await S.exportCollectionBlob('C', opts);
+    const got = JSON.parse(await r.blob.text());
+    const label = opts.structure && opts.data ? 'complet' : opts.data ? 'doar date' : 'doar structură';
+    ok(sameJson({ ...got, saved: '' }, { ...ref, saved: '' }), `${label}: același JSON ca înainte (${r.blob.size} octeți, ${r.nFiles} imagini)`);
+  }
+  // colecție fără imagini: „fisiere” gol, JSON valid
+  await db.saveColectie({ id: 'E', name: 'Goală', created: 1 });
+  const e = await S.exportCollectionBlob('E');
+  ok(Array.isArray(JSON.parse(await e.blob.text()).fisiere), 'colecție fără imagini: JSON valid cu „fisiere” gol');
+
+  // ---- amprenta
+  const s1 = (await S.exportCollectionBlob('C', { onlySig: true })).sig;
+  const s2 = (await S.exportCollectionBlob('C', { onlySig: true })).sig;
+  ok(s1 && s1 === s2, 'amprenta e aceeași dacă nu s-a schimbat nimic');
+  const skip = await S.exportCollectionBlob('C', { skipIfSig: s1 });
+  ok(skip.blob === null && skip.sig === s1, 'nimic schimbat: fișierul nu se mai construiește');
+  const r1 = await db.getInreg('r1'); r1.data.n = 'Doi modificat'; await db.saveInreg(r1);
+  const s3 = (await S.exportCollectionBlob('C', { onlySig: true })).sig;
+  ok(s3 !== s1, 'amprenta se schimbă când se modifică o înregistrare');
+  const f0 = await db.getFile('f0'); f0.blob = await jpeg(100, 75, 9); await db.saveFile(f0);
+  const s4 = (await S.exportCollectionBlob('C', { onlySig: true })).sig;
+  ok(s4 !== s3, 'amprenta se schimbă când o imagine e recomprimată (altă mărime)');
+  await db.saveFile({ id: 'f9', tabelId: 'T', recId: 'r1', fid: 'p', blob: await jpeg(50, 50, 5), w: 50, h: 50, mime: 'image/jpeg', created: 9 });
+  ok((await S.exportCollectionBlob('C', { onlySig: true })).sig !== s4, 'amprenta se schimbă când se adaugă o imagine');
+  const t = await db.getTabel('T'); t.name = 'Poze noi'; await db.saveTabel(t);
+  const s5 = (await S.exportCollectionBlob('C', { onlySig: true })).sig;
+  ok(s5 !== s4, 'amprenta se schimbă când se modifică structura');
+
+  // ---- restaurare din fișierul construit pe bucăți
+  const full = await S.exportCollectionBlob('C');
+  const res = await S.createCollection(JSON.parse(await full.blob.text()), { name: 'Restaurată' });
+  const rt = (await db.listTabele(res.c.id)).find(x => x.name === 'Poze noi');
+  const recs = await db.listInreg(rt.id);
+  const imgs = await db.listFilesTable(rt.id);
+  const one = recs.find(r => r.data.n.startsWith('Unu'));
+  const img0 = imgs.find(f => f.id === one.data.p[0]);
+  ok(recs.length === 2 && imgs.length === 5 && one.data.n === 'Unu "ghilimele" \\ și \n rând nou', `restaurare: ${recs.length} înregistrări, ${imgs.length} imagini, textul păstrat exact`);
+  ok(img0 && img0.blob.size === f0.blob.size && img0.thumb?.size > 0, 'imaginea restaurată are aceeași mărime și miniatura');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

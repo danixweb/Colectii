@@ -107,16 +107,16 @@ try {
   const est = await navigator.storage?.estimate?.();
   if (est) out.push(`INFO folosit în browser: ${MB(est.usage)} din ${MB(est.quota)} disponibili`);
 
-  // ---- copia completă (ca la Google Drive): export + JSON + amprentă + Blob
+  // ---- copia completă (ca la Google Drive), construită pe bucăți: imaginile una câte una
   tt = now();
-  const { json, nFiles } = await S.exportCollection('C', { structure: true, data: true });
-  const tExp = now() - tt;
+  const { blob, nFiles, sig } = await S.exportCollectionBlob('C');
+  const tBlob = now() - tt;
+  ok(nFiles === NIMG && tBlob < 20000, `copia completă: ${MB(blob.size)} (imagini ${MB(imgBytes)} → base64) în ${Math.round(tBlob)} ms`);
   tt = now();
-  const s1 = JSON.stringify({ ...json, saved: '' });
-  await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s1));
-  const blob = new Blob([JSON.stringify(json)], { type: 'application/json' });
-  const tJson = now() - tt;
-  ok(nFiles === NIMG && tExp + tJson < 20000, `copia completă: ${MB(blob.size)} (imagini ${MB(imgBytes)} → base64), export ${Math.round(tExp)} ms + JSON/amprentă ${Math.round(tJson)} ms`);
+  const same = await S.exportCollectionBlob('C', { skipIfSig: sig });
+  ok(same.blob === null && now() - tt < 3000, `copia automată fără modificări: verificată în ${ms(tt)}, fără citirea imaginilor`);
+  // comparație cu metoda veche (tot fișierul ca text): același conținut
+  ok(JSON.stringify((await S.exportCollection('C')).json).length === (await blob.text()).length, 'fișierul pe bucăți are aceeași lungime ca textul întreg');
   // restaurarea ca colecție nouă
   tt = now();
   const r = await S.createCollection(JSON.parse(await blob.text()), { name: 'Volum (restaurat)' });
@@ -146,7 +146,14 @@ try {
     await until(() => d.querySelectorAll('#view .rec').length > before, 20);
   }
   const more = d.querySelectorAll('#view .rec').length;
-  ok(more > first, `la derulare: ${more} carduri afișate (${ms(tt)})`);
+  const sen = d.querySelector('#view .sentinel'), sr = sen?.getBoundingClientRect();
+  if (more <= first && sen) {
+    const W = fr.contentWindow;
+    const raf = await Promise.race([new Promise(r => W.requestAnimationFrame(() => r('da'))), wait(1500).then(() => 'nu')]);
+    const io2 = await Promise.race([new Promise(r => { const o = new W.IntersectionObserver(es => { o.disconnect(); r(es[0].isIntersecting ? 'vede marcajul' : 'nu-l vede'); }, { rootMargin: '600px' }); o.observe(sen); }), wait(1500).then(() => 'nu răspunde')]);
+    out.push(`INFO diagnostic: cadre desenate: ${raf}; observator nou: ${io2}; carduri acum: ${d.querySelectorAll('#view .rec').length}`);
+  }
+  ok(more > first, `la derulare: ${more} carduri afișate (${ms(tt)})` + (more > first ? '' : ` – marcaj: ${sen ? `da, top ${Math.round(sr.top)} / înălțime fereastră ${fr.contentWindow.innerHeight}, derulat ${Math.round(fr.contentWindow.scrollY)}` : 'nu'}, vizibilitate: ${d.visibilityState}`));
   // o înregistrare cu imagine se deschide
   tt = now();
   fr.contentWindow.location.hash = '#/t/T/r/r7';

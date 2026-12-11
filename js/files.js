@@ -5,7 +5,7 @@ import { toast, alertBox, confirmBox, choose, download, pickFile } from './ui.js
 import { go, render as rerender } from './nav.js';
 import { invalidate } from './state.js';
 import { norm, safeFileName, todayISO } from './format.js';
-import { exportCollection, createCollection, importData, hasStructure, hasData, F_STRUCT, F_DATA, F_TABLE, exportTable, importTable } from './serialize.js';
+import { exportCollection, exportCollectionBlob, createCollection, importData, hasStructure, hasData, F_STRUCT, F_DATA, F_TABLE, exportTable, importTable } from './serialize.js';
 
 export async function saveStructure(c) {
   const { json } = await exportCollection(c.id, { structure: true, data: false });
@@ -14,8 +14,9 @@ export async function saveStructure(c) {
 }
 
 export async function saveData(c) {
-  const { json, nRec } = await exportCollection(c.id, { structure: false, data: true });
-  download(`${safeFileName(c.name)}.date.${todayISO()}.json`, JSON.stringify(json));
+  // pe bucăți, cu imaginile una câte una (vezi exportCollectionBlob)
+  const { blob, nRec } = await exportCollectionBlob(c.id, { structure: false, data: true });
+  download(`${safeFileName(c.name)}.date.${todayISO()}.json`, blob);
   toast(`Datele au fost salvate (${nRec} înregistrări)`);
 }
 
