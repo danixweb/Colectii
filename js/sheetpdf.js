@@ -79,6 +79,7 @@ export async function renderSheets(t, recs, fm, { title = t.name } = {}) {
     for (const it of items) {
       const f = it.kind === 'field' ? t.fields.find(x => x.id === it.fid) : null;
       if (it.kind === 'field' && !f) continue;
+      if (!['field', 'text', 'line'].includes(it.kind)) continue; // controalele noi: în motorul rapoartelor (R6)
       const x = mm(it.x * G.colMm), w = mm(it.w * G.colMm), hh = mm(it.h * G.rowMm);
       let y = mm(it.y * G.rowMm) + shiftAt(it.y);
       const vs = { ...emptyStyle(), ...it.vs }, ls = { ...emptyStyle(), ...it.ls };

@@ -3,7 +3,7 @@
 //   cols = coloanele grilei (lățime de referință 360 px); rowH = înălțimea unui rând al grilei, în px;
 //   snap = elementele se așază pe liniile grilei (altfel pe un sfert de celulă);
 //   known = câmpurile tabelului la ultima salvare (câmpurile adăugate după aceea apar la finalul machetei).
-// Element: { id, kind: 'field' | 'text' | 'line', fid, text, x, y, w, h (unități de grilă, multipli de 1/4),
+// Element: { id, kind: 'field' | 'text' | 'line' | 'calc' | 'check' | 'image' | 'rect' | 'pagebreak' | 'subform' | 'chart', fid, text, x, y, w, h (unități de grilă, multipli de 1/4),
 //   showLabel, labelPos: 'top' | 'left', ls: stilul numelui, vs: stilul valorii, border }
 //   stil: { size (px, '' = implicit), b, i, color, bg, align: '' | left | center | right, valign: '' | top | middle | bottom }
 import { h } from './ui.js';
@@ -126,7 +126,8 @@ export function layoutForm(fm, t, rows) {
     let el;
     if (it.kind === 'field') { el = rows.get(it.fid); if (!el) continue; }
     else if (it.kind === 'text') el = h('div', { class: 'ftext' }, it.text || '');
-    else el = h('hr', { class: 'fline' });
+    else if (it.kind === 'line') el = h('hr', { class: 'fline' });
+    else continue; // controalele noi (calculate, imagine, subformular…) se afișează din R5
     const cell = h('div', { class: 'fcell k-' + it.kind }, el);
     const q = v => Math.max(0, Math.round(v * FINE));
     cell.style.gridColumn = `${q(it.x) + 1} / span ${Math.max(1, q(it.w))}`;

@@ -1,0 +1,195 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test editor pe secțiuni</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R4: editorul comun pe secțiuni (sectioneditor.js): benzile secțiunilor, adăugarea controalelor noi
+// (casetă calculată, etichetă, dreptunghi, salt de pagină, subformular cu expertul în 3 pași), mutarea între secțiuni
+// (tragere și „Secțiunea”), proprietățile secțiunii, foaia Format / Date / Altele, selecția multiplă cu aliniere,
+// Copiază / Lipește, „Structură”, Anulează / Refă, salvarea pe secțiuni.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear();
+  localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const FV = await import('../js/formview.js');
+  const S = await import('../js/sections.js');
+  const F = o => Fm.normField(o);
+  const fields = [F({ id: 'a', name: 'Nume', type: 'text' }), F({ id: 'b', name: 'Oraș', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' }), F({ id: 'p', name: 'Plătit', type: 'bool' })];
+  const t0 = { id: 'T', colectieId: 'C', name: 'Clienți', fields };
+  const fm = S.migrateForm(FV.newForm('Fișa clientului', t0, 1));
+  await db.saveColectie({ id: 'C', name: 'Firma', created: 1 });
+  await db.saveColectie({ id: 'C2', name: 'Arhivă', created: 2 });
+  await db.saveTabel({ ...t0, order: 0, forms: [fm] });
+  // tabelul copil, din altă colecție, cu un formular
+  const lf = [F({ id: 'ln', name: 'Nume', type: 'text' }), F({ id: 'lv', name: 'Valoare', type: 'currency' })];
+  const lt = { id: 'L', colectieId: 'C2', name: 'Linii', fields: lf };
+  await db.saveTabel({ ...lt, order: 0, forms: [S.migrateForm({ ...FV.newForm('Lista liniilor', lt, 1), id: 'LF' })] });
+  for (const [i, n, s] of [[1, 'Ana', 10], [2, 'Bogdan', 20], [3, 'Cora', 30]]) await db.saveInreg({ id: 'r' + i, tabelId: 'T', seq: i, data: { a: n, b: 'Iași', s } });
+
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  let d = await go('#/t/T/form/' + fm.id, '.fe-item');
+  const W = fr.contentWindow;
+  const pe = (el, type, x, y) => el.dispatchEvent(new W.PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+  const tap = async el => { const r = el.getBoundingClientRect(); pe(el, 'pointerdown', r.left + 4, r.top + 4); pe(d, 'pointerup', r.left + 4, r.top + 4); await wait(120); };
+  const btn = (root, text) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text || b.getAttribute('aria-label') === text);
+  const tool = text => [...d.querySelectorAll('.fe-tools button')].find(b => b.textContent.includes(text));
+  const sheetPick = async text => { for (let i = 0; i < 20 && !d.querySelector('.sheet-item'); i++) await wait(100); const it = [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.includes(text)); it?.click(); await wait(400); return !!it; };
+  const bars = () => [...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec + (b.classList.contains('off') ? '-' : ''));
+  const area = k => d.querySelector(`.fe-sec[data-sec="${k}"]`);
+  const itemsIn = k => [...(area(k)?.querySelectorAll('.fe-item') || [])];
+  const top = name => [...d.querySelectorAll('#topActions button')].find(x => x.getAttribute('aria-label') === name);
+
+  // ---- benzile
+  ok(bars().join() === 'header-,detail,footer-', 'formularul: Antet (ascuns), Detaliu, Subsol (ascuns): ' + bars().join());
+  ok(itemsIn('detail').length === 4 && !area('header'), 'elementele sunt în Detaliu; secțiunile ascunse nu au zonă');
+  btn(d.querySelector('.fe-band[data-sec="header"]'), 'Deschide secțiunea').click(); await wait(200);
+  ok(area('header') && bars()[0] === 'header', 'atingerea săgeții pornește Antetul formularului');
+  btn(d.querySelector('.fe-band[data-sec="detail"]'), 'Strânge secțiunea').click(); await wait(150);
+  ok(!area('detail') && d.querySelector('.fe-band[data-sec="detail"] .badge')?.textContent === '4', 'Detaliul se strânge (bara arată numărul elementelor)');
+  btn(d.querySelector('.fe-band[data-sec="detail"]'), 'Deschide secțiunea').click(); await wait(150);
+
+  // ---- casetă calculată în Antet
+  pe(area('header'), 'pointerdown', area('header').getBoundingClientRect().left + 5, area('header').getBoundingClientRect().top + 5); await wait(150);
+  tool('Adaugă').click(); await wait(300);
+  ok([...d.querySelectorAll('.modal-title')].some(x => x.textContent.includes('Antet formular')), 'Adaugă: în secțiunea aleasă (Antet formular)');
+  ok(await sheetPick('Casetă calculată'), 'Adaugă: Casetă calculată');
+  ok(itemsIn('header').length === 1 && d.querySelector('.fe-ptabs button.on')?.textContent === 'Date', 'caseta e în Antet; proprietățile se deschid la Date');
+  let ta = d.querySelector('.fe-props textarea.fx-src');
+  ta.value = '=[Necunoscut] + 1'; ta.dispatchEvent(new Event('input'));
+  ok(/Necunoscut/.test(d.querySelector('.fe-props .fx-msg.err')?.textContent || ''), 'expresia greșită: mesaj pe loc');
+  ta.value = '=COUNT(*) & " clienți, total " & FORMAT(SUM([Sumă]); "lei")'; ta.dispatchEvent(new Event('input')); ta.dispatchEvent(new Event('change')); await wait(150);
+  ok(itemsIn('header')[0]?.textContent.includes('3 clienți, total 60,00 lei'), 'previzualizarea: totalul pe toate înregistrările: ' + itemsIn('header')[0]?.textContent);
+
+  // ---- editorul de expresii cu categoria „Raport / formular”
+  btn(d.querySelector('.fe-props'), 'Editorul de expresii…').click(); await wait(400);
+  ok([...d.querySelectorAll('.fx-tab')].some(b => b.textContent === 'Raport / formular') && !d.querySelector('.modal select'), 'editorul de expresii: categoria Raport / formular, fără tipul rezultatului');
+  btn(d, 'Renunță').click(); await wait(400);
+
+  // ---- mutare prin tragere: Detaliu -> Antet
+  const oras = () => [...d.querySelectorAll('.fe-item')].find(b => b.textContent.includes('Oraș'));
+  const ro = oras().getBoundingClientRect(), rh = area('header').getBoundingClientRect();
+  pe(oras(), 'pointerdown', ro.left + 10, ro.top + 10);
+  pe(d, 'pointermove', ro.left + 10, rh.top + 20);
+  pe(d, 'pointerup', ro.left + 10, rh.top + 20); await wait(200);
+  ok(itemsIn('header').some(b => b.textContent.includes('Oraș')) && itemsIn('detail').length === 3, 'tragere: Oraș trece din Detaliu în Antet');
+  top('Anulează').click(); await wait(200);
+  ok(itemsIn('detail').some(b => b.textContent.includes('Oraș')) && itemsIn('header').length === 1, 'Anulează: Oraș revine în Detaliu');
+  top('Refă').click(); await wait(200);
+  ok(itemsIn('header').some(b => b.textContent.includes('Oraș')), 'Refă: din nou în Antet');
+
+  // ---- mutare din „Altele” › Secțiunea (în Subsol, care pornește singur)
+  await tap(oras());
+  btn(d.querySelector('.fe-ptabs'), 'Altele').click(); await wait(100);
+  const secSel = d.querySelector('.fe-props select[aria-label="Secțiunea"]');
+  secSel.value = 'footer'; secSel.dispatchEvent(new Event('change')); await wait(200);
+  ok(itemsIn('footer').some(b => b.textContent.includes('Oraș')) && bars()[2] === 'footer', 'Altele › Secțiunea: Oraș trece în Subsol (secțiunea se arată)');
+  const nm = d.querySelector('.fe-props input[type=text]');
+  nm.value = 'Localitate'; nm.dispatchEvent(new Event('change')); await wait(100);
+  ok(d.querySelector('.fe-props .fe-ph b')?.textContent === 'Localitate', 'Altele: numele controlului');
+
+  // ---- proprietățile secțiunii
+  btn(d.querySelector('.fe-band[data-sec="footer"]'), 'Proprietățile secțiunii Subsol formular').click(); await wait(300);
+  const hin = d.querySelector('.fe-secprops input[type=number]');
+  hin.value = '6'; hin.dispatchEvent(new Event('input'));
+  btn(d, 'Aplică').click(); await wait(400);
+  ok(Math.round(area('footer').getBoundingClientRect().height) === 6 * 24, 'înălțimea Subsolului: 6 rânduri = 144 px: ' + area('footer').getBoundingClientRect().height);
+
+  // ---- selecție multiplă, aliniere, aceeași lățime
+  pe(area('detail'), 'pointerdown', area('detail').getBoundingClientRect().left + 3, area('detail').getBoundingClientRect().bottom - 3); await wait(150);
+  tool('Selectează mai multe').click(); await wait(100);
+  let det = itemsIn('detail');
+  await tap(det[0]); det = itemsIn('detail'); await tap(det[1]);
+  ok(d.querySelector('.fe-props .fe-ph b')?.textContent === '2 elemente alese', 'selecție multiplă: 2 elemente');
+  const tops0 = itemsIn('detail').filter(b => b.classList.contains('sel')).map(b => parseFloat(b.style.top));
+  btn(d.querySelector('.fe-props'), 'Mută la jos').click(); await wait(100);
+  const tops1 = itemsIn('detail').filter(b => b.classList.contains('sel')).map(b => parseFloat(b.style.top));
+  ok(tops1.length === 2 && tops1.every((v, i) => v === tops0[i] + 24), 'săgeata mută ambele elemente cu un rând: ' + tops0 + ' → ' + tops1);
+  btn(d.querySelector('.fe-props'), 'Aceeași lățime').click(); await wait(100);
+  btn(d.querySelector('.fe-props'), 'Copiază').click(); await wait(100);
+  tool('Selectează mai multe').click(); await wait(100);
+  pe(area('footer'), 'pointerdown', area('footer').getBoundingClientRect().left + 3, area('footer').getBoundingClientRect().bottom - 3); await wait(150);
+  tool('Lipește').click(); await wait(200);
+  ok(itemsIn('footer').length === 3, 'Lipește: copiile ajung în secțiunea aleasă (Subsol)');
+
+  // ---- subformular: expertul în 3 pași (tabel din altă colecție)
+  pe(area('detail'), 'pointerdown', area('detail').getBoundingClientRect().left + 3, area('detail').getBoundingClientRect().bottom - 3); await wait(150);
+  tool('Adaugă').click(); await wait(300);
+  await sheetPick('Subformular');
+  ok(await sheetPick('Arhivă › Linii'), 'pasul 1: tabelul din altă colecție');
+  ok(await sheetPick('Lista liniilor'), 'pasul 1: macheta lui');
+  for (let i = 0; i < 20 && !d.querySelector('.fe-pair'); i++) await wait(100);
+  const sels = [...d.querySelectorAll('.fe-pair select')];
+  ok(sels.length === 2 && sels[0].selectedOptions[0].textContent === 'Nume' && sels[1].selectedOptions[0].textContent === 'Nume' && d.querySelector('.modal .fx-msg.ok'), 'pasul 2: perechea propusă (același nume), legătura e bună');
+  btn(d, 'Încă o pereche').click(); await wait(100);
+  btn(d, 'Mai departe').click(); await wait(300);
+  ok(d.querySelector('.modal .fx-msg.err') && d.querySelectorAll('.fe-pair').length === 2, 'pereche incompletă: nu trece mai departe');
+  [...d.querySelectorAll('button[aria-label="Scoate perechea"]')].pop().click(); await wait(100);
+  btn(d, 'Mai departe').click(); await wait(500);
+  ok(await sheetPick('Medie'), 'pasul 3: mărimea');
+  const sub = [...d.querySelectorAll('.fe-item.k-subform')][0];
+  ok(sub && sub.textContent.includes('Lista liniilor · Nume = Nume'), 'subformularul arată macheta și legătura: ' + sub?.textContent);
+
+  // ---- salt de pagină doar în rapoarte; Structură
+  tool('Adaugă').click(); await wait(300);
+  ok(![...d.querySelectorAll('.sheet-item')].some(x => x.textContent.includes('Salt de pagină')) && [...d.querySelectorAll('.sheet-item')].some(x => x.textContent.includes('Dreptunghi')), 'în formular: Dreptunghi da, Salt de pagină nu');
+  await sheetPick('Dreptunghi');
+  tool('Structură').click(); await wait(300);
+  const st = [...d.querySelectorAll('.sheet-item')].map(x => x.textContent);
+  ok(st.some(x => x.startsWith('Antet formular')) && st.some(x => x.includes('Localitate')) && st.some(x => x.includes('Subformular')), 'Structură: secțiunile și elementele lor');
+  await sheetPick('Localitate');
+  ok(d.querySelector('.fe-item.sel')?.textContent.includes('Oraș'), 'Structură: atingerea alege elementul');
+
+  // ---- salvare
+  d.querySelector('.savebar button').click(); await wait(800);
+  const T = await db.getTabel('T');
+  const sf = T.forms[0];
+  const H = sf.sections.header, D = sf.sections.detail, Fo = sf.sections.footer;
+  ok(!sf.items && H.visible && Fo.visible && Fo.h === 6, 'salvare: Antet și Subsol pornite, înălțimea Subsolului');
+  ok(H.items.length === 1 && H.items[0].kind === 'calc' && H.items[0].expr.startsWith('COUNT(*)'), 'salvare: caseta calculată în Antet (fără „=” în față)');
+  ok(Fo.items.some(i => i.fid === 'b' && i.name === 'Localitate') && Fo.items.length === 3, 'salvare: Oraș (Localitate) și copiile în Subsol');
+  const si = D.items.find(i => i.kind === 'subform');
+  ok(si && si.ref.tid === 'L' && si.ref.formId === 'LF' && si.ref.names.col === 'Arhivă' && si.ref.names.form === 'Lista liniilor' && si.links.length === 1 && si.links[0].m === 'a' && si.links[0].c === 'ln' && si.links[0].mn === 'Nume', 'salvare: subformularul cu referința (și numele) și perechea');
+  ok(D.items.some(i => i.kind === 'rect'), 'salvare: dreptunghiul');
+
+  // ---- formularul se deschide în continuare (controalele noi apar din R5)
+  await db.saveTabel({ ...T, defForm: sf.id });
+  d = await go('#/t/T/r/r1', '.form .fgrid');
+  ok(d.querySelector('.form .fgrid') && ![...d.querySelectorAll('.fcell')].some(c => c.textContent.includes('Oraș')) && !d.querySelector('#view').textContent.includes('A apărut o eroare'), 'completarea: formularul se deschide fără erori: ' + (d.querySelector('#view')?.textContent || '').slice(0, 200));
+
+  // ---- raport: salt de pagină, total cumulat, Antet / Subsol pagină
+  const rp = S.migrateForm({ id: 'R1', name: 'Lista', kind: 'report', page: 'A4P', margins: 12, cols: 12, rowH: 6, snap: true, known: ['a', 'b', 's', 'p'], source: { kind: 'table' }, sections: { detail: { items: FV.generate(t0, 1, 12, t0.fields, 0, () => 2) } } });
+  await db.saveTabel({ ...T, defForm: sf.id, forms: [...T.forms, rp] });
+  d = await go('#/t/T/form/R1', '.fe-page .fe-item');
+  ok(bars().join() === 'reportHeader-,pageHeader-,detail,pageFooter-,reportFooter-', 'raportul: cele 5 secțiuni: ' + bars().join());
+  btn(d.querySelector('.fe-band[data-sec="pageFooter"]'), 'Deschide secțiunea').click(); await wait(200);
+  pe(area('pageFooter'), 'pointerdown', area('pageFooter').getBoundingClientRect().left + 3, area('pageFooter').getBoundingClientRect().top + 3); await wait(150);
+  tool('Adaugă').click(); await wait(300);
+  ok([...d.querySelectorAll('.sheet-item')].some(x => x.textContent.includes('Salt de pagină')) && [...d.querySelectorAll('.sheet-item')].some(x => x.textContent.includes('Subraport')), 'în raport: Salt de pagină și Subraport');
+  await sheetPick('Casetă calculată');
+  ta = d.querySelector('.fe-props textarea.fx-src');
+  ta.value = '="Pagina " & [Page] & " din " & [Pages]'; ta.dispatchEvent(new Event('input')); ta.dispatchEvent(new Event('change')); await wait(150);
+  ok(itemsIn('pageFooter')[0]?.textContent.includes('Pagina 1 din 1'), 'Subsol pagină: „Pagina x din y” (exemplu în editor)');
+  await tap(itemsIn('detail').find(b => b.textContent.includes('Sumă')));
+  btn(d.querySelector('.fe-ptabs'), 'Date').click(); await wait(100);
+  btn(d.querySelector('.fe-props'), 'Pe grupă').click(); await wait(100);
+  btn(d.querySelector('.fe-ptabs'), 'Format').click(); await wait(100);
+  const fmtIn = d.querySelector('.fe-props input[list="fe-fmts"]');
+  fmtIn.value = '#.##0,00 lei'; fmtIn.dispatchEvent(new Event('change')); await wait(100);
+  ok(itemsIn('detail').find(b => b.textContent.includes('Sumă'))?.textContent.includes('lei'), 'Format: modelul se vede în editor');
+  d.querySelector('.savebar button').click(); await wait(800);
+  const R = (await db.getTabel('T')).forms.find(f => f.id === 'R1');
+  const su = R.sections.detail.items.find(i => i.fid === 's');
+  ok(R.sections.pageFooter.visible && R.sections.pageFooter.items[0].expr.includes('[Pages]') && su.runningSum === 'group' && su.fmt === '#.##0,00 lei', 'salvare raport: Subsol pagină, total cumulat, formatul');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

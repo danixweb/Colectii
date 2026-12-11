@@ -16,7 +16,9 @@ const KIND = {
 
 // t: tabelul; fd: câmpul editat (ciornă); records: înregistrările (pentru previzualizare);
 // onType: apelat când se schimbă tipul rezultatului (Design își redesenează opțiunile de afișare).
-// opts.report: editorul unui control calculat din formular / raport (apare categoria „Raport / formular”).
+// opts.report: editorul unui control calculat din formular / raport (apare categoria „Raport / formular”);
+// opts.check(src) -> null | { message, pos } și opts.preview(src) -> text înlocuiesc verificarea și rezultatul
+// câmpului calculat; opts.noType ascunde tipul rezultatului.
 export const REPORT_CAT = 'Raport / formular';
 export function formulaEditor(t, fd, records, onType, opts = {}) {
   if (!fd.fres) fd.fres = 'number';
@@ -40,7 +42,7 @@ export function formulaEditor(t, fd, records, onType, opts = {}) {
     const src = fd.formula || '';
     if (!src.trim()) { msg.className = 'fx-msg'; msg.replaceChildren('Scrie formula sau alege din liste.'); prev.replaceChildren(); return; }
     const tab = tt();
-    const bad = checkFormula(tab, fd, src);
+    const bad = opts.check ? opts.check(src) : checkFormula(tab, fd, src);
     if (bad) {
       msg.className = 'fx-msg err';
       msg.replaceChildren(icon('warn'), h('span', {}, bad.message + (bad.pos != null && bad.pos >= 0 ? ` (la poziția ${bad.pos + 1})` : '')));
@@ -53,6 +55,12 @@ export function formulaEditor(t, fd, records, onType, opts = {}) {
     preview(tab);
   }
   function preview(tab) {
+    if (opts.preview) {
+      let v;
+      try { v = opts.preview(fd.formula || ''); } catch (e) { v = e.message; }
+      prev.replaceChildren(h('div', { class: 'fx-prow' }, h('span', { class: 'muted' }, 'Rezultatul'), v ? h('b', {}, v) : h('span', { class: 'muted' }, '(gol)')));
+      return;
+    }
     const recs = records.slice().sort((a, b) => (b.seq || 0) - (a.seq || 0)).slice(0, 3);
     if (!recs.length) { prev.replaceChildren(h('p', { class: 'muted small' }, 'Rezultatul se va vedea aici după ce tabelul are înregistrări.')); return; }
     const titleF = tab.fields.find(x => x.showInList && !MEDIA.includes(x.type) && x.id !== fd.id) || others[0];
@@ -166,7 +174,7 @@ export function formulaEditor(t, fd, records, onType, opts = {}) {
 
   return h('div', { class: 'fx' },
     ta, msg,
-    h('div', { class: 'frow' }, h('label', { class: 'flabel' }, 'Tipul rezultatului'), typeSel),
+    opts.noType ? null : h('div', { class: 'frow' }, h('label', { class: 'flabel' }, 'Tipul rezultatului'), typeSel),
     prev, tabBar, panel,
     h('p', { class: 'muted small' }, 'Câmpurile se scriu între [ ], textele între ghilimele, argumentele se despart cu „;”. ',
       'Numele funcțiilor sunt ca în Excel. Valorile goale contează 0 la calcule și text gol la texte.'));

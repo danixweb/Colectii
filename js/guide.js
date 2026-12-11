@@ -56,6 +56,14 @@ const SECTIONS = [
     'Editorul de formular este o grilă: tragi un element ca să-l muți, tragi de colț ca să-l mărești, iar panoul de jos schimbă numele, stilul, culorile și chenarul. Ai Anulează și Refă.',
     'În listă, ⋮ → „Deschide cu…” alege formularul folosit, iar „Folosește-l implicit” îl face pe cel standard al tabelului.',
   ]],
+  ['Secțiuni și controale (editorul de machete)', 'grid', [
+    'Macheta are secțiuni, ca în Access: formularul are Antet, Detaliu și Subsol; raportul are Antet și Subsol raport, Antet și Subsol pagină, Detaliu și secțiunile grupelor. Săgeata din bara secțiunii o strânge sau, dacă e ascunsă, o pornește; ⋮ deschide proprietățile ei (înălțime, culori, poate crește / scădea, pagină nouă), iar marginea de jos îi schimbă înălțimea.',
+    'Adaugă pune elementul în secțiunea atinsă ultima dată: casetă legată de un câmp, text fix, casetă calculată, casetă de bifare, imagine fixă (logo), dreptunghi, linie, salt de pagină (în rapoarte), subformular și grafic.',
+    'O casetă calculată începe cu „=”: ="Pagina " & [Page] & " din " & [Pages], =DATE(), =FORMAT([Sumă]; "lei"). În antete și subsoluri, =SUM([Sumă]) sau =COUNT(*) se fac pe toate înregistrările. Editorul de expresii are categoria „Raport / formular”.',
+    'Subformularul arată un formular al altui tabel (din orice colecție), legat prin una–trei perechi de câmpuri cu valori egale; pentru subtabelul tabelului, legătura e automată. Expertul propune câmpurile cu același nume.',
+    'Un element trece în altă secțiune dacă îl tragi peste ea (sau peste bara ei) ori din proprietăți → Altele → Secțiunea. „Selectează mai multe” alege mai multe elemente: le aliniezi, le dai aceeași mărime, le distribui, le copiezi și le lipești în altă secțiune. „Structură” arată toate elementele, pe secțiuni.',
+    'Proprietățile au trei taburi: Format (poziție, stil, formatul numărului sau al datei, poate crește), Date (câmpul sau expresia, totalul cumulat în rapoarte) și Altele (numele controlului, vizibil, secțiunea).',
+  ]],
   ['Machete A4 și PDF', 'save', [
     'O machetă de tipărire este o fișă A4 (portret sau vedere) pentru o înregistrare. O creezi în Design → „Machete de tipărire (fișa PDF)” → „Machetă de tipărire nouă”, de la zero sau ca o copie a unui formular de ecran.',
     'Din formularul înregistrării: ⋮ → „Fișă PDF (A4)”. Din listă: ⋮ → „Fișe PDF (o fișă pe înregistrare)” pentru toate înregistrările afișate.',

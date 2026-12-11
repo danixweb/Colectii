@@ -209,9 +209,9 @@
 
 ### Faza R4 – Editorul comun pe secțiuni (formulare și rapoarte)
 
-- [ ] R4.1 Benzile secțiunilor în editor: bara cu numele (ex. „Antet grupă: Categorie”), mânerul de înălțime și ⋮ cu proprietățile secțiunii. Secțiunile goale se pot strânge.
-- [ ] R4.2 Un element se mută dintr-o secțiune în alta prin tragere peste bara secțiunii sau din panoul „Structură”.
-- [ ] R4.3 Controale noi, ca în Access:
+- [x] R4.1 Benzile secțiunilor în editor: bara cu numele (ex. „Antet grupă: Categorie”), mânerul de înălțime și ⋮ cu proprietățile secțiunii. Secțiunile goale se pot strânge.
+- [x] R4.2 Un element se mută dintr-o secțiune în alta prin tragere peste bara secțiunii sau din panoul „Structură”.
+- [x] R4.3 Controale noi, ca în Access:
   - **etichetă** (text fix);
   - **casetă de text** legată de un câmp sau calculată (`=…`);
   - **casetă de bifare**;
@@ -228,13 +228,14 @@
 
     În editor, elementul arată numele formularului inserat și legătura („Linii · Nr factură = Factura”).
   - **grafic** (locul lui se pregătește aici; se completează în R10 cu desenarea din R1).
-- [ ] R4.4 Foaia de proprietăți cu taburile **Format / Date / Altele**.
+- [x] R4.4 Foaia de proprietăți cu taburile **Format / Date / Altele**.
   - Format: stiluri (există), format număr / dată, poate crește / scădea, ascunde duplicatele.
   - Date: sursa (câmp sau expresie), total cumulat.
   - Altele: nume, vizibil.
-- [ ] R4.5 Panoul „Structură”, modul „Selectează mai multe”, aliniere, aceeași mărime, distribuire, săgeți de deplasare, „Copiază / Lipește” între secțiuni.
-- [ ] R4.6 Previzualizare în editor: valorile reale ale ultimei înregistrări (există), plus exemple pentru `[Page]` / `[Pages]` și pentru totaluri.
-- [ ] **Teste:** `test/editor-sections.html` (adăugare, mutare între secțiuni, Anulează / Refă, salvare).
+- [x] R4.5 Panoul „Structură”, modul „Selectează mai multe”, aliniere, aceeași mărime, distribuire, săgeți de deplasare, „Copiază / Lipește” între secțiuni.
+- [x] R4.6 Previzualizare în editor: valorile reale ale ultimei înregistrări (există), plus exemple pentru `[Page]` / `[Pages]` și pentru totaluri.
+- [x] **Teste:** `test/editor-sections.html` (adăugare, mutare între secțiuni, Anulează / Refă, salvare).
+- Făcut (11.12.2026): editorul e în modulul nou `sectioneditor.js` (`formeditor.js` păstrează lista machetelor). Imaginea fixă (logo) se păstrează micșorată (max 600 px) **în machetă**, nu în „fisiere”: așa ajunge și în fișierele de structură, care nu conțin imaginile. Până la R5 / R6, formularul și PDF-ul afișează doar câmpurile, textele și liniile din Detaliu; controalele noi și Antetul / Subsolul se văd deocamdată doar în editor.
 
 ### Faza R5 – Formulare: Antet formular / Detaliu / Subsol formular
 
