@@ -16,6 +16,7 @@
 | 5 | **Funcții**: Page, Pages, Date, Time (și Now, Format, totaluri pe grupă / raport) | R3.2 |
 | 6 | Pagini **A4** (portret / vedere) și **etichete** pe coli A4 | R6.3, R8.2 |
 | 7 | **Ergonomie pe telefon** la editare, previzualizare și grafice | §4 (reguli) și fiecare fază |
+| 8 | **Subformular** în formular: se inserează un alt formular existent (al oricărui tabel), legat prin **perechi de câmpuri** master = copil. La fel **subraport** în raport (cerință din 11.12.2026) | R3.3, R4.3, R5.6, R6.6 |
 
 ## 2. Ce există acum (analiză) și ce lipsește
 
@@ -26,6 +27,7 @@
 | Formular de ecran (`formview.js`, `formeditor.js`) | O singură zonă de elemente pe grilă (`items`: câmp, text, linie). Grila are 4–24 coloane pe 360 px. Panoul de proprietăți are stiluri pentru nume și valoare. Există Anulează / Refă. | Secțiunile Antet / Detaliu / Subsol. Controale calculate (`=expresie`). Imagine fixă (logo). Dreptunghi. Formular continuu. Totaluri în subsol. |
 | Machetă de tipărire (`sheetpdf.js`, `kind: 'print'`) | O fișă pe înregistrare, pe A4 portret sau vedere, cu grilă în mm. Subsolul „titlu · Pagina x / y” e fix, în cod. Subformularul crește și continuă pe pagina următoare. | Secțiunile raportului. Mai multe înregistrări pe pagină (Detaliu repetat). Grupări pe niveluri. Sortare proprie. Câmpuri calculate cu Page / Pages / Date. Proprietăți de paginare. Etichete. |
 | PDF (`pdf.js` → `buildPdf`) | Fiecare pagină e desenată pe canvas și pusă în PDF ca imagine JPEG. Imaginile câmpurilor sunt puse separat, la 200 dpi. | Nimic esențial: graficele (ca imagini separate, la rezoluție mare) și rapoartele folosesc tot acest mecanism. |
+| Subtabel (`subtable.js`) | Subformularul există doar pentru **subtabelul intern** al tabelului. Legătura e id-ul înregistrării master (`pid`), plus câmpuri copiate din master (`link: [{ pf, cf }]`). | Subformular / subraport dintr-un **formular sau raport existent al altui tabel** (din orice colecție), legat prin perechi de câmpuri cu valori egale, ca „Link Master Fields / Link Child Fields” din Access. |
 | Formule (`formula.js`) | Limbaj ca în Excel: `[Câmp]`, separator `;`. Are TODAY, NOW, DATE(an; lună; zi), funcții de text, logice și SUM / AVERAGE pe subtabel. | Referințele `[Page]` și `[Pages]`. `DATE()` fără argumente, `TIME()`, `FORMAT()`. Totaluri pe domeniu (grupă, raport, formular). Total cumulat (Running Sum). |
 
 ## 3. Decizii
@@ -37,6 +39,7 @@
 | Secțiunile raportului | Antet raport, Antet pagină, Antet / Subsol grupă, Detaliu, **Subsol pagină** (Page Footer), Subsol raport, ca în Access. |
 | Formular continuu | **Da**: Detaliul se repetă pentru fiecare înregistrare, iar formularul se poate folosi și ca afișare a listei („Deschide lista cu formularul X”), ca alternativă la carduri. |
 | Pagini | **A4 portret și vedere** pentru rapoarte și fișe, plus **coli A4 de etichete** (presetări uzuale și personalizat). Fără A5 sau Letter. |
+| Subformular / subraport | **Un formular (sau raport) existent al oricărui tabel se inserează ca element** în alt formular (sau raport). Legătura se face prin **1–3 perechi de câmpuri** master = copil: copilul arată înregistrările lui care au aceleași valori ca înregistrarea master, ca în Access. Subtabelul intern de acum rămâne și devine un caz particular (legătura prin `pid`). |
 | Ordinea | **Graficele înaintea formularelor și rapoartelor.** Desenarea graficelor (R1) are de la început două ieșiri: SVG pentru ecran și canvas pentru PDF / PNG. Rapoartele și formularele (R10) le refolosesc așa cum sunt. |
 
 **Propuse (fără obiecții până acum):**
@@ -79,13 +82,13 @@
 
 ### Faza R0 – Fundația graficelor (comună cu rapoartele)
 
-- [ ] **R0.1 Selecții de înregistrări salvate** (modul nou `selections.js`; în tabel `t.selections`).
+- [x] **R0.1 Selecții de înregistrări salvate** (modul nou `selections.js`; în tabel `t.selections`). *Făcut 11.12.2026: în listă, ⋮ → „Selecții salvate…” (deschide, salvează lista afișată, ⋮ pe fiecare: înlocuiește, redenumește, șterge) și în modul selecție ⋮ → „Salvează ca selecție…”; selecția fixă activă apare ca etichetă cu ×; fișiere, copia Drive, duplicare și șabloane: selecțiile fixe trec pe noile id-uri sau dispar fără date. Testat în `test/selections.html`.*
   - Ce se salvează din listă: „Salvează selecția…” păstrează filtrele, căutarea, tabul și sortarea, sau înregistrările bifate în modul de selecție.
   - Unde apar: la „Deschide selecția” din listă, ca sursă pentru grafice și rapoarte și în partajare / export.
   - Selecțiile „dinamice” (după filtre) se recalculează la fiecare deschidere. Cele „fixe” (bifate) țin id-urile înregistrărilor.
   - Ce se mai actualizează: fișierele de structură, copia Drive, duplicarea tabelului și șabloanele.
   - **Teste:** `test/selections.html`.
-- [ ] **R0.2 Motorul de grupare și agregare** (modul nou `aggregate.js`).
+- [x] **R0.2 Motorul de grupare și agregare** (modul nou `aggregate.js`). *Făcut 11.12.2026: `aggregate()` (până la 4 niveluri, măsurile count / sum / avg / min / max / distinct / pct, sortare după cheie sau după o măsură), `topN()` cu „Altele”, `bysFor()`; 10 000 de înregistrări, 2 niveluri, 4 măsuri în ~0,1 s. Testat în `test/aggregate.html` și `test/volume.html`.*
   - Grupare pe mai multe niveluri:
     - pe fiecare valoare, pe primele n caractere sau pe interval numeric;
     - pentru date: zi, săptămână ISO, lună, trimestru, an;
@@ -176,7 +179,24 @@
     - `IIF` ca alias pentru IF.
   - Total cumulat (Running Sum: pe grupă / pe tot raportul) ca proprietate a controlului.
   - Editorul de formule existent primește categoria „Raport / formular”, cu exemple ca `="Pagina " & [Page] & " din " & [Pages]`.
+  - Referințe la totalurile unui subformular sau subraport (ca în Access): `=[Linii].[Total]` citește caseta „Total” din subsolul subformularului „Linii”.
   - **Teste:** `test/expr.html`.
+- [ ] **R3.3 Legăturile între formulare / rapoarte prin perechi de câmpuri** (modul nou `links.js`).
+  - Elementul `{ kind: 'subform', ref: { cid, tid, formId }, links: [{ m, c }], ... }`: `m` e câmpul din master, `c` câmpul din tabelul copil.
+    - Între 1 și 3 perechi, cu valori egale.
+    - Sau, pentru subtabelul intern, legătura automată `pid`.
+  - Tabelul copil poate fi din orice colecție. Se găsește după id sau după nume (`tableref.js`), ca sursele „din alt tabel”.
+  - Înregistrările copilului pentru un master:
+    - un index pe valorile legate, construit o dată pe deschidere;
+    - aceeași regulă de potrivire ca la „Valori din alt tabel”: fără diacritice și majuscule la text, numere ca numere, date ca date;
+    - valorile multiple ale unui câmp Alegere se potrivesc pe oricare valoare.
+  - Ce se verifică:
+    - **ciclurile:** formularul A nu poate conține B dacă B îl conține pe A;
+    - **adâncimea:** cel mult 3 niveluri de subformulare;
+    - **tipurile perechilor**, care trebuie să fie compatibile;
+    - un formular sau câmp șters ori redenumit e semnalat clar în editor.
+  - Fișierele de structură păstrează numele tabelelor, formularelor și câmpurilor legate, ca legătura să se refacă pe alt telefon.
+  - **Teste:** `test/links.html` (potrivire, mai multe perechi, cicluri, tabel din altă colecție, viteză la 10.000 de înregistrări).
 
 ### Faza R4 – Editorul comun pe secțiuni (formulare și rapoarte)
 
@@ -188,7 +208,16 @@
   - **casetă de bifare**;
   - **imagine fixă** (logo, păstrată în `fisiere`);
   - **dreptunghi**, **linie** și **salt de pagină** (doar în rapoarte);
-  - **subraport** (din câmpul Subtabel; există deja ca subformular);
+  - **subformular / subraport**:
+    - din câmpul Subtabel (există deja ca subformular);
+    - sau **dintr-un formular / raport existent al oricărui tabel**, legat prin perechi de câmpuri (R3.3).
+
+    Expertul de inserare are trei pași:
+    1. alegi tabelul, apoi formularul sau raportul lui;
+    2. alegi perechile de câmpuri; aplicația propune perechile cu același nume sau câmpul Alegere care ia valori din tabelul master;
+    3. alegi mărimea.
+
+    În editor, elementul arată numele formularului inserat și legătura („Linii · Nr factură = Factura”).
   - **grafic** (locul lui se pregătește aici; se completează în R10 cu desenarea din R1).
 - [ ] R4.4 Foaia de proprietăți cu taburile **Format / Date / Altele**.
   - Format: stiluri (există), format număr / dată, poate crește / scădea, ascunde duplicatele.
@@ -215,7 +244,26 @@
   - Fundalul alternativ al Detaliului face rândurile ușor de urmărit.
 - [ ] R5.4 Formularele automate („Câmpurile pe o coloană”…) primesc din start un Antet cu numele tabelului. Există și o machetă automată nouă, „Formular continuu (rânduri)”.
 - [ ] R5.5 Ghidul de utilizare: secțiunea „Formulare pentru ecran” se actualizează.
-- [ ] **Teste:** `test/forms.html` (extins) și `test/form-continuous.html`.
+- [ ] R5.6 **Subformularul din alt formular**, la completare:
+  - **Afișarea:**
+    - se arată formularul inserat, cu înregistrările copil legate de înregistrarea master;
+    - formularul continuu (rândurile) e cel mai potrivit;
+    - un formular simplu are „‹ 1 din 3 ›” pentru trecerea între înregistrări.
+  - **Lucrul cu înregistrările:**
+    - **+** adaugă o înregistrare copil, cu câmpurile legate completate din master, doar de citit;
+    - atingerea unei înregistrări o deschide în ecran complet, în formularul ei;
+    - ștergerea se face din formularul copilului, cu confirmare.
+  - **Master nou:** se salvează automat înainte de primul copil, ca la subtabel.
+  - **Când se schimbă o valoare legată în master:**
+    - întâi se afișează câte înregistrări copil sunt legate;
+    - apoi se cere confirmarea pentru actualizarea lor;
+    - dacă nu confirmi, copiii rămân cu valoarea veche și nu mai sunt legați. La subtabelul intern actualizarea e automată, ca acum.
+  - **Ștergerea master-ului nu șterge copiii** din alt tabel, spre deosebire de subtabelul intern; confirmarea spune câți copii rămân fără master.
+  - **Subsolul subformularului** (ex. `=SUM([Sumă])`) arată totalul copiilor. Master-ul îl poate citi cu `=[Linii].[Total]` (R3.2).
+  - **Pe telefon:**
+    - subformularul are o înălțime maximă, iar rândurile se derulează în interiorul lui;
+    - „Deschide pe tot ecranul” arată toți copiii, ca listă filtrată.
+- [ ] **Teste:** `test/forms.html` (extins), `test/form-continuous.html` și `test/subform-link.html` (adăugare cu legătura completată, schimbarea valorii legate, ștergerea master-ului, cicluri).
 
 ### Faza R6 – Rapoarte: secțiunile și motorul de paginare
 
@@ -235,11 +283,19 @@
   - Imaginile intră ca imagini separate, la rezoluție mare.
   - Calitate aleasă: normală 127 dpi (ca acum) sau înaltă ~200 dpi, pentru text mai clar și fișier mai mare.
 - [ ] R6.5 Unde se deschid: meniul listei, **„Rapoarte…”**, cu lista rapoartelor tabelului; „Fișă PDF” din formular folosește raportul ales.
+- [ ] R6.6 **Subraportul dintr-un raport existent**, ca în Access:
+  - se inserează în Detaliu (sau într-un antet / subsol de grupă), legat prin perechi de câmpuri (R3.3);
+  - pentru fiecare înregistrare master se tipărește raportul copil, cu înregistrările legate, grupările, sortarea și totalurile lui;
+  - antetul și subsolul de pagină ale copilului nu se tipăresc, ca în Access;
+  - poate crește, continuă pe pagina următoare cu antetul de coloane repetat și împinge în jos elementele de sub el;
+  - fără înregistrări legate, se ascunde („Poate scădea”) sau arată un text ales;
+  - totalurile subraportului se pot citi în master cu `=[Subraport].[Total]`.
 - [ ] **Teste:** `test/report.html`:
   - paginarea: număr de pagini, pagini noi, „ține împreună”, antet repetat;
   - totalurile pe grupă și pe raport;
   - `[Page] / [Pages]`;
-  - trecerea machetelor vechi.
+  - trecerea machetelor vechi;
+  - subraportul legat: înregistrările potrivite, continuarea pe pagina următoare, ascunderea când e gol, totalul citit în master.
 
 ### Faza R7 – Sortare și grupare (panoul „Group, Sort, and Total” din Access)
 
@@ -321,10 +377,10 @@
 ## 6. Ghid, teste, fișiere
 
 - `guide.js`: secțiunile noi se adaugă pe măsură ce sunt gata (R2.6, R5.5, R9.4).
-- `sw.js`: modulele noi (`selections.js`, `aggregate.js`, `charts.js`, `chartdraw.js`, `expr.js`, `report.js`) se adaugă în `FILES`, iar `CACHE` se mărește.
+- `sw.js`: modulele noi (`selections.js`, `aggregate.js`, `charts.js`, `chartdraw.js`, `expr.js`, `links.js`, `report.js`) se adaugă în `FILES`, iar `CACHE` se mărește.
 - Formatul fișierelor de structură:
   - din R0–R1 primește `selections` și `charts`;
-  - din R3 trece la `version: 3`, cu `sections`, `groups`, `sorts`, `labels`;
+  - din R3 trece la `version: 3`, cu `sections`, `groups`, `sorts`, `labels` și subformularele legate (cu numele tabelelor, formularelor și câmpurilor);
   - fișierele cu versiunea 1–2 se deschid în continuare.
 
 ## 7. Riscuri și note tehnice
@@ -336,6 +392,9 @@
 | Designul liber pe ecran mic e greu | Expertul pentru grafice, rapoarte și etichete, panoul „Structură”, săgețile și pozițiile în cifre. Designul se poate face și pe tabletă sau calculator: aplicația e aceeași. |
 | Text în PDF ca imagine (nu se poate selecta sau căuta) | Rămâne ca acum, ca PDF-ul să arate exact ca pe ecran și să meargă cu orice font al telefonului. Calitatea înaltă (R6.4) face textul clar la tipărire. Textul vectorial ar cere fonturi încorporate (sute de KB); se poate studia separat. |
 | Etichetele nu cad exact pe coală la tipărire | Tipărirea din PDF la „mărime reală” (fără „potrivire în pagină”). Ghidul explică asta. Există o pagină de probă cu contururile etichetelor, de tipărit pe hârtie obișnuită și pus peste coală. |
+| Subformulare legate prin valori (nu prin id): valoarea legată se schimbă în master și copiii rămân „orfani” | Confirmarea din R5.6 arată numărul copiilor și propune actualizarea lor. „Verifică legăturile” găsește copiii fără master. |
+| Subformulare încuibate sau circulare | Ciclurile sunt verificate la inserare, cu cel mult 3 niveluri (R3.3). |
+| Subformulare / subrapoarte lente la multe înregistrări | Indexul pe valorile legate se construiește o dată pe deschidere (R3.3). Ținta: 10.000 de copii potriviți în sub 0,2 s. |
 | `[Pages]` cere toată paginarea înaintea desenului | Două treceri (R6.2): măsurarea e rapidă (fără desen), iar desenul se face o pagină odată. |
 | Rapoarte foarte lungi (mii de pagini) pe telefon | Bara de progres cu „Oprește”, o pagină în memorie, avertisment peste ~300 de pagini. |
 | Trecerea machetelor existente | Testele compară fișa veche cu cea nouă. Machetele vechi se păstrează în fișierul de structură până la confirmarea noului format. |

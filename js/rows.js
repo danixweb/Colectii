@@ -99,6 +99,8 @@ export function sortRows(t, rows, sort, findField = id => t.fields.find(x => x.i
 // Tot calculul listei. vs = starea listei { q, filters, sort, tab }.
 // -> { rows (în ordinea afișată), groups (sau null), tabs (sau null), tab (cheia tabului activ sau null) }
 export function computeView(t, recs, vs, { findField } = {}) {
+  // vs.ids: doar aceste înregistrări (selecție fixă salvată)
+  if (vs.ids) { const keep = new Set(vs.ids); recs = recs.filter(r => keep.has(r.id)); }
   let rows = filterRows(t, searchRows(t, recs, vs.q), vs.filters);
   const tabs = tabList(t, rows);
   // tabul ales nu mai există (ex. ultima înregistrare a lui a fost ștearsă): se arată „Toate”

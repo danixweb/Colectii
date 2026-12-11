@@ -2,17 +2,18 @@
 // și așteaptă până când <pre id="out"> nu mai începe cu „rulează”. Afișează rezultatul.
 // Folosire: node test/cdp.mjs <url> <cale-edge> <dosar-profil> [fișier.png]
 // Cu fișier.png: la final salvează o captură a paginii (lățime 420 px, ca un telefon).
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
 const [url, edge, profile, shot] = process.argv.slice(2);
-const PORT = 9333;
+// portul vine din run-tests.sh (altul pentru fiecare pagină): un Edge rămas de la pagina precedentă nu-l mai ține ocupat
+const PORT = +process.env.CDP_PORT || 9333;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const proc = spawn(edge, ['--headless=new', '--disable-gpu', '--no-first-run', `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, 'about:blank'], { stdio: 'ignore' });
 let code = 1;
 try {
   let page = null;
-  for (let i = 0; i < 50 && !page; i++) {
+  for (let i = 0; i < 100 && !page; i++) { // cel mult 20 s: uneori Edge pornește greu când rulează multe pagini la rând
     await wait(200);
     try { page = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find(p => p.type === 'page'); } catch { /* încă pornește */ }
   }
@@ -40,5 +41,6 @@ try {
   code = text && !text.startsWith('rulează') && !text.includes('FAIL') ? 0 : 1;
   ws.close();
 } catch (e) { console.log('FAIL ' + e.message); }
-proc.kill();
+// pe Windows se închide tot grupul de procese Edge (proc.kill oprește doar procesul principal)
+if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); else proc.kill();
 process.exit(code);

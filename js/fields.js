@@ -191,6 +191,7 @@ export function normTable(t) {
     link: Array.isArray(t.link) ? t.link : [],
     forms: Array.isArray(t.forms) ? t.forms : [],
     defForm: t.defForm || '',
+    selections: Array.isArray(t.selections) ? t.selections : [], // selecțiile salvate (selections.js)
   };
 }
 

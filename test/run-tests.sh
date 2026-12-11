@@ -22,7 +22,7 @@ for page in "${PAGES[@]}"; do
   # profil separat pentru fiecare pagină: un Edge rămas deschis de la pagina precedentă nu mai preia pornirea
   N=$((N+1)); mkdir -p "$PROFILE/p$N"
   PNG=""; [ $SHOT -eq 1 ] && PNG="test/shots/$(basename "$page" .html).png"
-  OUT=$(node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE/p$N")" $PNG)
+  OUT=$(CDP_PORT=$((9400 + N)) node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE/p$N")" $PNG)
   echo "$OUT"
   if [ -z "$OUT" ] || echo "$OUT" | grep -qE "FAIL|rulează|fără rezultat"; then FAIL=1; fi
 done

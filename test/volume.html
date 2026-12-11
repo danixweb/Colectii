@@ -91,6 +91,12 @@ try {
   time('tab „Casă”', { q: '', filters: [], sort: null, tab: casa }, v => v.rows.length === N / CATS.length);
   time('sortare după sumă', { q: '', filters: [], sort: { fid: 's', dir: -1 }, tab: null }, v => v.rows.length === N);
 
+  // ---- grupare și agregare (rapoarte, grafice): categorie → lună, cu număr, sumă și procent
+  const AG = await import('../js/aggregate.js');
+  tt = now();
+  const ag = AG.aggregate(tab, all, { groups: [{ fid: 'cat', by: 'value' }, { fid: 'dt', by: 'month' }], measures: [{ fn: 'count' }, { fn: 'sum', fid: 's' }, { fn: 'pct', fid: 's' }] });
+  ok(ag.children.length === CATS.length && ag.values[0] === N && now() - tt < 500, `grupare categorie → lună cu 3 măsuri: ${ag.children.length} grupe în ${ms(tt)}`);
+
   // ---- exporturi pe toate rândurile
   tt = now();
   const csv = EX.toCsv(tab, all);

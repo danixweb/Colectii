@@ -2,7 +2,7 @@
 // duplicare colecție, (mai târziu) duplicare / mutare tabel și Google Drive.
 // Formatul versiunea 2:
 //   { format, version: 2, saved, colectie: { id, name, crypto },
-//     tabele: [{ id, name, order, parentTid, link, forms, defForm, shareTpl, fields, autoNext?, records? }],
+//     tabele: [{ id, name, order, parentTid, link, forms, defForm, shareTpl, selections, fields, autoNext?, records? }],
 //     fisiere?: [{ id, tabelId, recId, fid, mime, w, h, created, data (base64), thumb? (base64) }] }
 // format: 'colectii-structura' (doar structura), 'colectii-date' (doar datele), 'colectii-complet' (ambele),
 // 'colectii-tabel' (un singur tabel cu subtabelele lui; structura și, opțional, datele – vezi exportTable).
@@ -13,6 +13,7 @@ import { allTables, fillRefNames } from './tableref.js';
 import { recrypt, lock, unlockForeign } from './crypto.js';
 import { uid, norm, uniqueName } from './format.js';
 import { needMigration, migrateImages, copyImages } from './media.js';
+import { remapSelections } from './selections.js';
 
 export const F_STRUCT = 'colectii-structura';
 export const F_DATA = 'colectii-date';
@@ -49,6 +50,7 @@ function tableStructure(t) {
     ...(t.forms?.length ? { forms: t.forms } : {}),
     ...(t.defForm ? { defForm: t.defForm } : {}),
     ...(t.shareTpl?.length ? { shareTpl: t.shareTpl } : {}),
+    ...(t.selections?.length ? { selections: t.selections } : {}),
     ...(t.card ? { card: t.card } : {}),
   };
 }
@@ -252,6 +254,7 @@ export async function createCollection(j, { name = null, withData = hasData(j) }
   });
   for (const t of tabs) if (t.parentTid) t.parentTid = idMap[t.parentTid] || '';
   remapLookups(tabs, idMap);
+  if (!withData) for (const t of tabs) remapSelections(t, null); // selecțiile fixe nu au înregistrări
   await db.saveColectie(c);
   for (const t of tabs) await db.saveTabel(t);
   let nRec = 0;
@@ -267,6 +270,7 @@ export async function createCollection(j, { name = null, withData = hasData(j) }
       }
     }
     remapParents(all, recMap);
+    for (const t of tabs) if (remapSelections(t, recMap)) await db.saveTabel(t); // selecțiile fixe: id-urile noi
     const { files, fileMap } = importFiles(j, recMap, idMap);
     const media = Object.fromEntries(tabs.map(t => [t.id, t.fields.filter(f => MEDIA.includes(f.type)).map(f => f.id)]));
     for (const r of all) remapFileValues(r, media[r.tabelId], fileMap);
@@ -393,6 +397,7 @@ export async function importTable(j, cid) {
     }
   }
   remapParents(all, recMap);
+  for (const nt of tabs) remapSelections(nt, all.length ? recMap : null); // selecțiile fixe: id-urile noi
   const { files, fileMap } = importFiles(j, recMap, idMap);
   const media = Object.fromEntries(tabs.map(nt => [nt.id, nt.fields.filter(f => MEDIA.includes(f.type)).map(f => f.id)]));
   for (const r of all) remapFileValues(r, media[r.tabelId], fileMap);
@@ -489,6 +494,7 @@ export async function duplicateTable(t, { withData = false, cid = t.colectieId, 
   used.push(tabs[0].name);
   for (const nt of tabs.slice(1)) { nt.name = uniqueName(nt.name, used); used.push(nt.name); }
   remapLookups(tabs, idMap);
+  if (!withData) for (const nt of tabs) remapSelections(nt, null); // selecțiile fixe nu au înregistrări
   for (const nt of tabs) await db.saveTabel(nt);
   if (withData) {
     const recMap = {}, all = [], byTab = {};
@@ -501,6 +507,7 @@ export async function duplicateTable(t, { withData = false, cid = t.colectieId, 
       }
     }
     for (const r of all) if (r.pid && recMap[r.pid]) r.pid = recMap[r.pid];
+    for (const nt of tabs) if (remapSelections(nt, recMap)) await db.saveTabel(nt); // selecțiile fixe: id-urile noi
     for (const nt of tabs) if (byTab[nt.id]) await copyImages(nt, byTab[nt.id]);
     await db.saveInregMany(all);
   }

@@ -1,0 +1,77 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test grupare și agregare</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R0.2: gruparea pe mai multe niveluri (valoare, prefix, interval, zi / săptămână / lună / trimestru / an),
+// agregările, sortarea grupelor, „(fără valoare)”, valorile multiple, „Altele”, viteza la 10 000 de înregistrări.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+try {
+  const Fm = await import('../js/fields.js');
+  const A = await import('../js/aggregate.js');
+  const F = o => Fm.normField(o);
+  const t = { id: 'T', fields: [
+    F({ id: 'c', name: 'Categorie', type: 'text' }),
+    F({ id: 's', name: 'Sumă', type: 'currency' }),
+    F({ id: 'd', name: 'Data', type: 'date' }),
+    F({ id: 'e', name: 'Etichete', type: 'text', choice: { on: true }, list: { on: true, multi: true, values: ['urgent', 'lunar'] } }),
+    F({ id: 'x', name: 'Dublu', type: 'formula', formula: '[Sumă]*2' }),
+    F({ id: 'p', name: 'Plătit', type: 'bool' }),
+  ] };
+  const R = (id, c, s, d, e, p) => ({ id, data: { c, s, d, e, p } });
+  const rows = [
+    R('1', 'Casă', 1500, '2026-01-05', ['lunar'], true),
+    R('2', 'Auto', 300, '2026-01-20', ['urgent'], false),
+    R('3', 'Casă', 200, '2026-02-03', ['lunar', 'urgent'], true),
+    R('4', 'Auto', 900, '2026-04-10', null, true),
+    R('5', null, 50, '2025-12-31', null, false),
+    R('6', 'casă', 100, null, null, true),
+  ];
+  const lbl = n => n.children.map(x => x.label).join('|');
+  const val = (n, i = 0) => n.children.map(x => x.values[i]).join('|');
+
+  const g1 = A.aggregate(t, rows, { groups: [{ fid: 'c', by: 'value' }], measures: [{ fn: 'count' }, { fn: 'sum', fid: 's' }] });
+  ok(lbl(g1) === 'Auto|Casă|(fără valoare)' && val(g1) === '2|3|1' && val(g1, 1) === '1200|1800|50', 'pe valoare (fără diferență de majuscule), cu număr și sumă; „(fără valoare)” ultima: ' + lbl(g1) + ' / ' + val(g1, 1));
+  ok(g1.values[0] === 6 && g1.values[1] === 3050, 'totalul general');
+  const desc = A.aggregate(t, rows, { groups: [{ fid: 'c', by: 'value', dir: -1, sortBy: 1 }], measures: [{ fn: 'count' }, { fn: 'sum', fid: 's' }] });
+  ok(lbl(desc) === 'Casă|Auto|(fără valoare)', 'sortate după sumă, descrescător (fără valoare tot ultima)');
+  const m = A.aggregate(t, rows, { groups: [{ fid: 'd', by: 'month' }], measures: [{ fn: 'sum', fid: 's' }] });
+  ok(lbl(m) === 'dec. 2025|ian. 2026|feb. 2026|apr. 2026|(fără valoare)' && val(m) === '50|1800|200|900|100', 'pe lună: ' + lbl(m));
+  ok(lbl(A.aggregate(t, rows, { groups: [{ fid: 'd', by: 'quarter' }] })) === 'T4 2025|T1 2026|T2 2026|(fără valoare)', 'pe trimestru');
+  ok(lbl(A.aggregate(t, rows, { groups: [{ fid: 'd', by: 'year', dir: -1 }] })) === '2026|2025|(fără valoare)', 'pe an, descrescător');
+  // săptămâna ISO: 31.12.2025 (miercuri) e în săptămâna 1 din 2026; 05.01.2026 (luni) în săptămâna 2
+  const w = A.aggregate(t, rows, { groups: [{ fid: 'd', by: 'week' }] });
+  ok(w.children[0].label === 'săpt. 1 2026' && w.children[0].rows[0].id === '5' && w.children[1].label === 'săpt. 2 2026', 'săptămâna ISO (31.12.2025 → săpt. 1 2026): ' + lbl(w));
+  ok(lbl(A.aggregate(t, rows, { groups: [{ fid: 'd', by: 'day' }] })).startsWith('31.12.2025|05.01.2026'), 'pe zi');
+  const iv = A.aggregate(t, rows, { groups: [{ fid: 's', by: 'interval', n: 500 }] });
+  ok(lbl(iv) === '0 – 500|500 – 1.000|1.500 – 2.000' && iv.children.map(x => x.rows.length).join() === '4,1,1', 'pe interval de 500: ' + lbl(iv));
+  ok(lbl(A.aggregate(t, rows, { groups: [{ fid: 'c', by: 'prefix', n: 1 }] })) === 'A|C|(fără valoare)', 'pe prima literă');
+  const mu = A.aggregate(t, rows, { groups: [{ fid: 'e', by: 'value' }], measures: [{ fn: 'count' }] });
+  ok(lbl(mu) === 'lunar|urgent|(fără valoare)' && val(mu) === '2|2|3', 'valori multiple: înregistrarea în fiecare grupă');
+  ok(lbl(A.aggregate(t, rows, { groups: [{ fid: 'p', by: 'value' }] })) === 'Nu|Da', 'Da / Nu');
+  // două niveluri
+  const two = A.aggregate(t, rows, { groups: [{ fid: 'c', by: 'value' }, { fid: 'd', by: 'month' }], measures: [{ fn: 'sum', fid: 's' }] });
+  const casa = two.children.find(x => x.label === 'Casă');
+  ok(casa.level === 1 && casa.children.map(x => `${x.label}=${x.values[0]}`).join('|') === 'ian. 2026=1500|feb. 2026=200|(fără valoare)=100' && casa.children[0].level === 2, 'două niveluri: categorie → lună');
+  // măsuri
+  const ms = A.aggregate(t, rows, { groups: [{ fid: 'c', by: 'value' }], measures: [
+    { fn: 'avg', fid: 's' }, { fn: 'min', fid: 's' }, { fn: 'max', fid: 'd' }, { fn: 'distinct', fid: 'c' }, { fn: 'pct', fid: 's' }, { fn: 'pct' }, { fn: 'sum', fid: 'x' }, { fn: 'count', fid: 'd' },
+  ] });
+  const au = ms.children[0].values;
+  ok(au[0] === 600 && au[1] === 300 && au[2] === '2026-04-10' && au[3] === 1, 'medie, minim, maxim (dată), valori distincte');
+  ok(Math.abs(au[4] - 1200 / 3050 * 100) < 1e-9 && Math.abs(au[5] - 2 / 6 * 100) < 1e-9 && Math.abs(ms.values[4] - 100) < 1e-9, 'procent din total (sumă și număr)');
+  ok(au[6] === 2400 && ms.children[1].values[7] === 2, 'formulă numerică; număr de valori completate');
+  ok(A.aggregate(t, [], { groups: [{ fid: 'c', by: 'value' }], measures: [{ fn: 'sum', fid: 's' }, { fn: 'avg', fid: 's' }] }).values.join() === '0,', 'fără înregistrări: sumă 0, medie goală');
+  ok(A.aggregate(t, rows, { groups: [{ fid: 'nu-exista', by: 'value' }] }).children.length === 0, 'câmp lipsă: fără grupe');
+  // Altele
+  const top = A.topN(t, desc.children.filter(x => !x.empty).concat(desc.children.filter(x => x.empty)), 1, { measures: [{ fn: 'count' }, { fn: 'sum', fid: 's' }] });
+  ok(top.length === 2 && top[1].other && top[1].label === 'Altele' && top[1].values[0] === 3 && top[1].values[1] === 1250, 'primele N + „Altele” (recalculată pe înregistrările ei)');
+  ok(A.bysFor(t.fields[2]).includes('month') && A.bysFor(t.fields[1]).includes('interval') && A.bysFor(t.fields[0]).includes('prefix') && A.bysFor(t.fields[4]).includes('interval'), 'grupările potrivite fiecărui tip de câmp');
+  // viteza
+  const CATS = ['Alimente', 'Casă', 'Transport', 'Sănătate', 'Distracție', 'Haine', 'Facturi', 'Cadouri'];
+  const big = Array.from({ length: 10000 }, (_, i) => R('b' + i, CATS[i % 8], (i * 37) % 5000 / 10, `202${4 + (i % 3)}-${String(1 + (i % 12)).padStart(2, '0')}-15`, i % 5 ? ['lunar'] : ['urgent', 'lunar'], i % 2 === 0));
+  const t0 = performance.now();
+  const bg = A.aggregate(t, big, { groups: [{ fid: 'c', by: 'value' }, { fid: 'd', by: 'month' }], measures: [{ fn: 'count' }, { fn: 'sum', fid: 's' }, { fn: 'avg', fid: 's' }, { fn: 'pct', fid: 's' }] });
+  const dt = performance.now() - t0;
+  ok(bg.children.length === 8 && bg.values[0] === 10000 && dt < 300, `10 000 de înregistrări, 2 niveluri, 4 măsuri: ${Math.round(dt)} ms`);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

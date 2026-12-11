@@ -1,7 +1,7 @@
 // Lista de înregistrări (căutare, filtre, sortare, totaluri) și formularul de completare.
 import * as db from './db.js';
 import { resolveRef, sourceRecords, allTables, tableLabel } from './tableref.js';
-import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState } from './ui.js';
+import { h, icon, toast, confirmBox, modal, sheet, fab, emptyState, promptBox } from './ui.js';
 import { go, replace, goBack, render as rerender, setHashSilently } from './nav.js';
 import { state, cache, loadTable, viewState } from './state.js';
 import {
@@ -21,6 +21,7 @@ import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
 import { encryptPending, rowsForExport } from './crypto.js';
 import { loadSubs, subFields, subform, linkValues, syncLinks, recHash } from './subtable.js';
 import { chosenForm, chooseForm, layoutForm, screenForms } from './formview.js';
+import { fromView, fromIds, putSelection, dropSelection } from './selections.js';
 
 // Textul adăugat la confirmarea ștergerii: câte înregistrări din subtabele se șterg odată cu ele.
 // Mesaj după ștergere, cu „Anulează” 10 s: înregistrările (cu subtabelele și imaginile lor) revin.
@@ -233,11 +234,11 @@ export async function screenLista(ctx, el, tid) {
   // ce se exportă: lista așa cum se vede (căutare + filtre + sortare) sau, în modul selecție, doar cele bifate
   const current = () => computeRows(t, cache.records, vs);
   const tabName = () => { const tb = tf && vs.tab != null ? lastTabs?.find(x => x.key === vs.tab) : null; return tb ? `${tf.name}: ${tb.label || '(fără valoare)'}` : null; };
-  const desc = () => [tabName(), vs.q.trim() ? `căutare „${vs.q.trim()}”` : null, ...vs.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ');
+  const desc = () => [vs.ids ? `selecția „${vs.fixedName || ''}”` : null, tabName(), vs.q.trim() ? `căutare „${vs.q.trim()}”` : null, ...vs.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ');
   // exporturile: parolele rămân „•••••”, sau – la cerere, cu colecția deblocată – apar decriptate
   const askPw = () => confirmBox('Tabelul are câmpuri Parolă. Le incluzi decriptate (în clar) în ce exporți? Altfel apar ca „•••••”.', 'Include parolele');
   const needRows = fn => async () => { const rows = current(); if (!rows.length) return toast('Lista este goală'); return fn(await rowsForExport(t, rows, askPw)); };
-  const filtered = () => (vs.filters.length || vs.q.trim() || (tf && vs.tab != null) ? ' (lista filtrată)' : '');
+  const filtered = () => (vs.ids || vs.filters.length || vs.q.trim() || (tf && vs.tab != null) ? ' (lista filtrată)' : '');
 
   // ---- Selecție: înregistrările bifate se partajează / tipăresc / exportă / șterg
   let sel = null; // Set cu id-urile bifate; null = mod normal
@@ -256,6 +257,7 @@ export async function screenLista(ctx, el, tid) {
       {
         icon: 'more', label: 'Meniu', run: () => sheet(t.name, [
           { label: 'Selectează înregistrări (partajare, tipărire)…', icon: 'check', run: () => enterSel() },
+          { label: 'Selecții salvate…' + ((t.selections || []).length ? ` (${t.selections.length})` : ''), icon: 'filter', run: selectionsSheet },
           { label: 'Partajează ca text (WhatsApp)' + filtered(), icon: 'share', run: needRows(rows => ex.shareList(t, rows, desc())) },
           { label: 'Export Excel (.xlsx)' + filtered(), icon: 'download', run: needRows(rows => ex.exportXlsx(t, rows)) },
           { label: 'Export CSV' + filtered(), icon: 'download', run: needRows(rows => ex.exportCsv(t, rows)) },
@@ -268,7 +270,7 @@ export async function screenLista(ctx, el, tid) {
             run: async () => { const it = await formSheet(t, chosenForm(t)?.id || ''); if (it) { chooseForm(tid, it.value); toast(`Înregistrările se deschid cu „${it.value ? screenForms(t).find(x => x.id === it.value).name : 'Automat'}”`); } },
           } : null,
           { label: 'Design tabel', icon: 'design', run: design },
-          vs.filters.length || vs.q ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
+          vs.filters.length || vs.q || vs.ids ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; vs.ids = null; vs.fixedName = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
         ]),
       },
     ]);
@@ -288,6 +290,7 @@ export async function screenLista(ctx, el, tid) {
           { label: 'Fișe PDF (o fișă pe înregistrare)', icon: 'save', run: needSelX(rows => ex.exportSheets(t, rows)) },
           { label: 'Export Excel (.xlsx)', icon: 'download', run: needSelX(rows => ex.exportXlsx(t, rows)) },
           { label: 'Export CSV', icon: 'download', run: needSelX(rows => ex.exportCsv(t, rows)) },
+          { label: 'Salvează ca selecție…', icon: 'save', run: needSel(saveFixed) },
           { label: allSelected() ? 'Deselectează tot' : 'Selectează tot', icon: 'check', run: toggleAll },
           { label: 'Șterge înregistrările selectate', icon: 'trash', danger: true, run: needSel(deleteSel) },
           { label: 'Ieși din selecție', icon: 'x', run: exitSel },
@@ -340,6 +343,81 @@ export async function screenLista(ctx, el, tid) {
     normalActions();
     refresh();
   }
+  // ---- Selecții salvate (selections.js): lista afișată (dinamică) sau înregistrările bifate (fixă)
+  const selList = () => (t.selections || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+  const selSub = s => {
+    if (s.kind === 'fixed') return `${s.ids.length} ${s.ids.length === 1 ? 'înregistrare aleasă' : 'înregistrări alese'}`;
+    const tb = s.tab != null && tf ? `${tf.name}: ${lastTabs?.find(x => x.key === s.tab)?.label ?? s.tab}` : null;
+    return [tb, s.q ? `căutare „${s.q}”` : null, ...s.filters.map(fl => filterLabel(t, fl))].filter(Boolean).join('; ') || 'toate înregistrările';
+  };
+  const saveSelections = () => db.saveTabel(t);
+  async function askName(title, value) {
+    const name = await promptBox(title, value, { placeholder: 'Numele selecției', okLabel: 'Salvează' });
+    if (!name) return null;
+    const same = (t.selections || []).find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (same && !(await confirmBox(`Există deja selecția „${same.name}”. O înlocuiești?`, 'Înlocuiește'))) return null;
+    return { name, replaces: same?.id || null };
+  }
+  async function saveDynamic() {
+    const n = await askName('Salvează lista afișată ca selecție', '');
+    if (!n) return;
+    const s = fromView(vs, n.name);
+    if (n.replaces) s.id = n.replaces;
+    putSelection(t, s);
+    await saveSelections();
+    toast(`Selecția „${s.name}” a fost salvată: filtrele, căutarea${tf ? ', tabul' : ''} și sortarea`);
+  }
+  async function saveFixed(rows) {
+    const n = await askName(`Salvează ${rows.length === 1 ? 'înregistrarea aleasă' : `cele ${rows.length} înregistrări alese`}`, '');
+    if (!n) return;
+    const s = fromIds(rows.map(r => r.id), n.name, vs.sort);
+    if (n.replaces) s.id = n.replaces;
+    putSelection(t, s);
+    await saveSelections();
+    toast(`Selecția „${s.name}” a fost salvată (${rows.length} ${rows.length === 1 ? 'înregistrare' : 'înregistrări'})`);
+  }
+  function applySelection(s) {
+    if (sel) exitSel();
+    if (s.kind === 'fixed') {
+      Object.assign(vs, { q: '', filters: [], tab: null, sort: structuredClone(s.sort), ids: s.ids.slice(), fixedName: s.name });
+    } else {
+      Object.assign(vs, { q: s.q, filters: structuredClone(s.filters), tab: s.tab, sort: structuredClone(s.sort), ids: null, fixedName: '' });
+    }
+    searchInp.value = vs.q;
+    searchBar.hidden = !vs.q;
+    refresh();
+    if (s.tab != null && vs.tab == null) toast(`Tabul selecției „${s.name}” nu mai există: se arată toate`, 'err');
+    else toast(`Selecția „${s.name}”`);
+  }
+  function selectionMenu(s) {
+    return sheet(s.name, [
+      { label: 'Deschide', icon: 'filter', run: () => applySelection(s) },
+      s.kind === 'dynamic' ? { label: 'Înlocuiește cu lista afișată acum', icon: 'refresh', run: async () => {
+        putSelection(t, { ...fromView(vs, s.name), id: s.id, created: s.created });
+        await saveSelections(); toast(`Selecția „${s.name}” a fost actualizată`);
+      } } : null,
+      { label: 'Redenumește', icon: 'pen', run: async () => {
+        const name = await promptBox('Redenumește selecția', s.name, { okLabel: 'Salvează' });
+        if (!name) return;
+        putSelection(t, { ...s, name }); await saveSelections(); toast('Selecția a fost redenumită');
+      } },
+      { label: 'Șterge selecția', icon: 'trash', danger: true, run: async () => {
+        if (!(await confirmBox(`Ștergi selecția „${s.name}”? Înregistrările nu se șterg.`, 'Șterge', true))) return;
+        dropSelection(t, s.id); await saveSelections(); toast('Selecția a fost ștearsă');
+      } },
+    ]);
+  }
+  function selectionsSheet() {
+    return sheet('Selecții salvate', [
+      ...selList().map(s => ({
+        label: s.name, sub: selSub(s), icon: s.kind === 'fixed' ? 'check' : 'filter', run: () => applySelection(s),
+        aside: { icon: 'more', label: `Opțiuni pentru „${s.name}”`, run: () => selectionMenu(s) },
+      })),
+      { label: 'Salvează lista afișată ca selecție…', sub: desc() || 'toate înregistrările', icon: 'save', run: saveDynamic },
+      { label: 'Alege înregistrările de salvat…', sub: 'bifezi înregistrările, apoi ⋮ → Salvează ca selecție', icon: 'check', run: () => enterSel() },
+    ]);
+  }
+
   // Înapoi (bara de sus sau telefonul) iese întâi din selecție
   ctx.canLeave = () => { if (sel) { exitSel(); return false; } return true; };
   normalActions();
@@ -554,7 +632,10 @@ export async function screenLista(ctx, el, tid) {
   }
 
   function renderChips() {
-    chips.replaceChildren(...vs.filters.map((fl, i) => h('span', { class: 'chip on' },
+    chips.replaceChildren(vs.ids ? h('span', { class: 'chip on' }, icon('check'),
+      h('span', { class: 'tap', onclick: selectionsSheet }, `Selecția „${vs.fixedName || ''}”`),
+      h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Arată toate înregistrările', onclick: () => { vs.ids = null; vs.fixedName = ''; refresh(); } }, icon('x'))) : '',
+    ...vs.filters.map((fl, i) => h('span', { class: 'chip on' },
       h('span', { class: 'tap', onclick: async () => { const r = await filterDialog(t, fl); if (r) { vs.filters[i] = r; refresh(); } } }, filterLabel(t, fl)),
       h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Elimină filtrul', onclick: () => { vs.filters.splice(i, 1); refresh(); } }, icon('x')))));
     if (vs.sort) {

@@ -51,7 +51,7 @@ try {
   const screen = async (hash, check) => {
     fr.src = '../index.html?' + Math.random() + hash;
     let txt = '';
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 80; i++) {
       await wait(150);
       const d = fr.contentDocument;
       txt = d?.getElementById('view')?.innerText || '';
@@ -63,7 +63,7 @@ try {
   ok(!s.timeout && !s.txt.includes('A apărut o eroare'), 'ecranul câmpului se deschide');
   ok([...s.d.querySelectorAll('optgroup')].some(g => g.label === 'Agenda'), 'câmpul: tabelele altei colecții apar în listă');
   ok(s.d.body.textContent.includes('Agenda › Persoane › Nume'), 'câmpul: sursa arată colecția (și cu grupa strânsă)');
-  s = await screen('#/t/TC/design', d => d.querySelector('.flist'));
+  s = await screen('#/t/TC/design', d => d.querySelector('.flist') && d.getElementById('view').innerText.includes('Agenda › Persoane'));
   ok(!s.timeout && s.txt.includes('Agenda › Persoane'), 'design: sursa din altă colecție în descrierea câmpului');
   s = await screen('#/t/TC/r/c1', d => d.querySelector('.form'));
   ok(!s.timeout && !s.txt.includes('A apărut o eroare'), 'formularul se deschide');
