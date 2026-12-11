@@ -11,9 +11,10 @@ import { TYPES, show, getVal, normTable } from './fields.js';
 import { uid } from './format.js';
 import { notFound } from './design.js';
 import { LAYOUTS, newItem, normForm, generate, effectiveItems, bottom, styleCell, emptyStyle, REF_W, fieldH } from './formview.js';
-import { PAGES, pageGeom, normPrint, printH, makeSheetPdf } from './sheetpdf.js';
+import { PAGES, pageGeom, normPrint, printH } from './sheetpdf.js';
+import { SOURCE_KINDS, paramKind } from './report.js';
 import { loadSubs } from './subtable.js';
-import { migrateForm, isReport, sectionList } from './sections.js';
+import { migrateForm, isReport, sectionList, PAGE_HF } from './sections.js';
 import { checkExpr, exprText } from './expr.js';
 import { formulaEditor } from './formulaeditor.js';
 import { allTables, tableLabel } from './tableref.js';
@@ -67,7 +68,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const collapsed = new Set();
   const subNames = {};     // numele subformularelor -> numele controalelor lor (pentru verificarea expresiilor)
   const undo = [], redo = [];
-  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'groups'] : ['view'])];
+  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'groups', 'source', 'pageHF', 'params'] : ['view'])];
   const snap0 = () => JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, fm[k]])));
   let last = snap0();
   const changed = () => { const s = snap0(); if (s !== last) { undo.push(last); redo.length = 0; last = s; } draw(); };
@@ -113,6 +114,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       tbtn('table', 'Structură', structure),
       tbtn('check', 'Selectează mai multe', () => { multi = !multi; if (!multi && sel.length > 1) sel = sel.slice(-1); draw(); }, multi),
       clip ? tbtn('copy', 'Lipește', paste) : null,
+      isPrint ? tbtn('report', 'Raport', reportDialog) : null,
       tbtn('grid', 'Grilă', gridDialog),
       tbtn('form', 'Generează', regenerate),
       tbtn('minus', 'Micșorează', () => { zoom = Math.max(0.6, +(zoom - 0.2).toFixed(1)); draw(); }),
@@ -123,9 +125,13 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   async function preview() {
     if (!sample) return toast('Tabelul nu are înregistrări de arătat', 'err');
     toast('Se creează PDF-ul…');
-    const blob = await makeSheetPdf(t, [sample], fm, { title: `${t.name} · ${fm.name}` });
+    // fișa: înregistrarea cea mai nouă; raportul: sursa lui (lista afișată = lista tabelului), fără parametri
+    const { reportPages } = await import('./reportui.js');
+    const { buildPdf } = await import('./pdf.js');
+    const r = await reportPages(t, fm, { recs: fm.source?.kind === 'record' ? [sample] : cache.records });
+    if (!r) return;
     const { deliverFile } = await import('./export.js');
-    deliverFile(blob, `${fm.name}.pdf`, fm.name);
+    deliverFile(buildPdf(r.pages, r.landscape, fm.name), `${fm.name}.pdf`, fm.name, r.pages);
   }
 
   // ---- geometria: ecran (px pe lățimea de referință) sau pagina A4 la scară (mm -> px)
@@ -151,8 +157,9 @@ export async function screenFormEdit(ctx, el, tid, formId) {
 
   // ---- previzualizarea casetelor calculate: înregistrarea cea mai nouă; în antete / subsoluri, totalurile pe toate
   const controlNames = () => allItems().filter(i => i.name).map(i => i.name);
-  const exprCtx = key => ({ t, rec: key === 'detail' ? sample : null, rows: key === 'detail' ? null : cache.records, page: 1, pages: 1, current: 1, count: cache.records.length, now: new Date(), controls: {} });
-  const checkCalc = src => checkExpr(t, src, { controls: controlNames(), subs: subNames });
+  const paramNames = () => (isPrint ? (fm.params || []).map(p => p.prompt).filter(Boolean) : []);
+  const exprCtx = key => ({ t, rec: key === 'detail' ? sample : null, rows: key === 'detail' ? null : cache.records, page: 1, pages: 1, current: 1, count: cache.records.length, now: new Date(), group: sample ? '(grupa)' : '', controls: Object.fromEntries(paramNames().map(n => [n, '…'])) });
+  const checkCalc = src => checkExpr(t, src, { controls: [...controlNames(), ...paramNames()], subs: subNames });
 
   function itemLabel(it) {
     const f = it.fid ? fieldOf(it.fid) : null;
@@ -525,7 +532,8 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     if (it.kind === 'subform') {
       out.push(h('p', {}, linkLabel(it)),
         h('div', { class: 'fe-row' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => subformWizard(it, x) }, icon('link'), 'Schimbă legătura…')),
-        h('p', { class: 'muted small' }, 'Subformularul arată înregistrările din tabelul lui care au aceleași valori în câmpurile legate.'));
+        h('p', { class: 'muted small' }, 'Subformularul arată înregistrările din tabelul lui care au aceleași valori în câmpurile legate.'),
+        isPrint ? fieldRow('Fără înregistrări legate, scrie', h('input', { type: 'text', value: it.noData || '', placeholder: 'nimic (cu „Poate scădea”: nu ocupă loc)', onchange: e => { it.noData = e.target.value.trim(); changed(); } })) : null);
     }
     if (it.kind === 'chart') {
       out.push(fieldRow('Graficul', h('select', { onchange: e => { it.chartId = e.target.value; changed(); } },
@@ -806,6 +814,47 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     if (fm.items.length && !(await confirmBox('Detaliul machetei se înlocuiește (poți reveni cu Anulează). Continui?', 'Generează'))) return;
     fm.items.splice(0, fm.items.length, ...generate(t, it.value, fm.cols, t.fields, 0, isPrint ? printH : fieldH));
     sel = [];
+    changed();
+  }
+
+  // Proprietățile raportului (R6.1): sursa, antetul / subsolul de pagină, parametrii la deschidere.
+  async function reportDialog() {
+    let kind = fm.source?.kind || 'table', sid = fm.source?.sid || '', pageHF = fm.pageHF || 'all';
+    const params = structuredClone(fm.params || []);
+    const sels = t.selections || [];
+    const pbox = h('div', { class: 'stack' });
+    const usable = t.fields.filter(f => !['photo', 'signature', 'password', 'subtable', 'gps'].includes(f.type));
+    const drawParams = () => pbox.replaceChildren(...params.map((p, i) => h('div', { class: 'fe-row fe-param' },
+      h('select', { 'aria-label': 'Câmpul parametrului', onchange: e => { p.fid = e.target.value; p.kind = paramKind(t.fields.find(f => f.id === p.fid)); drawParams(); } },
+        usable.map(f => h('option', { value: f.id, selected: f.id === p.fid }, f.name))),
+      h('input', { type: 'text', value: p.prompt, 'aria-label': 'Întrebarea', placeholder: 'Întrebarea', oninput: e => { p.prompt = e.target.value; } }),
+      h('span', { class: 'muted small' }, p.kind === 'range' ? 'interval' : 'valoare'),
+      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Scoate parametrul', onclick: () => { params.splice(i, 1); drawParams(); } }, icon('x')))),
+      params.length < 3 && usable.length ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => {
+        const f = usable.find(x => ['date', 'datetime'].includes(x.type)) || usable[0];
+        params.push({ id: uid(), fid: f.id, kind: paramKind(f), prompt: paramKind(f) === 'range' ? `Între ${f.name.toLowerCase()}…` : `${f.name}…` });
+        drawParams();
+      } }, icon('plus'), 'Adaugă un parametru') : null);
+    drawParams();
+    const selSel = h('select', { 'aria-label': 'Selecția', hidden: kind !== 'selection', onchange: e => { sid = e.target.value; } },
+      sels.map(x => h('option', { value: x.id, selected: x.id === sid }, x.name)));
+    const ok = await modal({
+      title: 'Raportul',
+      body: h('div', { class: 'stack' },
+        fieldRow('Sursa', h('select', { 'aria-label': 'Sursa', onchange: e => { kind = e.target.value; selSel.hidden = kind !== 'selection'; if (kind === 'selection' && !sid) sid = sels[0]?.id || ''; } },
+          SOURCE_KINDS.filter(([k]) => k !== 'selection' || sels.length).map(([k, l]) => h('option', { value: k, selected: k === kind }, l))), selSel),
+        h('p', { class: 'muted small' }, '„O fișă pe înregistrare” tipărește raportul separat pentru fiecare înregistrare (din formular: „Fișă PDF”). Celelalte surse dau un singur raport, din listă: ⋮ → „Rapoarte…”.'),
+        fieldRow('Antetul și subsolul paginii', h('select', { 'aria-label': 'Antetul și subsolul paginii', onchange: e => { pageHF = e.target.value; } },
+          PAGE_HF.map(k => h('option', { value: k, selected: k === pageHF }, { all: 'Pe toate paginile', notRH: 'Nu pe pagina cu Antetul raportului', notRF: 'Nu pe pagina cu Subsolul raportului', notBoth: 'Nu pe paginile cu Antetul / Subsolul raportului' }[k])))),
+        h('h3', { class: 'fe-h3' }, 'Parametri la deschidere'),
+        h('p', { class: 'muted small' }, 'La deschidere se cer valorile (ex. „Între datele…”, „Categoria…”); gol = toate. În expresii, răspunsul e [Întrebarea].'),
+        pbox),
+      buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }],
+    });
+    if (!ok) return;
+    fm.source = { kind, sid: kind === 'selection' ? sid : '' };
+    fm.pageHF = pageHF;
+    fm.params = params.filter(p => p.fid);
     changed();
   }
 

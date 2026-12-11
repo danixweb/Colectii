@@ -767,3 +767,9 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .tsub:active { background: var(--surface3); }
 .tsub svg.i { width: 16px; height: 16px; color: var(--accent); flex: none; }
 .tsub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- R6: parametrii raportului (editor) */
+.fe-param { display: flex; gap: 6px; align-items: center; }
+.fe-param select { flex: 1 1 35%; min-width: 0; }
+.fe-param input { flex: 1 1 45%; min-width: 0; }
+.fe-h3 { font-size: 15px; margin: 6px 0 0; }

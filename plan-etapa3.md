@@ -278,9 +278,9 @@
 
 ### Faza R6 – Rapoarte: secțiunile și motorul de paginare
 
-- [ ] R6.1 Sursa raportului: tabelul cu o selecție salvată (R0.1) sau „lista afișată acum”, plus sortarea și gruparea proprii (R7).
+- [x] R6.1 Sursa raportului: tabelul cu o selecție salvată (R0.1) sau „lista afișată acum”, plus sortarea și gruparea proprii (R7).
   - Opțional, **parametri la deschidere**, ca în Access: „Între datele…”, „Categoria…”.
-- [ ] R6.2 Motorul de paginare (modul nou `report.js`), în două treceri.
+- [x] R6.2 Motorul de paginare (modul nou `report.js`), în două treceri.
   - Prima trecere măsoară: textul care crește, subrapoartele și imaginile.
   - Așezarea în pagini respectă regulile din Access:
     - Antet raport o dată, la început; Antet / Subsol pagină pe fiecare pagină;
@@ -289,24 +289,25 @@
     - Subsol raport o dată, la final, înaintea ultimului Subsol pagină.
   - Proprietățile secțiunilor (R3.1) se aplică la așezare, inclusiv „ține grupa împreună cu primul Detaliu” și antetul de grupă repetat cu „(continuare)”.
   - A doua trecere desenează, știind deja `[Pages]`.
-- [ ] R6.3 Paginile: **A4 portret și A4 vedere**, cu margini. Opțional, Detaliul pe mai multe coloane.
-- [ ] R6.4 Ieșiri: PDF (cu `buildPdf` existent), tipărire, partajare.
+- [x] R6.3 Paginile: **A4 portret și A4 vedere**, cu margini. Opțional, Detaliul pe mai multe coloane.
+- [x] R6.4 Ieșiri: PDF (cu `buildPdf` existent), tipărire, partajare.
   - Imaginile intră ca imagini separate, la rezoluție mare.
   - Calitate aleasă: normală 127 dpi (ca acum) sau înaltă ~200 dpi, pentru text mai clar și fișier mai mare.
-- [ ] R6.5 Unde se deschid: meniul listei, **„Rapoarte…”**, cu lista rapoartelor tabelului; „Fișă PDF” din formular folosește raportul ales.
-- [ ] R6.6 **Subraportul dintr-un raport existent**, ca în Access:
+- [x] R6.5 Unde se deschid: meniul listei, **„Rapoarte…”**, cu lista rapoartelor tabelului; „Fișă PDF” din formular folosește raportul ales.
+- [x] R6.6 **Subraportul dintr-un raport existent**, ca în Access:
   - se inserează în Detaliu (sau într-un antet / subsol de grupă), legat prin perechi de câmpuri (R3.3);
   - pentru fiecare înregistrare master se tipărește raportul copil, cu înregistrările legate, grupările, sortarea și totalurile lui;
   - antetul și subsolul de pagină ale copilului nu se tipăresc, ca în Access;
   - poate crește, continuă pe pagina următoare cu antetul de coloane repetat și împinge în jos elementele de sub el;
   - fără înregistrări legate, se ascunde („Poate scădea”) sau arată un text ales;
   - totalurile subraportului se pot citi în master cu `=[Subraport].[Total]`.
-- [ ] **Teste:** `test/report.html`:
+- [x] **Teste:** `test/report.html`:
   - paginarea: număr de pagini, pagini noi, „ține împreună”, antet repetat;
   - totalurile pe grupă și pe raport;
   - `[Page] / [Pages]`;
   - trecerea machetelor vechi;
   - subraportul legat: înregistrările potrivite, continuarea pe pagina următoare, ascunderea când e gol, totalul citit în master.
+- Făcut (11.12.2026): modulul nou `report.js` (sursa, parametrii, sortarea, gruparea prin `aggregate`, motorul în două treceri) și `reportui.js` (meniul „Rapoarte…”, dialogul de deschidere cu parametrii și calitatea, cardul raportului din colecție). Fișa veche („o fișă pe înregistrare”) trece și ea prin motor: fiecare înregistrare e o „rulare” de la pagină nouă, cu numerotarea ei; `sheetpdf.js` păstrează doar macheta automată și numele vechi. Fără Subsol de pagină, raportul are subsolul automat de până acum (titlul și „Pagina x / n”). În editor: butonul „Raport” (sursa, antetul / subsolul paginii, parametrii, al căror răspuns se citește cu [Întrebarea]); expresiile au [Grupa]. Opțional, Detaliul pe mai multe coloane nu s-a făcut (vine cu etichetele, R8.3). Graficele din rapoarte se desenează în R10; previzualizarea pe ecran în R9 (acum: PDF, Tipărește, Trimite).
 
 ### Faza R7 – Sortare și grupare (panoul „Group, Sort, and Total” din Access)
 

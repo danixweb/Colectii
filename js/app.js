@@ -148,12 +148,12 @@ async function screenTabele(ctx, el, cid) {
 }
 
 // Cardurile mici din cardul unui tabel: formulare (deschid prima înregistrare din listă cu formularul ales),
-// rapoarte (macheta; previzualizarea vine odată cu rapoartele pe secțiuni) și grafice.
+// rapoarte (se creează PDF-ul, cu dialogul de deschidere) și grafice.
 function tableSubs(t) {
   const forms = (t.forms || []).map(migrateForm);
   const items = [
     ...forms.filter(f => !isReport(f)).map(f => ({ ic: 'form', kind: 'Formular', name: f.name, run: () => openWithForm(t, f) })),
-    ...forms.filter(isReport).map(f => ({ ic: 'report', kind: 'Raport', name: f.name, run: () => go(`#/t/${t.id}/form/${f.id}`) })),
+    ...forms.filter(isReport).map(f => ({ ic: 'report', kind: 'Raport', name: f.name, run: async () => (await import('./reportui.js')).openReport(t.id, f.id) })),
     ...(t.charts || []).map(c => ({ ic: 'chart', kind: 'Grafic', name: c.name, run: () => go(`#/t/${t.id}/grafic/${c.id}`) })),
   ];
   if (!items.length) return null;

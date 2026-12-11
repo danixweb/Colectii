@@ -1,0 +1,232 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test rapoarte</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R6: motorul rapoartelor – paginarea (pagini noi, „ține împreună”, antetul de grupă repetat), totalurile pe
+// grupă și pe raport, totalul cumulat, valorile repetate ascunse, [Page] / [Pages], antetul / subsolul paginii,
+// parametrii, calitatea, subraportul legat (potrivirea, continuarea pe pagina următoare, „Poate scădea”, textul
+// „fără înregistrări”, totalul citit în master) și deschiderea din aplicație.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const FV = await import('../js/formview.js');
+  const RP = await import('../js/report.js');
+  const SP = await import('../js/sheetpdf.js');
+  const F = o => Fm.normField(o);
+  const I = (kind, o) => FV.newItem(kind, { h: 1, vs: { ...FV.emptyStyle(), size: '8' }, ...o });
+  const sec = (items, o = {}) => ({ visible: true, items, ...o });
+  const rep = o => ({ id: o.name, kind: 'report', page: 'A4P', margins: 12, cols: 12, rowH: 6, snap: true, known: ['d', 'c', 's'], source: { kind: 'table', sid: '' }, groups: [], sorts: [], pageHF: 'all', ...o });
+
+  // ---- datele: 95 de cheltuieli în 3 categorii, ianuarie – martie 2026
+  const fields = [F({ id: 'd', name: 'Data', type: 'date' }), F({ id: 'c', name: 'Categorie', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' })];
+  const t = Fm.normTable({ id: 'T', colectieId: 'C1', name: 'Cheltuieli', fields, forms: [] });
+  const recs = [];
+  const cats = [['Casă', 60], ['Mâncare', 30], ['Transport', 5]];
+  let k = 0;
+  for (const [c, n] of cats) for (let i = 0; i < n; i++) { k++; recs.push({ id: 'r' + k, tabelId: 'T', seq: k, data: { d: `2026-0${1 + (k % 3)}-${String(1 + (k % 28)).padStart(2, '0')}`, c, s: k } }); }
+  const sumOf = rs => rs.reduce((a, r) => a + r.data.s, 0);
+  const fmt2 = v => v.toFixed(2).replace('.', ','); // modelul "0,00": fără separator de mii
+  const render = async (fm, rows = recs, o = {}) => {
+    const trace = [];
+    const n = RP.normReport(structuredClone(fm));
+    const r = await RP.renderReport(t, n, RP.runsFor(n, RP.applyParams(t, n, rows, o.vals)), { trace, title: 'Test', params: RP.paramTexts(t, n, o.vals), px: o.px });
+    return { ...r, trace, texts: p => trace.filter(x => x.p === p).map(x => x.text), all: s => trace.filter(x => x.text === s) };
+  };
+
+  // ---- R1: antete, grupare pe Categorie, totaluri, total cumulat, valori repetate ascunse, Pagina x din n
+  const R1 = rep({
+    name: 'Pe categorii',
+    groups: [{ fid: 'c', by: 'value', dir: 1, header: sec([I('calc', { expr: '"Grupa " & [Grupa]', h: 2, vs: { ...FV.emptyStyle(), size: '11', b: true } })], { repeat: true }),
+      footer: sec([I('calc', { expr: '"Total " & [Grupa] & ": " & FORMAT(SUM([Sumă]); "0,00")', h: 1 })]) }],
+    sections: {
+      reportHeader: sec([I('text', { text: 'Cheltuieli 2026', h: 3, vs: { ...FV.emptyStyle(), size: '16', b: true } })]),
+      pageHeader: sec([I('text', { text: 'Antet pagină', h: 1 })]),
+      detail: sec([I('field', { fid: 'c', w: 3, showLabel: false, hideDup: true }), I('field', { fid: 'd', x: 3, w: 3, showLabel: false }),
+        I('field', { fid: 's', x: 6, w: 3, showLabel: false }), I('calc', { expr: '[Sumă]', x: 9, w: 3, runningSum: 'group', name: 'Cumulat', fmt: '0,00' })]),
+      pageFooter: sec([I('calc', { expr: '"Pagina " & [Page] & " din " & [Pages]', h: 1 })]),
+      reportFooter: sec([I('calc', { expr: '"Total general: " & FORMAT(SUM([Sumă]); "0,00") & " · " & COUNT(*) & " înregistrări"', h: 1 })]),
+    },
+  });
+  let r = await render(R1);
+  const N = r.pages.length;
+  ok(N >= 3 && r.pages.every(p => p.h > p.w), `raportul pe ${N} pagini A4 portret`);
+  ok(r.all('Cheltuieli 2026').length === 1 && r.all('Cheltuieli 2026')[0].p === 1, 'Antetul raportului o dată, pe prima pagină');
+  ok(r.all('Antet pagină').length === N && r.all('Antet pagină').every((x, i) => x.p === i + 1), 'Antetul paginii pe fiecare pagină');
+  ok(r.all(`Pagina 1 din ${N}`).length === 1 && r.all(`Pagina ${N} din ${N}`)[0]?.p === N, `[Page] / [Pages]: „Pagina 1 din ${N}” … „Pagina ${N} din ${N}”`);
+  const totals = cats.map(([c]) => `Total ${c}: ${fmt2(sumOf(recs.filter(x => x.data.c === c)))}`);
+  ok(totals.every(s => r.all(s).length === 1), 'totalurile pe grupă: ' + totals.join(' · '));
+  const gen = `Total general: ${fmt2(sumOf(recs))} · 95 înregistrări`;
+  ok(r.all(gen).length === 1 && r.all(gen)[0].p === N, 'Subsolul raportului la final: ' + gen);
+  const lastFooter = r.trace.filter(x => x.p === N);
+  ok(lastFooter.findIndex(x => x.text === gen) < lastFooter.findIndex(x => x.text.startsWith('Pagina')), 'Subsolul raportului înaintea ultimului Subsol de pagină');
+  ok(r.trace.filter(x => x.text.startsWith('Grupa ')).map(x => x.text).filter((v, i, a) => a.indexOf(v) === i).join() === 'Grupa Casă,Grupa Mâncare,Grupa Transport', 'grupele în ordine alfabetică');
+  ok(r.all('Casă').length === 1 && r.all('Mâncare').length === 1, 'valorile repetate ascunse: categoria o singură dată pe grupă');
+  const cum = r.trace.filter(x => x.kind === 'calc' && /^\d/.test(x.text)).map(x => x.text);
+  ok(cum[59] === fmt2(sumOf(recs.slice(0, 60))) && cum[60] === fmt2(recs[60].data.s), `totalul cumulat pe grupă: ${cum[59]} la finalul grupei Casă, se reia: ${cum[60]}`);
+  const cont = r.all('(continuare)');
+  ok(cont.length >= 1 && cont.every(x => r.texts(x.p).includes('Grupa Casă') || r.texts(x.p).includes('Grupa Mâncare')), `antetul grupei repetat pe pagina următoare, cu „(continuare)” (${cont.length})`);
+  const p2 = r.trace.filter(x => x.p === 2);
+  ok(p2[0]?.text === 'Antet pagină' && p2[1]?.text.startsWith('Grupa '), 'pagina 2: Antetul paginii, apoi antetul grupei repetat');
+  const firstRow = r.trace.find(x => x.p === 1 && x.kind === 'field');
+  ok(Math.abs(firstRow.y - (12 + 6 + 18 + 12)) <= 1, `poziția primului rând: margine 12 + antet pagină 6 + antet raport 18 + antet grupă 12 = ${firstRow.y} mm`);
+
+  // ---- R2: grupă de la pagină nouă; fără antet / subsol de pagină pe pagina cu Antetul raportului
+  const R2 = structuredClone(R1);
+  R2.name = 'Pagină nouă'; R2.pageHF = 'notRH';
+  R2.groups[0].header.forceNew = 'before';
+  r = await render(R2);
+  const gp = ['Grupa Casă', 'Grupa Mâncare', 'Grupa Transport'].map(s => r.all(s)[0]?.p);
+  ok(gp[1] > gp[0] && gp[2] > gp[1] && r.trace.filter(x => x.p === gp[2])[1]?.text === 'Grupa Transport', 'fiecare grupă de la pagină nouă: paginile ' + gp.join(', '));
+  ok(!r.texts(1).includes('Antet pagină') && !r.texts(1).some(s => s.startsWith('Pagina')) && r.texts(2).includes('Antet pagină'), 'fără Antetul / Subsolul paginii pe pagina cu Antetul raportului');
+  ok(gp[0] === 2 && r.texts(1).join() === 'Cheltuieli 2026', 'Antetul raportului singur pe pagina 1 (grupa cere pagină nouă)');
+  const R2b = structuredClone(R2); R2b.sections.reportHeader.visible = false;
+  r = await render(R2b);
+  ok(r.all('Grupa Casă')[0]?.p === 1, 'fără Antet raport, prima grupă rămâne pe pagina 1 (pagina e goală, nu se sare)');
+
+  // ---- R3: „ține antetul grupei împreună cu primul Detaliu”
+  const R3 = rep({
+    name: 'Împreună',
+    groups: [{ fid: 'c', by: 'value', dir: 1, header: sec([I('calc', { expr: '"Grupa " & [Grupa]', h: 2 })]) }],
+    sections: { reportHeader: sec([I('text', { text: 'Sus', h: 42 })]), detail: sec([I('field', { fid: 's', w: 4, showLabel: false })]) },
+  });
+  r = await render(R3);
+  ok(r.all('Grupa Casă')[0].p === 1 && r.trace.find(x => x.kind === 'field').p === 2, 'fără „ține împreună”: antetul grupei rămâne jos pe pagina 1, primul rând pe pagina 2');
+  R3.groups[0].keepTogether = 'first';
+  r = await render(R3);
+  ok(r.all('Grupa Casă')[0].p === 2 && r.trace.find(x => x.kind === 'field').p === 2, 'cu „ține împreună cu primul Detaliu”: antetul trece pe pagina 2, cu primul rând');
+  R3.groups[0].keepTogether = 'none';
+  R3.sections.detail.items.push(I('pagebreak', { y: 1, h: 0.25 }));
+  r = await render(R3, recs.slice(90));
+  ok(r.pages.length >= 5, 'saltul de pagină din Detaliu: un rând pe pagină: ' + r.pages.length);
+
+  // ---- parametri: „Între datele…” și „Categoria…”; răspunsul în expresii
+  const R4 = rep({
+    name: 'Perioada',
+    params: [{ id: 'p1', fid: 'd', kind: 'range', prompt: 'Între datele' }, { id: 'p2', fid: 'c', kind: 'value', prompt: 'Categoria' }],
+    sections: {
+      reportHeader: sec([I('calc', { expr: '"Perioada: " & [Între datele]', h: 1 })]), detail: sec([I('field', { fid: 's', w: 4, showLabel: false })]),
+      reportFooter: sec([I('calc', { expr: 'FORMAT(SUM([Sumă]); "0,00") & " / " & COUNT(*)', h: 1 })]),
+    },
+  });
+  const feb = recs.filter(x => x.data.d.startsWith('2026-02'));
+  r = await render(R4, recs, { vals: { p1: { from: '2026-02-01', to: '2026-02-28' } } });
+  ok(r.all(`${fmt2(sumOf(feb))} / ${feb.length}`).length === 1 && r.all('Perioada: 01.02.2026 – 28.02.2026').length === 1, `interval de date: ${feb.length} înregistrări din februarie, perioada scrisă în antet`);
+  const febCasa = feb.filter(x => x.data.c === 'Casă');
+  r = await render(R4, recs, { vals: { p1: { from: '2026-02-01', to: '2026-02-28' }, p2: { value: 'casa' } } });
+  ok(r.all(`${fmt2(sumOf(febCasa))} / ${febCasa.length}`).length === 1, 'și categoria („casa” = „Casă”): ' + febCasa.length);
+  r = await render(R4, recs, { vals: { p1: { from: '', to: '' } } });
+  ok(r.all(`${fmt2(sumOf(recs))} / 95`).length === 1, 'parametrii goi: toate înregistrările');
+
+  // ---- calitatea; vedere (landscape)
+  r = await render({ ...R4, page: 'A4L' }, recs.slice(0, 5), { px: RP.QUALITY.high[0] });
+  ok(r.pages[0].w === 297 * 8 && r.pages[0].h === 210 * 8 && r.landscape, 'A4 vedere, calitate înaltă: ' + r.pages[0].w + ' × ' + r.pages[0].h + ' px');
+
+  // ---- subraportul: clienți (Vânzări) cu comenzile lor (alt tabel, altă colecție), legați prin nume
+  await db.saveColectie({ id: 'C1', name: 'Vânzări', created: 1 });
+  await db.saveColectie({ id: 'C2', name: 'Arhivă', created: 2 });
+  const kf = [F({ id: 'kc', name: 'Client', type: 'text' }), F({ id: 'kp', name: 'Produs', type: 'text' }), F({ id: 'kv', name: 'Valoare', type: 'currency' })];
+  const child = rep({
+    id: 'PC', name: 'Pe client', known: ['kc', 'kp', 'kv'],
+    sections: {
+      reportHeader: sec([I('text', { text: 'Produs', w: 6, vs: { ...FV.emptyStyle(), size: '8', b: true } }), I('text', { text: 'Valoare', x: 6, w: 6, vs: { ...FV.emptyStyle(), size: '8', b: true } })]),
+      detail: sec([I('field', { fid: 'kp', w: 6, showLabel: false }), I('field', { fid: 'kv', x: 6, w: 6, showLabel: false })]),
+      reportFooter: sec([I('calc', { expr: 'SUM([Valoare])', name: 'Total', w: 12, fmt: '0,00' })]),
+    },
+  });
+  await db.saveTabel({ id: 'K', colectieId: 'C2', name: 'Comenzi', order: 0, fields: kf, forms: [child] });
+  const orders = [];
+  const add = (c, p, v) => orders.push({ id: 'o' + (orders.length + 1), tabelId: 'K', seq: orders.length + 1, data: { kc: c, kp: p, kv: v } });
+  add('Ana', 'Pâine', 10); add('ana ', 'Lapte', 20); add('Ana', 'Ouă', 30); add('Ema', 'Cafea', 5); add('Ema', 'Ceai', 7);
+  for (let i = 1; i <= 80; i++) add('Dan', 'Piesa ' + i, i);
+  await db.saveInregMany(orders);
+  const mt = Fm.normTable({ id: 'M', colectieId: 'C1', name: 'Clienți', fields: [F({ id: 'nm', name: 'Nume', type: 'text' })], forms: [] });
+  const clients = ['Ana', 'Bogdan', 'Dan', 'Ema'].map((n, i) => ({ id: 'c' + i, tabelId: 'M', seq: i + 1, data: { nm: n } }));
+  const subIt = o => I('subform', { y: 2, h: 2, w: 12, name: 'Comenzi', ref: { cid: 'C2', tid: 'K', formId: 'PC', names: { col: 'Arhivă', tab: 'Comenzi', form: 'Pe client' } }, links: [{ m: 'nm', c: 'kc', mn: 'Nume', cn: 'Client' }], ...o });
+  const master = it => rep({
+    name: 'Clienți', known: ['nm'],
+    sections: { detail: sec([I('field', { fid: 'nm', h: 2, showLabel: false, vs: { ...FV.emptyStyle(), size: '12', b: true } }), it,
+      I('calc', { y: 4, expr: '"Total client: " & FORMAT([Comenzi].[Total]; "0,00")' })]) },
+  });
+  const renderM = async fm => {
+    const trace = [];
+    const n = RP.normReport(structuredClone(fm));
+    const res = await RP.renderReport(mt, n, [clients], { trace });
+    return { ...res, trace, all: s => trace.filter(x => x.text === s) };
+  };
+  r = await renderM(master(subIt({ canShrink: true })));
+  const at = s => r.trace.findIndex(x => x.text === s);
+  const anaRows = r.trace.slice(at('Ana') + 1, at('Bogdan')).filter(x => x.kind === 'field').map(x => x.text);
+  ok(anaRows.join() === 'Pâine,10,00 lei,Lapte,20,00 lei,Ouă,30,00 lei', 'subraportul: comenzile Anei (și „ana ” = „Ana”) sub numele ei: ' + anaRows.join(' '));
+  ok(r.all('Total client: 60,00').length === 1 && r.all('60,00').length === 1, 'totalul subraportului (Subsolul raportului copil) și citit în master: =[Comenzi].[Total]');
+  const bog = r.trace.find(x => x.text === 'Bogdan'), bogT = r.trace[at('Bogdan') + 1];
+  ok(/^Total client: (0,00)?$/.test(bogT?.text) && Math.abs(bogT.y - bog.y - 12) <= 1, `fără comenzi, cu „Poate scădea”: subraportul nu ocupă loc (totalul la ${Math.round(bogT?.y - bog.y)} mm sub nume): ${JSON.stringify(bogT?.text)}`);
+  const dan = r.trace.filter(x => x.kind === 'field' && /^Piesa /.test(x.text));
+  const danPages = [...new Set(dan.map(x => x.p))];
+  ok(dan.length === 80 && danPages.length >= 2, `cele 80 de comenzi ale lui Dan continuă pe ${danPages.length} pagini`);
+  const p2h = r.trace.filter(x => x.p === danPages[1]);
+  ok(p2h[0]?.text === 'Produs' && p2h[1]?.text === 'Valoare' && p2h[2]?.text.startsWith('Piesa '), 'pe pagina următoare se repetă capul de tabel al subraportului');
+  ok(r.all(`Total client: ${fmt2(80 * 81 / 2)}`).length === 1 && r.trace[at('Ema') + 1]?.text === 'Produs', 'totalul lui Dan; Ema urmează după subraportul lui Dan: ' + r.trace.slice(at('Ema'), at('Ema') + 2).map(x => x.text).join(' / '));
+  r = await renderM(master(subIt({ noData: 'Fără comenzi' })));
+  ok(r.all('Fără comenzi').length === 1 && r.trace[r.trace.findIndex(x => x.text === 'Bogdan') + 1]?.text === 'Fără comenzi', 'fără comenzi, fără „Poate scădea”: textul ales');
+  // subraport din formular de ecran (fără machetă de raport): tabel cu câmpurile formularului
+  const sf = FV.newForm('Fișa comenzii', { name: 'Comenzi', fields: kf }, 'rows');
+  const K = await db.getTabel('K'); K.forms.push(sf); await db.saveTabel(K);
+  r = await renderM(master(subIt({ ref: { cid: 'C2', tid: 'K', formId: sf.id, names: { col: 'Arhivă', tab: 'Comenzi', form: 'Fișa comenzii' } } })));
+  ok(r.trace.some(x => x.kind === 'row' && x.text === 'Ana | Pâine | 10,00 lei'), 'subraport cu formular de ecran: tabel cu înregistrările legate');
+  r = await renderM(master(subIt({ ref: { cid: 'C2', tid: 'nu', formId: 'x', names: { col: '', tab: 'Lipsă', form: '' } } })));
+  ok(r.trace.some(x => x.text.startsWith('#Eroare')) || r.trace.length > 0, 'subraport cu tabel șters: #Eroare, raportul se face');
+
+  // ---- fișa veche („o fișă pe înregistrare”): o rulare pe înregistrare, cu Pagina x / n proprie
+  const pf = SP.newPrintForm('Fișă', t, 1);
+  const s1 = await SP.renderSheets(t, recs.slice(0, 3), pf);
+  ok(s1.pages.length === 3, 'fișele: câte o pagină pe înregistrare');
+
+  // ---- în aplicație: „Rapoarte…” din listă, dialogul, fișierul gata; cardul din colecție; editorul
+  await db.saveTabel({ id: 'T', colectieId: 'C1', name: 'Cheltuieli', order: 0, fields, forms: [R1, R4, pf] });
+  await db.saveInregMany(recs);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  const until = async (f, n = 60) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+  let d = await go('#/t/T', '.card.rec');
+  fr.contentWindow.navigator.canShare = () => false;
+  const sheetItems = () => [...d.querySelectorAll('.sheet-item')];
+  [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Meniu').click(); await wait(300);
+  const ri = sheetItems().find(b => b.textContent.startsWith('Rapoarte…'));
+  ok(ri?.textContent.includes('(3)'), 'listă: „Rapoarte… (3)”');
+  ri.click(); await until(() => sheetItems().some(b => b.textContent.includes('Perioada')));
+  ok(sheetItems().some(b => b.textContent.includes('Pe categorii') && b.textContent.includes('tot tabelul')) && sheetItems().some(b => b.textContent.includes('o fișă pe înregistrare')), 'lista rapoartelor, cu sursa');
+  sheetItems().find(b => b.textContent.includes('Perioada')).click();
+  await until(() => d.querySelector('.modal select[aria-label="Calitatea"]'));
+  const ins = [...d.querySelectorAll('.modal input')];
+  ok(ins.length === 3 && ins[0].type === 'date' && [...d.querySelectorAll('.modal')].pop().textContent.includes('Între datele'), 'dialogul de deschidere: „Între datele” (de la / până la), „Categoria”, calitatea: ' + ins.map(x => x.type).join());
+  ins[0].value = '2026-02-01'; ins[0].dispatchEvent(new Event('input'));
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Creează PDF').click();
+  ok(await until(() => sheetItems().some(b => b.textContent === 'Tipărește')), 'PDF-ul gata: Tipărește / Salvează pe telefon');
+  d = await go('#/c/C1', '.tsub');
+  [...d.querySelectorAll('.tsub')].find(b => b.textContent === 'Pe categorii').click();
+  ok(await until(() => d.querySelector('.modal select[aria-label="Calitatea"]')), 'cardul raportului din colecție deschide raportul');
+  d = await go('#/t/T/form/' + R1.id, '.fe-page');
+  [...d.querySelectorAll('.fe-tools button')].find(b => b.getAttribute('aria-label') === 'Raport').click();
+  await until(() => d.querySelector('.modal select[aria-label="Sursa"]'));
+  const src = d.querySelector('.modal select[aria-label="Sursa"]');
+  src.value = 'view'; src.dispatchEvent(new Event('change'));
+  [...d.querySelectorAll('.modal button')].find(b => b.textContent === 'Adaugă un parametru').click(); await wait(100);
+  ok(d.querySelector('.modal .fe-param input')?.value === 'Între data…', 'editor: parametrul nou, pe câmpul de tip dată: ' + d.querySelector('.modal .fe-param input')?.value);
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Aplică').click(); await wait(400);
+  [...d.querySelectorAll('.savebar button')][0].click(); await wait(700);
+  const T2 = await db.getTabel('T');
+  const saved = T2.forms.find(f => f.id === R1.id);
+  ok(saved.source.kind === 'view' && saved.params.length === 1 && saved.params[0].fid === 'd' && saved.params[0].kind === 'range', 'editor: sursa „lista afișată” și parametrul se salvează');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

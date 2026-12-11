@@ -73,6 +73,10 @@ const SECTIONS = [
     'Din formularul înregistrării: ⋮ → „Fișă PDF (A4)”. Din listă: ⋮ → „Fișe PDF (o fișă pe înregistrare)” pentru toate înregistrările afișate.',
     'Imaginile intră în PDF la mărimea aleasă în Design → câmpul imagine → grupa Imagini.',
     'PDF-ul se poate tipări, trimite (WhatsApp, e-mail…) sau salva pe telefon.',
+    'O machetă poate fi și un raport cu toate înregistrările: în editor, butonul „Raport” alege sursa (tot tabelul, lista afișată acum sau o selecție salvată), paginile cu antetul / subsolul de pagină și parametrii ceruți la deschidere (ex. „Între datele…”, „Categoria…”). Raportul se deschide din listă: ⋮ → „Rapoarte…”, sau din cardul lui din ecranul colecției.',
+    'Raportul se așază pe pagini ca în Access: Antetul raportului o dată, Antetul și Subsolul paginii pe fiecare pagină, Antetul și Subsolul grupei la fiecare grupă, Detaliul pentru fiecare înregistrare, Subsolul raportului la final. În subsoluri, =SUM([Sumă]) sau =COUNT(*) dau totalul grupei sau al raportului, [Grupa] numele grupei, iar ="Pagina " & [Page] & " din " & [Pages] numerotarea.',
+    'Subraportul arată, pentru fiecare înregistrare, înregistrările legate din alt tabel (cu antetul și totalurile raportului lui); dacă nu încape, continuă pe pagina următoare cu capul de tabel repetat. Fără înregistrări legate, se ascunde („Poate scădea”) sau scrie textul ales.',
+    'La deschidere alegi calitatea: Normală sau Înaltă (text mai clar, fișier mai mare).',
   ]],
   ['Parole și amprentă', 'lock', [
     'Câmpul Parolă (criptată) păstrează valorile criptate cu parola principală a colecției, cerută la prima parolă salvată. Fără parola principală, valorile nu se mai pot citi: păstreaz-o în siguranță.',

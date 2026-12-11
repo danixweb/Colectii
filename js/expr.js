@@ -2,6 +2,7 @@
 // Limbajul e cel al câmpurilor calculate (formula.js), plus contextul:
 //   [Câmp]                     câmpul înregistrării curente (în antete: prima înregistrare a domeniului)
 //   [Page], [Pages]            pagina curentă și numărul de pagini (și [Pagina], [Pagini])
+//   [Grupa]                    în raport: valoarea grupei curente, ca în listă (ex. „mar. 2026”, „T1 2026”)
 //   [CurrentRecord], [RecordCount]  în formular: a câta înregistrare din lista din care s-a deschis și câte are lista
 //   [Control]                  valoarea altui control din aceeași machetă
 //   [Subformular].[Control]    o casetă din subsolul unui subformular / subraport (ex. =[Linii].[Total])
@@ -16,7 +17,7 @@ export const isExpr = s => typeof s === 'string' && /^\s*=/.test(s);
 const body = src => String(src ?? '').replace(/^\s*=/, '');
 export const parseExpr = src => parseFormula(body(src));
 
-const VARS = { page: 'page', pagina: 'page', pages: 'pages', pagini: 'pages', currentrecord: 'current', recordcount: 'count' };
+const VARS = { page: 'page', pagina: 'page', pages: 'pages', pagini: 'pages', currentrecord: 'current', recordcount: 'count', grupa: 'group', group: 'group' };
 const findKey = (o, name) => {
   if (!o) return null;
   const n = norm(name).trim();
@@ -106,6 +107,7 @@ export function runningSums() {
 export const EXPR_HELP = [
   { sig: '[Page]', desc: 'Numărul paginii curente', ex: '="Pagina " & [Page]', ins: '[Page]' },
   { sig: '[Pages]', desc: 'Numărul total de pagini', ex: '="Pagina " & [Page] & " din " & [Pages]', ins: '[Pages]' },
+  { sig: '[Grupa]', desc: 'În raport: numele grupei curente (ex. luna, categoria)', ex: '=[Grupa] & ": " & COUNT(*) & " înregistrări"', ins: '[Grupa]' },
   { sig: '[CurrentRecord] / [RecordCount]', desc: 'În formular: a câta înregistrare din listă și câte are lista', ex: '="Înregistrarea " & [CurrentRecord] & " din " & [RecordCount]', ins: '[CurrentRecord]' },
   { sig: 'DATE()', desc: 'Data tipăririi (aceeași pe toate paginile)', ex: '="Tipărit la " & FORMAT(DATE(); "dd.mm.yyyy")', ins: 'DATE()' },
   { sig: 'TIME()', desc: 'Ora tipăririi', ex: '=FORMAT(NOW(); "dd.mm.yyyy hh:nn")', ins: 'TIME()' },

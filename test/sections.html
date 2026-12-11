@@ -89,8 +89,9 @@ try {
   win.location.hash = '#/c/C';
   await until(() => d.querySelector('.tsub[aria-label^="Raport"]'));
   d.querySelector('.tsub[aria-label^="Raport"]').click();
-  await until(() => win.location.hash === '#/t/T/form/P1');
-  ok(win.location.hash === '#/t/T/form/P1', 'atingerea raportului deschide macheta lui');
+  await until(() => d.querySelector('.modal select[aria-label="Calitatea"]'));
+  ok(!!d.querySelector('.modal select[aria-label="Calitatea"]') && [...d.querySelectorAll('.modal')].pop().textContent.includes('o fișă pe înregistrare'), 'atingerea raportului îl deschide (dialogul cu sursa și calitatea; R6)');
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Renunță').click(); await wait(300);
   await wait(800);
   ok(!d.querySelector('#view').textContent.includes('A apărut o eroare'), 'macheta veche se deschide în editor fără erori');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }

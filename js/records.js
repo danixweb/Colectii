@@ -23,6 +23,7 @@ import { loadSubs, subFields, subform, linkValues, syncLinks, recHash } from './
 import { chosenForm, chooseForm, layoutForm, screenForms, normForm, recordGrid, sectionEl, staticItem, fillCalcs, fieldDisplay } from './formview.js';
 import { linkedSubform, relinkChildren, orphanNote, subName } from './subformview.js';
 import { evalExpr } from './expr.js';
+import { isReport } from './sections.js';
 import { fromView, fromIds, putSelection, dropSelection } from './selections.js';
 
 // Textul adăugat la confirmarea ștergerii: câte înregistrări din subtabele se șterg odată cu ele.
@@ -61,6 +62,7 @@ function opsFor(f) {
 // Rândurile listei, în ordinea afișată (căutare → filtre → tab → sortare → grupare; vezi rows.js).
 export const computeView = (t, recs, vs) => view(t, recs, vs, { findField: id => findSortField(t, id) });
 export const computeRows = (t, recs, vs) => computeView(t, recs, vs).rows;
+const reportCount = t => (t.forms || []).filter(isReport).length;
 
 function filterLabel(t, fl) {
   const f = t.fields.find(x => x.id === fl.fid);
@@ -276,6 +278,7 @@ export async function screenLista(ctx, el, tid) {
           { label: 'Selecții salvate…' + ((t.selections || []).length ? ` (${t.selections.length})` : ''), icon: 'filter', run: selectionsSheet },
           { label: 'Grafice…' + ((t.charts || []).length ? ` (${t.charts.length})` : ''), icon: 'chart', run: () => go(`#/t/${tid}/grafice`) },
           { label: 'Grafic din lista afișată…' + filtered(), icon: 'chart', run: async () => (await import('./chartscreen.js')).quickChart(t) },
+          { label: 'Rapoarte…' + (reportCount(t) ? ` (${reportCount(t)})` : ''), icon: 'report', run: async () => (await import('./reportui.js')).reportsMenu(t, { recs: cache.records, viewRows: current() }) },
           { label: 'Partajează ca text (WhatsApp)' + filtered(), icon: 'share', run: needRows(rows => ex.shareList(t, rows, desc())) },
           { label: 'Export Excel (.xlsx)' + filtered(), icon: 'download', run: needRows(rows => ex.exportXlsx(t, rows)) },
           { label: 'Export CSV' + filtered(), icon: 'download', run: needRows(rows => ex.exportCsv(t, rows)) },
