@@ -1,4 +1,16 @@
-# Unde am rămas (11.12.2026, după Etapa 3)
+# Unde am rămas (11.12.2026, după R11 G5)
+
+## De unde continuăm mâine
+
+- **Începem cu G6 – Grafice din mai multe tabele** (vezi „Faza G6” în [plan-r11.md](plan-r11.md)). Comanda: „continuă cu G6”.
+  - G6.1: câmpurile înregistrării principale în graficul unui subtabel (ex. graficul pe Linii, grupat după „Client” sau „Data” din Facturi);
+  - G6.2: câmpurile din tabelul legat prin „valori din alt tabel” (ex. Cheltuieli grupate după „Tip” din Furnizori);
+  - G6.3: măsuri din subtabel pe tabelul principal, oferite în expert ca „Graficul pe Linii, grupat după câmpuri din Facturi”;
+  - G6.4: atingerea unei bare deschide înregistrările; tabel legat șters sau redenumit → o notă, nu o eroare; aceleași câmpuri în graficele din rapoarte (R10);
+  - testul nou: `test/charts-multi.html`; eventual un modul nou `js/chartfields.js`.
+- **Apoi G7** (Web Worker) numai dacă măsurătorile o cer; deocamdată nu e nevoie.
+- **Apoi verificarea pe telefon** a Etapei 3 și a lui R11.
+- **Întrebări rămase deschise:** cele două texte „Nume” suprapuse din raportul tău (de lămurit cu o captură); al doilea filtru comun al panoului (§5 din plan-r11.md).
 
 ## Stare
 
@@ -14,9 +26,9 @@
   - C1: corectura „nullnullnull”;
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
-- **R11 nu s-a făcut**, intenționat („pregătit pentru mai târziu”).
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (51 de pagini).
-- **`sw.js` CACHE:** `colectii-v56`.
+- **R11 e în lucru:** G0–G5 sunt gata, la fel corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice). Totul e trimis în GitHub (`main` = `2220f38`). Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (53 de pagini, 1283 de verificări).
+- **`sw.js` CACHE:** `colectii-v62`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează
