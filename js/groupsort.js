@@ -93,8 +93,9 @@ export function addTotal(fm, t, li, tot) {
   const out = [];
   const place = (sec, it) => { it.y = freeY(sec.items, it.x, it.w, it.h); sec.items.push(it); out.push(it); return it; };
   const vs = b => ({ ...emptyStyle(), align: 'right', b });
-  let grandName = null;
-  if (tot.grand || tot.pct) {
+  // procentul fără total general nou: se folosește totalul general existent cu aceeași expresie
+  let grandName = !tot.grand && tot.pct ? fm.sections.reportFooter.items.find(i => i.kind === 'calc' && i.name && i.expr === expr)?.name || null : null;
+  if (tot.grand || (tot.pct && !grandName)) {
     const rf = fm.sections.reportFooter;
     rf.visible = true;
     if (!rf.items.length) place(rf, newItem('text', { text: 'Total general', x: 0, w: Math.max(2, Math.round(fm.cols / 3)), h: 1, showLabel: false, vs: { ...emptyStyle(), b: true } }));

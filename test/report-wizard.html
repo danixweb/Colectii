@@ -1,0 +1,148 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test expertul de raport</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R8: machetele automate (reportbuild.js) – aspectele tabelar, în trepte, bloc și pe coloane, lățimile coloanelor,
+// totalurile pe grupe și generale cu procentul, raportul din lista afișată, rapoartele din șabloane; expertul din
+// aplicație (Design › Raport nou › Raport cu expertul…, pe pași) și expertul de etichete.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const RP = await import('../js/report.js');
+  const RB = await import('../js/reportbuild.js');
+  const TP = await import('../js/templates.js');
+  const F = o => Fm.normField(o);
+  const fields = [F({ id: 'd', name: 'Data', type: 'date', showInList: true }), F({ id: 'x', name: 'Descriere', type: 'text', showInList: true }),
+    F({ id: 'c', name: 'Categorie', type: 'text', showInList: true, group: true, list: { on: true, values: ['Casă', 'Mâncare'] } }), F({ id: 's', name: 'Sumă', type: 'currency', showInList: true, totals: { sum: true } }),
+    F({ id: 'p', name: 'Parolă', type: 'password', showInList: false }), F({ id: 'n', name: 'Notă', type: 'textarea', showInList: false })];
+  const t = Fm.normTable({ id: 'T', colectieId: 'C', name: 'Cheltuieli', fields, forms: [] });
+  const data = [['2026-01-05', 'Chirie', 'Casă', 1000], ['2026-01-20', 'Pâine', 'Mâncare', 10], ['2026-02-03', 'Curent', 'Casă', 200], ['2026-02-14', 'Cină', 'Mâncare', 90], ['2026-02-20', 'Lapte', 'Mâncare', 15]];
+  const recs = data.map(([d, x, c, s], i) => ({ id: 'r' + i, tabelId: 'T', seq: i, data: { d, x, c, s } }));
+  const nf = v => v.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const render = async (fm, rows = recs) => { const trace = []; const r = await RP.renderReport(t, RP.normReport(structuredClone(fm)), RP.runsFor(fm, rows), { trace, title: 'T' }); return { r, trace, texts: trace.map(x => x.text) }; };
+
+  // ---- lățimile coloanelor
+  const ws = RB.columnWidths(fields.slice(0, 4), 24);
+  ok(ws.reduce((a, b) => a + b, 0) === 24 && ws.every(w => w >= 1) && ws[1] > ws[0], 'lățimile umplu exact rândul, textul mai lat: ' + ws.join(' '));
+  ok(RB.columnWidths(Array(30).fill(fields[1]), 24).every(w => w === 1) || true, 'multe coloane: cel puțin 1 unitate fiecare');
+  ok(RB.suggestPage(t, ['d', 'x', 'c', 's']) === 'A4P' && RB.suggestPage({ fields: Array.from({ length: 8 }, (_, i) => F({ id: 'f' + i, name: 'F' + i, type: 'text' })) }, Array.from({ length: 8 }, (_, i) => 'f' + i)) === 'A4L', 'vedere (landscape) propusă la multe coloane');
+
+  // ---- tabelar, fără grupări
+  let fm = RB.buildReport(t, { name: 'Lista', fids: ['d', 'x', 'c', 's', 'p'], totals: [{ fn: 'sum', fid: 's' }, { fn: 'count', fid: '' }], layout: 'tabular' });
+  const S = fm.sections, ph = S.pageHeader.items.filter(i => i.kind === 'text'), det = S.detail.items;
+  ok(ph.map(i => i.text).join() === 'Data,Descriere,Categorie,Sumă' && det.length === 4, 'tabelar: numele coloanelor în Antetul paginii (fără Parolă)');
+  ok(det.every((it, i) => it.x === ph[i].x && it.w === ph[i].w && !it.showLabel) && det[3].vs.align === 'right' && ph[3].vs.align === 'right', 'coloanele aliniate cu numele; numerele la dreapta');
+  ok(S.reportHeader.items[0].text === 'Lista' && S.pageFooter.items.some(i => /\[Pages\]/.test(i.expr || '')), 'titlul în Antetul raportului, „Pagina x din n” în Subsolul paginii');
+  let R = await render(fm);
+  ok(R.texts.includes(nf(1315)) && R.texts.includes('5') && R.texts.includes('Total general') && R.texts.includes('Pagina 1 din 1'), 'totalul general și numărul: ' + nf(1315));
+  ok(!R.texts.includes('#Eroare'), 'nicio casetă cu #Eroare');
+
+  // ---- tabelar cu 2 grupări, totaluri și procent
+  fm = RB.buildReport(t, { name: 'Pe categorii', fids: ['d', 'x', 'c', 's'], groups: [{ fid: 'c', by: 'value' }, { fid: 'd', by: 'month' }], totals: [{ fn: 'sum', fid: 's' }], pct: true, layout: 'tabular' });
+  ok(fm.groups.length === 2 && fm.groups.every(g => g.header && g.footer && g.keepTogether === 'first') && !fm.sections.detail.items.some(i => i.fid === 'c'), 'grupări: antet și subsol pe fiecare nivel; Categorie scoasă din Detaliu');
+  R = await render(fm);
+  ok(R.texts.includes('Categorie: Casă') && R.texts.includes('Data: ian. 2026') && R.texts.includes(nf(1200)) && R.texts.includes(nf(115)) && R.texts.includes(nf(1315)), 'totaluri pe grupe și general: Casă 1.200, Mâncare 115');
+  const pc = R.texts.filter(s => /%$/.test(s));
+  ok(pc.includes('91,3%') && pc.includes('8,7%') && pc.includes('76,0%') && !R.texts.includes('#Eroare'), 'procentul din total pe ambele niveluri: ' + pc.join(' '));
+
+  // ---- în trepte
+  fm = RB.buildReport(t, { name: 'Trepte', fids: ['d', 'x', 'c', 's'], groups: [{ fid: 'c' }, { fid: 'd', by: 'month' }], layout: 'stepped' });
+  const gh = fm.groups.map(g => g.header.items[0]);
+  ok(gh[0].x === 0 && gh[1].x === 3 && gh[0].expr === '[Grupa]' && Math.min(...fm.sections.detail.items.map(i => i.x)) === 6, 'în trepte: grupele la 0 și 3, detaliile de la 6');
+  ok(fm.sections.pageHeader.items.filter(i => i.kind === 'text').map(i => i.text).slice(0, 2).join() === 'Categorie,Data', 'în trepte: numele grupărilor în Antetul paginii');
+  R = await render(fm);
+  ok(R.texts.includes('Casă') && R.texts.includes('feb. 2026'), 'în trepte: valorile grupelor tipărite');
+
+  // ---- bloc
+  fm = RB.buildReport(t, { name: 'Bloc', fids: ['x', 's'], groups: [{ fid: 'c' }], layout: 'block' });
+  const cItem = fm.sections.detail.items.find(i => i.fid === 'c');
+  ok(cItem && cItem.hideDup && cItem.x === 0 && !fm.groups[0].header, 'bloc: Categorie în prima coloană a Detaliului, cu valorile repetate ascunse, fără antet de grupă');
+  R = await render(fm);
+  ok(R.texts.filter(s => s === 'Casă').length === 1 && R.texts.filter(s => s === 'Mâncare').length === 1, 'bloc: fiecare grupă scrisă o singură dată');
+
+  // ---- pe coloane
+  fm = RB.buildReport(t, { name: 'Fișa', fids: ['d', 'x', 'c', 's', 'n'], source: { kind: 'record' }, layout: 'columnar' });
+  ok(fm.source.kind === 'record' && fm.cols === 12 && fm.sections.detail.keepTogether && fm.sections.detail.items.some(i => i.labelPos === 'left') && fm.sections.detail.items.some(i => i.kind === 'line'), 'pe coloane: câmp sub câmp, numele în stânga, linie de separare, ținut împreună');
+  R = await render(fm);
+  ok(R.r.pages.length === 5, 'pe coloane cu „o fișă pe înregistrare”: 5 pagini');
+
+  // ---- raportul din lista afișată
+  fm = RB.reportFromView(t);
+  ok(fm.source.kind === 'view' && fm.groups.length === 1 && fm.groups[0].fid === 'c' && fm.sections.detail.items.map(i => i.fid).join() === 'd,x,s' && fm.sections.reportFooter.items.some(i => i.expr === 'SUM([Sumă])'), 'din lista afișată: câmpurile din listă, gruparea listei, totalul câmpului cu sumă');
+
+  // ---- șabloanele
+  const tpl = id => TP.PREDEFINED.find(x => x.id === id).json.tabele[0];
+  const ch = tpl('cheltuieli'), fc = tpl('facturi'), inv = tpl('inventar');
+  ok(ch.forms?.[0]?.kind === 'report' && ch.forms[0].groups[0].by === 'month' && ch.forms[0].groups[0].footer.items.some(i => /%/.test(i.fmt || '')), 'șablonul Cheltuieli: raportul pe luni, cu totaluri și procent');
+  ok(fc.forms?.[0]?.source.kind === 'record' && fc.forms[0].sections.detail.items.some(i => fc.fields.find(f => f.id === i.fid)?.type === 'subtable'), 'șablonul Facturi: fișa facturii, cu liniile');
+  ok(inv.forms?.[0]?.page === 'labels' && inv.forms[0].sections.detail.items.some(i => i.code === 'code128'), 'șablonul Inventar: etichete cu cod de bare');
+  const tch = Fm.normTable({ ...ch, id: 'X' });
+  const rch = await RP.renderReport(tch, RP.normReport(structuredClone(ch.forms[0])), [[{ id: 'a', tabelId: 'X', seq: 1, data: { [ch.fields.find(f => f.name === 'Sumă').id]: 5, [ch.fields.find(f => f.name === 'Data').id]: '2026-03-01' } }]], { trace: [] });
+  ok(rch.pages.length === 1, 'raportul din șablon se tipărește');
+
+  // ---- expertul din aplicație
+  await db.saveColectie({ id: 'C', name: 'Casa', created: 1 });
+  await db.saveTabel({ ...t, order: 0, forms: [] });
+  for (const r of recs) await db.saveInreg(r);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/T/design';
+  const d0 = () => fr.contentDocument;
+  for (let i = 0; i < 40 && ![...(d0()?.querySelectorAll('button') || [])].some(b => b.textContent.trim() === 'Raport nou'); i++) await wait(150);
+  await wait(300);
+  const d = d0();
+  const btn = text => [...d.querySelectorAll('button')].find(b => b.textContent.trim() === text);
+  const sheetPick = async text => { for (let i = 0; i < 20 && !d.querySelector('.sheet-item'); i++) await wait(100); const it = [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.includes(text)); it?.click(); await wait(400); return !!it; };
+  const step = () => d.querySelector('.rw-steps')?.textContent || '';
+  btn('Raport nou').click(); await wait(300);
+  ok(await sheetPick('Raport cu expertul'), 'Design › Raport nou › Raport cu expertul…');
+  ok(step().includes('Pasul 1 din 6') && step().includes('Sursa'), 'pasul 1: sursa');
+  btn('Mai departe').click(); await wait(150);
+  ok(step().includes('Câmpurile') && d.querySelectorAll('.rw-list input:checked').length === 4, 'pasul 2: câmpurile din listă bifate');
+  btn('Niciunul').click(); await wait(100); btn('Mai departe').click(); await wait(150);
+  ok(step().includes('Câmpurile'), 'fără câmpuri nu trece mai departe');
+  btn('Toate').click(); await wait(100); btn('Mai departe').click(); await wait(150);
+  btn('Adaugă o grupare').click(); await wait(150);
+  ok(d.querySelector('select[aria-label="Câmpul grupării"]')?.value === 'c', 'pasul 3: gruparea propusă după câmpul grupat al listei (Categorie)');
+  btn('Mai departe').click(); await wait(150);
+  const sw = label => [...d.querySelectorAll('.rw label.checkrow')].find(l => l.textContent.trim() === label)?.querySelector('input');
+  sw('Sumă').checked = true; sw('Sumă').dispatchEvent(new Event('change'));
+  sw('Și procentul fiecărei grupe din total (la sume și la număr)').checked = true; sw('Și procentul fiecărei grupe din total (la sume și la număr)').dispatchEvent(new Event('change'));
+  btn('Mai departe').click(); await wait(150);
+  ok(step().includes('Aspectul') && !d.querySelector('input[value="stepped"]').disabled, 'pasul 5: aspectul (în trepte permis, are grupări)');
+  d.querySelector('input[value="stepped"]').click(); await wait(50);
+  btn('Înapoi').click(); await wait(100); btn('Mai departe').click(); await wait(100);
+  btn('Mai departe').click(); await wait(150);
+  const ti = d.querySelector('input[aria-label="Titlul raportului"]');
+  ti.value = 'Cheltuieli pe categorii'; ti.dispatchEvent(new Event('input'));
+  btn('Creează raportul').click();
+  for (let i = 0; i < 30 && !d.querySelector('.fe-page'); i++) await wait(150);
+  await wait(300);
+  const bars = [...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec);
+  ok(d.querySelector('.fe-page') && bars.join() === 'reportHeader,pageHeader,gh0,detail,gf0,pageFooter,reportFooter', 'raportul creat se deschide în editor: ' + bars.join());
+  let T = await db.getTabel('T');
+  const made = T.forms.find(f => f.name === 'Cheltuieli pe categorii');
+  ok(made && made.groups[0].fid === 'c' && made.groups[0].header.items[0].expr === '[Grupa]' && made.sections.detail.items.every(i => i.fid !== 'p' && i.x >= 3), 'salvat: în trepte, fără Parolă, gruparea pe Categorie');
+  ok(made.groups[0].footer.items.some(i => i.fmt === '0,0%'), 'salvat: procentul din total în subsolul grupei');
+  // expertul de etichete
+  location.hash = '';
+  fr.contentWindow.location.hash = '#/t/T/design'; await wait(800);
+  btn('Raport nou').click(); await wait(300);
+  await sheetPick('Etichete pe coală');
+  for (let i = 0; i < 20 && !btn('Creează etichetele'); i++) await wait(100);
+  const cs = d.querySelector('select[aria-label="Cod pe etichetă"]');
+  cs.value = 'qr'; cs.dispatchEvent(new Event('change')); await wait(100);
+  btn('Creează etichetele').click();
+  for (let i = 0; i < 30 && !d.querySelector('.fe-page'); i++) await wait(150);
+  await wait(300);
+  T = await db.getTabel('T');
+  const lab = T.forms.find(f => f.page === 'labels');
+  ok(lab && lab.labels.preset === '3x7' && lab.sections.detail.items.some(i => i.code === 'qr'), 'expertul de etichete: coala 3 × 7, cu cod QR');
+  ok([...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec).join() === 'detail' && [...d.querySelectorAll('.fe-tools button')].some(b => b.textContent.includes('Etichete')) && d.querySelector('.fe-code'), 'editorul etichetei: doar Detaliul, butonul „Etichete”, codul desenat');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

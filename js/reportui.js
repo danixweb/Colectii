@@ -2,7 +2,7 @@
 // „Fișă PDF” din formular. Dialogul de deschidere cere parametrii („Între datele…”, „Categoria…”) și calitatea,
 // apoi fișierul PDF gata se poate tipări, trimite sau salva.
 import * as db from './db.js';
-import { h, sheet, modal, toast, fieldRow, confirmBox } from './ui.js';
+import { h, sheet, modal, toast, fieldRow, confirmBox, switchEl } from './ui.js';
 import { go } from './nav.js';
 import { isReport, migrateForm } from './sections.js';
 import { normTable, ftype } from './fields.js';
@@ -10,6 +10,9 @@ import { safeFileName } from './format.js';
 import { computeView } from './records.js'; // cu sortarea pe câmpurile din alt tabel, ca lista
 import { viewState } from './state.js';
 import { normReport, renderReport, sourceRows, sourceLabel, applyParams, paramTexts, runsFor, QUALITY, PAGES, MANY_PAGES } from './report.js';
+import { labelGeom, labelName } from './labels.js';
+
+export const pageLabel = fm => (fm.page === 'labels' ? labelName(fm) : PAGES[fm.page]?.[2] || 'A4');
 
 const QKEY = 'colectii.reportQuality';
 const quality = () => { try { return localStorage.getItem(QKEY) === 'high' ? 'high' : 'normal'; } catch { return 'normal'; } };
@@ -20,12 +23,23 @@ export const reportsOf = t => (t.forms || []).filter(isReport).map(migrateForm);
 export async function reportsMenu(t, o) {
   const reps = reportsOf(t);
   const it = await sheet('Rapoarte', [
-    ...reps.map(fm => ({ label: fm.name, sub: `${sourceLabel(t, fm)} · ${PAGES[fm.page]?.[2] || 'A4'}`, icon: 'report', value: fm })),
-    !reps.length ? { label: 'Tabelul nu are rapoarte', sub: 'le creezi în Design → Machete de tipărire', icon: 'design', value: 'design' } : null,
+    ...reps.map(fm => ({ label: fm.name, sub: `${sourceLabel(t, fm)} · ${pageLabel(fm)}`, icon: 'report', value: fm })),
+    { label: 'Raport din lista afișată', sub: 'Tabelar, cu coloanele, gruparea și ordinea listei', icon: 'table', value: 'view' },
+    { label: 'Raport nou cu expertul…', icon: 'plus', value: 'wizard' },
+    { label: 'Etichete noi…', icon: 'grid', value: 'labels' },
     reps.length ? { label: 'Rapoartele în Design…', icon: 'design', value: 'design' } : null,
   ].filter(Boolean));
   if (!it) return;
   if (it.value === 'design') return go(`#/t/${t.id}/design`);
+  if (it.value === 'view') {
+    const { reportFromView } = await import('./reportbuild.js');
+    return runReport(t, reportFromView(t), o);
+  }
+  if (it.value === 'wizard' || it.value === 'labels') {
+    const W = await import('./reportwizard.js');
+    const fm = await (it.value === 'wizard' ? W.reportWizard(t) : W.labelsWizard(t));
+    return fm ? runReport(t, fm, o) : undefined;
+  }
   return runReport(t, it.value, o);
 }
 
@@ -34,6 +48,14 @@ async function askOptions(t, fm) {
   const vals = {};
   let q = quality();
   const inputs = [];
+  const lab = fm.page === 'labels' ? { startAt: 1, copies: labelGeom(fm).copies, outline: false } : null;
+  if (lab) {
+    const L = labelGeom(fm);
+    inputs.push(
+      fieldRow(`Începe de la eticheta nr. (1–${L.per}; pentru coli folosite parțial)`, h('input', { type: 'number', min: 1, max: L.per, value: 1, inputmode: 'numeric', 'aria-label': 'Începe de la eticheta nr.', oninput: e => { lab.startAt = +e.target.value || 1; } })),
+      fieldRow('Copii pentru fiecare înregistrare', h('input', { type: 'number', min: 1, max: 99, value: lab.copies, inputmode: 'numeric', 'aria-label': 'Copii pentru fiecare înregistrare', oninput: e => { lab.copies = +e.target.value || 1; } })),
+      h('label', { class: 'checkrow' }, switchEl(false, v => { lab.outline = v; }), h('span', {}, 'Contururile etichetelor (pagina de probă, pe hârtie obișnuită)')));
+  }
   for (const p of fm.params || []) {
     const f = t.fields.find(x => x.id === p.fid);
     if (!f) continue;
@@ -62,15 +84,16 @@ async function askOptions(t, fm) {
   });
   if (!ok) return null;
   try { localStorage.setItem(QKEY, q); } catch { /* nu contează */ }
-  return { vals, q };
+  return { vals, q, ...(lab || {}) };
 }
 
 // Paginile raportului (fără dialog): pentru previzualizarea din editor și pentru teste.
-export async function reportPages(t, fm0, { recs, viewRows = null, vals = {}, q = 'normal', title } = {}) {
+export async function reportPages(t, fm0, { recs, viewRows = null, vals = {}, q = 'normal', title, startAt, copies, outline } = {}) {
   const fm = normReport(structuredClone(fm0));
   const rows = applyParams(t, fm, sourceRows(t, fm, recs, viewRows), vals);
   return renderReport(t, fm, runsFor(fm, rows), {
-    title: title || `${t.name} · ${fm.name}`, px: QUALITY[q]?.[0], params: paramTexts(t, fm, vals), rowColors: fm.source?.kind === 'record',
+    title: title || `${t.name} · ${fm.name}`, px: QUALITY[q]?.[0], params: paramTexts(t, fm, vals), rowColors: fm.source?.kind === 'record' && fm.page !== 'labels',
+    startAt, copies, outline,
     confirmMany: n => confirmBox(`Raportul are ${n} de pagini (peste ${MANY_PAGES}). Crearea poate dura și fișierul va fi mare. Continui?`, 'Continuă'),
   });
 }
@@ -81,9 +104,9 @@ export async function runReport(t, fm0, { recs, viewRows = null } = {}) {
   const opt = await askOptions(t, fm);
   if (!opt) return;
   const rows = applyParams(t, normReport(structuredClone(fm)), sourceRows(t, fm, recs, viewRows), opt.vals);
-  if (fm.source?.kind === 'record' && !rows.length) return toast('Nicio înregistrare pentru raport', 'err');
-  toast(fm.source?.kind === 'record' ? `Se creează ${rows.length === 1 ? 'fișa' : rows.length + ' fișe'}…` : 'Se creează raportul…');
-  const r = await reportPages(t, fm, { recs, viewRows, vals: opt.vals, q: opt.q });
+  if ((fm.source?.kind === 'record' || fm.page === 'labels') && !rows.length && !opt.outline) return toast('Nicio înregistrare pentru raport', 'err');
+  toast(fm.page === 'labels' ? 'Se creează etichetele…' : fm.source?.kind === 'record' ? `Se creează ${rows.length === 1 ? 'fișa' : rows.length + ' fișe'}…` : 'Se creează raportul…');
+  const r = await reportPages(t, fm, { recs, viewRows, vals: opt.vals, q: opt.q, startAt: opt.startAt, copies: opt.copies, outline: opt.outline });
   if (!r) return;
   const { buildPdf } = await import('./pdf.js');
   const { deliverFile } = await import('./export.js');

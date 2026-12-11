@@ -61,7 +61,7 @@ try {
     return fr.contentDocument;
   };
   let d = await go('#/t/M/design', '.forms');
-  ok(d.querySelector('.forms').textContent.includes('Machete de tipărire') && d.querySelector('.forms').textContent.includes('A4 portret'), 'design: grupa machetelor de tipărire');
+  ok(d.querySelector('.forms').textContent.includes('Rapoarte și machete de tipărire') && d.querySelector('.forms').textContent.includes('A4 portret'), 'design: grupa machetelor de tipărire');
   d = await go('#/t/M/form/' + pf.id, '.fe-page');
   ok(d.querySelectorAll('.fe-page .fe-item').length === 4 && d.querySelector('.fe-ruler span')?.textContent === '0', 'editor: pagina A4 cu rigla și elementele');
   const w0 = d.querySelector('.fe-page').getBoundingClientRect().width;

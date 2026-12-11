@@ -69,7 +69,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const collapsed = new Set();
   const subNames = {};     // numele subformularelor -> numele controalelor lor (pentru verificarea expresiilor)
   const undo = [], redo = [];
-  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'groups', 'sorts', 'source', 'pageHF', 'params'] : ['view'])];
+  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'labels', 'groups', 'sorts', 'source', 'pageHF', 'params'] : ['view'])];
   const snap0 = () => JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, fm[k]])));
   let last = snap0();
   const changed = () => { const s = snap0(); if (s !== last) { undo.push(last); redo.length = 0; last = s; } draw(); };
@@ -94,7 +94,8 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const fieldOf = id => t.fields.find(f => f.id === id);
   const step = () => (fm.snap ? 1 : 0.25);
   const snapV = v => Math.round(v / step()) * step();
-  const secs = () => sectionList(fm);
+  const isLabels = () => isPrint && fm.page === 'labels';
+  const secs = () => (isLabels() ? sectionList(fm).filter(x => x.key === 'detail') : sectionList(fm)); // eticheta: doar Detaliul
   const secOf = key => secs().find(x => x.key === key) || null;
   const locate = id => { for (const x of secs()) { const it = x.s.items.find(i => i.id === id); if (it) return { it, x }; } return null; };
   const allItems = () => secs().flatMap(x => x.s.items);
@@ -116,7 +117,8 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       tbtn('check', 'Selectează mai multe', () => { multi = !multi; if (!multi && sel.length > 1) sel = sel.slice(-1); draw(); }, multi),
       clip ? tbtn('copy', 'Lipește', paste) : null,
       isPrint ? tbtn('report', 'Raport', reportDialog) : null,
-      isPrint ? tbtn('sort', 'Sortare și grupare', groupSort) : null,
+      isPrint && !isLabels() ? tbtn('sort', 'Sortare și grupare', groupSort) : null,
+      isLabels() ? tbtn('grid', 'Etichete', labelsSetup) : null,
       tbtn('grid', 'Grilă', gridDialog),
       tbtn('form', 'Generează', regenerate),
       tbtn('minus', 'Micșorează', () => { zoom = Math.max(0.6, +(zoom - 0.2).toFixed(1)); draw(); }),
@@ -139,7 +141,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   // ---- geometria: ecran (px pe lățimea de referință) sau pagina A4 la scară (mm -> px)
   function geom() {
     if (isPrint) {
-      const G = pageGeom(fm), k = (REF_W * zoom) / 210;
+      const G = pageGeom(fm), k = (REF_W * zoom) / (G.labels ? G.pw : 210); // eticheta: pe toată lățimea
       return { G, k, cw: G.colMm * k, rh: G.rowMm * k, scale: 0.3528 * k, fsize: 10 * 0.3528 * k, W: G.cw * k, left: G.m * k, pageW: G.pw * k };
     }
     const W = REF_W * zoom;
@@ -150,6 +152,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     const b = bottom(x.s.items);
     if (x.s.h != null) return Math.max(x.s.h, b);
     if (x.key === 'detail') {
+      if (isLabels()) { const G = pageGeom(fm); return Math.max(b, G.ch / G.rowMm); }
       if (!isPrint) return fm.sections.header?.visible || fm.sections.footer?.visible ? Math.max(b + 3, 6) : Math.max(b + 6, 20);
       if (fm.source?.kind === 'record') { const G = pageGeom(fm), per = G.ch / G.rowMm; return Math.max(1, Math.ceil((b + 1e-9) / per)) * per; }
       return Math.max(b + 2, 4);
@@ -274,6 +277,13 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       case 'subform': if (it.showLabel !== false && it.text) box.append(lab(it.text)); box.append(h('div', { class: 'fe-val fe-sub' }, icon('table'), h('span', {}, linkLabel(it)))); break;
       case 'chart': box.append(h('div', { class: 'fe-val fe-sub' }, icon('chart'), h('span', {}, itemLabel(it)))); break;
       default: box.append(h('div', { class: 'fe-hr' }));
+    }
+    if (it.code && (it.kind === 'field' || it.kind === 'calc')) { // codul de bare / QR desenat cu valoarea de probă
+      const w = Math.max(8, Math.round(it.w * g.cw)), hh = Math.max(8, Math.round(it.h * g.rh));
+      const c = h('canvas', { class: 'fe-code', width: w * 2, height: hh * 2, style: `width:${w}px;height:${hh}px` });
+      const text = val.textContent && !/^=/.test(val.textContent) && !(f && val.textContent === TYPES[f.type]?.label) ? val.textContent : '12345678';
+      import('./barcode.js').then(B => { const cg = c.getContext('2d'); if (!B.drawCode(cg, it.code, text, 0, 0, c.width, c.height)) { cg.fillStyle = '#b42318'; cg.font = '20px sans-serif'; cg.fillText('#Cod', 4, 24); } });
+      box.replaceChildren(c);
     }
     styleCell(box, it, g.scale);
     const handle = h('div', { class: 'fe-h', 'aria-label': 'Redimensionează' });
@@ -487,6 +497,9 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         }, l)))) : null,
         fmtOK ? fieldRow('Formatul (număr / dată)', h('input', { type: 'text', list: 'fe-fmts', value: it.fmt || '', placeholder: 'ca în câmp', onchange: e => { it.fmt = e.target.value.trim(); changed(); } }),
           h('datalist', { id: 'fe-fmts' }, FMT_PRESETS.map(p => h('option', { value: p })))) : null,
+        isPrint && (it.kind === 'field' || it.kind === 'calc') ? fieldRow('Afișează ca', h('div', { class: 'seg' }, [['', 'Text'], ['code128', 'Cod de bare'], ['qr', 'Cod QR']].map(([k, l]) => h('button', {
+          type: 'button', class: (it.code || '') === k ? 'on' : '', onclick: () => { it.code = k; if (k && it.kind === 'field') it.showLabel = false; changed(); },
+        }, l)))) : null,
         it.kind === 'image' ? fieldRow('Încadrarea', h('div', { class: 'seg' }, [['contain', 'Întreagă'], ['cover', 'Umple caseta']].map(([k, l]) => h('button', {
           type: 'button', class: (it.fit || 'contain') === k ? 'on' : '', onclick: () => { it.fit = k; changed(); },
         }, l)))) : null,
@@ -878,6 +891,14 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     draw();
   }
 
+  async function labelsSetup() {
+    const { labelsDialog } = await import('./labels.js');
+    const l = await labelsDialog(fm.labels);
+    if (!l) return;
+    fm.labels = l;
+    changed();
+  }
+
   async function gridDialog() {
     let cols = fm.cols, rowH = fm.rowH, snap = fm.snap, page = fm.page, margins = fm.margins, view = fm.view;
     const ok = await modal({
@@ -885,7 +906,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       body: h('div', { class: 'stack' },
         !isPrint ? fieldRow('Vizualizarea', h('select', { onchange: e => { view = e.target.value; } },
           [['single', 'O înregistrare pe ecran'], ['continuous', 'Formular continuu (Detaliul se repetă în listă)']].map(([k, l]) => h('option', { value: k, selected: k === view }, l)))) : null,
-        isPrint ? fieldRow('Pagina', h('select', { onchange: e => { page = e.target.value; } }, Object.entries(PAGES).map(([k, v]) => h('option', { value: k, selected: k === page }, v[2])))) : null,
+        isPrint ? fieldRow('Pagina', h('select', { onchange: e => { page = e.target.value; } }, [...Object.entries(PAGES).map(([k, v]) => h('option', { value: k, selected: k === page }, v[2])), h('option', { value: 'labels', selected: page === 'labels' }, 'Etichete pe coală A4')])) : null,
         isPrint ? fieldRow('Marginile', h('select', { onchange: e => { margins = +e.target.value; } }, [8, 10, 12, 15, 20, 25].map(m => h('option', { value: m, selected: m === +margins }, m + ' mm')))) : null,
         fieldRow('Coloane', h('select', { onchange: e => { cols = +e.target.value; } }, [4, 6, 8, 12, 16, 24].map(c => h('option', { value: c, selected: c === cols }, String(c))))),
         fieldRow('Înălțimea unui rând', h('select', { onchange: e => { rowH = +e.target.value; } }, (isPrint ? ROW_MM : STEPS).map(c => h('option', { value: c, selected: c === rowH }, c + (isPrint ? ' mm' : ' px'))))),
@@ -905,6 +926,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       for (const x of secs()) if (x.s.h != null) x.s.h = q(x.s.h);
     }
     Object.assign(fm, { cols, rowH, snap }, isPrint ? { page, margins } : { view });
+    if (page === 'labels' && !fm.labels) fm.labels = { preset: '3x7', pad: 2, order: 'rows', copies: 1 };
     if (snap) for (const it of items) { for (const k of ['x', 'y']) it[k] = Math.round(it[k]); for (const k of ['w', 'h']) it[k] = Math.max(1, Math.round(it[k])); it.w = Math.min(it.w, cols - it.x); }
     changed();
   }

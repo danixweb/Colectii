@@ -322,18 +322,18 @@
 
 ### Faza R8 – Expertul de raport, machetele automate și etichetele
 
-- [ ] R8.1 Expertul, în pași scurți pe telefon:
+- [x] R8.1 Expertul, în pași scurți pe telefon:
   1. sursa (tabel și selecție);
   2. câmpurile;
   3. grupările;
   4. sortarea și totalurile;
   5. aspectul;
   6. orientarea și titlul.
-- [ ] R8.2 Aspectele, ca în Access:
+- [x] R8.2 Aspectele, ca în Access:
   - **Tabelar** (coloane, câte un rând pe înregistrare);
   - **În trepte** (Stepped) și **Bloc** (cu grupări);
   - **Pe coloane** (fișă: câmp sub câmp).
-- [ ] R8.3 **Etichete pe coli A4**, ca expertul de etichete din Access:
+- [x] R8.3 **Etichete pe coli A4**, ca expertul de etichete din Access:
   - Presetări uzuale, cu mărimea etichetei, marginile colii și distanțele dintre etichete:
     - 2 × 7, cu etichete de 99,1 × 38,1 mm;
     - 3 × 7, de 63,5 × 38,1 mm;
@@ -346,9 +346,10 @@
     - ordinea pe rânduri sau pe coloane.
   - Conținutul etichetei se editează ca Detaliul, cu câmpuri, texte, expresii și cod de bare / QR din câmp.
   - Previzualizarea colii arată conturul etichetelor (conturul nu apare la tipărire).
-- [ ] R8.4 „Raport din lista afișată” dintr-o singură atingere: aspect tabelar cu câmpurile vizibile, grupat și sortat ca lista.
-- [ ] R8.5 Șabloanele de tabel (etapa 9.2) primesc câte un raport potrivit. Exemple: Cheltuieli → pe lună, cu totaluri; Facturi → factura cu liniile; Inventar → etichete.
-- [ ] **Teste:** `test/report-wizard.html` și `test/labels.html` (poziția etichetelor pe coală, „începe de la”, copii, mai multe coli).
+- [x] R8.4 „Raport din lista afișată” dintr-o singură atingere: aspect tabelar cu câmpurile vizibile, grupat și sortat ca lista.
+- [x] R8.5 Șabloanele de tabel (etapa 9.2) primesc câte un raport potrivit. Exemple: Cheltuieli → pe lună, cu totaluri; Facturi → factura cu liniile; Inventar → etichete.
+- [x] **Teste:** `test/report-wizard.html` și `test/labels.html` (poziția etichetelor pe coală, „începe de la”, copii, mai multe coli).
+- Făcut (11.12.2026): modulele noi `reportbuild.js` (machetele automate, fără interfață), `reportwizard.js` (expertul pe 6 pași și expertul de etichete), `labels.js` (presetările, geometria, „Personalizat”, dialogul) și `barcode.js` (Code 128 cu seturile B / C; QR propriu: octeți UTF-8, corecție M, versiunile 1–10, până la 213 octeți; verificat cu codurile de corecție cunoscute, informațiile de format / versiune și citirea înapoi în test). Casetele de câmp / calculate au „Afișează ca: Text / Cod de bare / Cod QR”, în orice raport. Expertul se deschide din Design („Raport nou”) și din listă (⋮ → „Rapoarte…”, unde sunt și „Raport din lista afișată” și „Etichete noi…”). La deschiderea etichetelor se aleg „Începe de la eticheta nr.”, copiile și pagina de probă cu contururi. Corectură în motor: pe prima pagină, Antetul paginii vine sub Antetul raportului, ca în Access. Detaliul pe mai multe coloane (R6.3) nu s-a făcut: etichetele acoperă acest caz.
 
 ### Faza R9 – Previzualizarea rapoartelor în aplicație
 

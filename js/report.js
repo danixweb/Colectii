@@ -22,6 +22,8 @@ import { toNum, DateV } from './formula.js';
 import { recordColors } from './rules.js';
 import { makeLinker, resolveSubform, MAX_DEPTH } from './links.js';
 import { norm, fmtDate } from './format.js';
+import { labelGeom, labelSlots, SHEET } from './labels.js';
+import { drawCode } from './barcode.js';
 
 export const PAGES = { A4P: [210, 297, 'A4 portret'], A4L: [297, 210, 'A4 vedere (landscape)'] };
 // pixeli pe milimetru: normală ≈ 127 dpi (ca până acum), înaltă ≈ 203 dpi (text mai clar, fișier mai mare)
@@ -31,6 +33,10 @@ const PT = 0.3528; // mm pe punct tipografic
 const FOOT = 8;    // mm pentru subsolul automat (titlul și „Pagina x / n”)
 
 export function pageGeom(fm) {
+  if (fm.page === 'labels') { // o etichetă: grila e pe lățimea ei, în interiorul marginii
+    const L = labelGeom(fm), cw = L.w - 2 * L.pad, ch = L.h - 2 * L.pad;
+    return { pw: L.w, ph: L.h, m: L.pad, cw, ch, colMm: cw / fm.cols, rowMm: +fm.rowH || 6, labels: L };
+  }
   const [pw, ph] = PAGES[fm.page] || PAGES.A4P;
   const m = Math.max(5, Math.min(30, +fm.margins || 12));
   const cw = pw - 2 * m, ch = ph - 2 * m - FOOT;
@@ -179,7 +185,8 @@ export async function renderReport(t, fm0, runs, opts = {}) {
   const fm = fm0.sections && fm0.items ? fm0 : normReport(fm0);
   const px = opts.px || QUALITY.normal[0];
   const G = pageGeom(fm);
-  const W = Math.round(G.pw * px), H = Math.round(G.ph * px);
+  const [PW, PH] = G.labels ? SHEET : [G.pw, G.ph];
+  const W = Math.round(PW * px), H = Math.round(PH * px);
   const mm = v => v * px;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -357,7 +364,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
       // poate crește: textul lung nu se taie
       const lineV = mm(vpt * PT * 1.3), lineL = mm(lpt * PT * 1.3);
       const left = label && it.labelPos === 'left';
-      if (text && !imgs.length && growOK(it) && ['field', 'calc', 'text', 'check'].includes(it.kind)) {
+      if (text && !imgs.length && !it.code && growOK(it) && ['field', 'calc', 'text', 'check'].includes(it.kind)) {
         font(vpt, vs.b, vs.i);
         const vw = (left ? w * 0.65 : w) - 2 * pad;
         let need = wrap(text, vw).length * lineV + 2 * pad;
@@ -423,6 +430,9 @@ export async function renderReport(t, fm0, runs, opts = {}) {
       const gap = mm(1), n = d.imgs.length, iw = (vw - gap * (n - 1)) / n;
       const fit = it.kind === 'image' ? (it.fit === 'cover' ? 'cover' : 'contain') : f?.images?.pdf?.fit === 'cover' ? 'cover' : 'contain';
       d.imgs.forEach((im, k) => P.img(im, fit, vx + k * (iw + gap), vy, iw, vh));
+    } else if (it.code && !isEmpty(text) && (it.kind === 'field' || it.kind === 'calc')) {
+      // cod de bare / QR din valoare; dacă nu se poate (prea lung, caractere nepermise, loc prea mic): textul, cu roșu
+      if (!drawCode(g, it.code, text, vx, vy, vw, vh)) { font(vpt * 0.8, false, true); g.fillStyle = '#b42318'; g.fillText('#Cod: ' + text, vx, vy, vw); }
     } else if (!isEmpty(text)) {
       font(vpt, vs.b, vs.i);
       const lh = o.lineV;
@@ -596,7 +606,9 @@ export async function renderReport(t, fm0, runs, opts = {}) {
     cur = p;
     p.top = mm(G.m);
     p.bottom = H - mm(G.m) - (pfOn && p.noHF ? 0 : pfH);
-    if (phOn && !p.noHF) {
+    // ca în Access: pe prima pagină, Antetul paginii vine sub Antetul raportului (se așază după el, în place)
+    if (phOn && !p.noHF && run.first === pages.length - 1 && run.rhOn) p.deferPH = true;
+    else if (phOn && !p.noHF) {
       const a = atomPlacer();
       const h0 = await layoutBand(fm, S.pageHeader, runCtx(), geoM, a, st);
       for (const op of a.ops) p.ops.push({ ...op, y: p.top + op.y });
@@ -629,6 +641,13 @@ export async function renderReport(t, fm0, runs, opts = {}) {
     const p = pl.pos(end);
     cur = p.page; y = p.y;
     if (kind === 'rf' && ['notRF', 'notBoth'].includes(fm.pageHF)) cur.noPF = true;
+    if (kind === 'rh' && cur.deferPH) {
+      cur.deferPH = false;
+      const a = atomPlacer();
+      const h0 = await layoutBand(fm, S.pageHeader, runCtx(), geoM, a, st);
+      for (const op of a.ops) cur.ops.push({ ...op, y: y + op.y });
+      y += h0;
+    }
     if (kind === 'gh' && sec.repeat) openHeads.push({ sec, ctx, li });
     if (['after', 'both'].includes(sec.forceNew)) pendingNew = true;
   }
@@ -645,6 +664,47 @@ export async function renderReport(t, fm0, runs, opts = {}) {
     }
     if (!first && gg.footer) hh += await measure(fm, gg.footer, gctx);
     return hh;
+  }
+
+  if (G.labels) return labelPages();
+
+  // ---- Etichetele (R8.3): Detaliul în fiecare etichetă de pe coală, în ordinea sortărilor raportului
+  async function labelPages() {
+    const L = G.labels;
+    const rows = sortBy(t, runs.flat(), fm.sorts);
+    const sheets = labelSlots(L, rows, { startAt: opts.startAt, copies: opts.copies ?? L.copies });
+    if (sheets.length > MANY_PAGES && opts.confirmMany && !(await opts.confirmMany(sheets.length))) return null;
+    run = { rows, first: 0, count: sheets.length, rc: reportControls(rows) };
+    const lw = mm(L.w), lh = mm(L.h), lp = mm(L.pad);
+    const out = [];
+    for (const [i, slots] of sheets.entries()) {
+      drawPage = i + 1;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      const imgs = [];
+      const P = { page: i + 1, pages: sheets.length, img: (im, fit, ix, iy, iw, ih) => imgs.push({ im, fit, box: { x: ix / px, y: iy / px, w: iw / px, h: ih / px } }) };
+      for (const [k, rec] of slots.entries()) {
+        const pos = L.pos(k), x0 = mm(pos.x), y0 = mm(pos.y);
+        if (opts.outline) { g.save(); g.setLineDash([mm(1), mm(1)]); g.strokeStyle = '#9aa3b0'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, lw - 1, lh - 1); g.restore(); }
+        if (!rec) continue;
+        const ops = [];
+        const pl = {
+          ensure: async () => false, breakAt: async () => {},
+          add: (y, h0, z, draw) => ops.push({ y, h: h0, z, draw }),
+          fill: (end, geo, color) => ops.push({ y: 0, h: end, z: -1, draw: (g2, yy) => { g.fillStyle = color; g.fillRect(x0, yy - lp, lw, Math.min(lh, end + 2 * lp)); } }),
+        };
+        await layoutBand(fm, S.detail, { t, rec, rows, group: '', gkey: '' }, { bx: x0 + lp, colPx: (lw - 2 * lp) / fm.cols, rowPx: mm(G.rowMm) }, pl, { dry: false, prev: new Map() });
+        g.save(); g.beginPath(); g.rect(x0, y0, lw, lh); g.clip(); // ce nu încape în etichetă se taie
+        for (const op of ops.sort((a, b) => (a.z || 0) - (b.z || 0))) op.draw(g, y0 + lp + op.y, P);
+        g.restore();
+      }
+      const jpg = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
+      const images = [];
+      for (const q of imgs) images.push(await pdfImage(q.im, q.box, q.fit));
+      out.push({ bytes: new Uint8Array(await jpg.arrayBuffer()), w: W, h: H, images });
+      opts.onProgress?.(i + 1, sheets.length);
+    }
+    return { pages: out, landscape: false, sheets: sheets.length };
   }
 
   if (pfOn) pfH = await measure(fm, S.pageFooter, { t, rows: runs[0] || [], rec: runs[0]?.[0] || null });

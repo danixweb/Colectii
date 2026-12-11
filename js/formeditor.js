@@ -51,7 +51,7 @@ export function formsSection(t, redraw) {
     h('span', { class: 'fic' }, icon('save')),
     h('div', { class: 'grow tap', onclick: () => go(`#/t/${t.id}/form/${fm.id}`) },
       h('div', { class: 'ttl' }, fm.name),
-      h('div', { class: 'sub' }, `${(PAGES[fm.page] || PAGES.A4P)[2]} · ${itemCount(fm)} elemente`)),
+      h('div', { class: 'sub' }, `${fm.page === 'labels' ? 'Etichete' : (PAGES[fm.page] || PAGES.A4P)[2]} · ${itemCount(fm)} elemente`)),
     h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': 'Meniu machetă',
       onclick: () => sheet(fm.name, [
@@ -62,11 +62,19 @@ export function formsSection(t, redraw) {
       ]),
     }, icon('more')));
   const addPrint = async () => {
-    const it = await sheet('Machetă de tipărire nouă', [
+    const it = await sheet('Raport sau machetă de tipărire nouă', [
+      { label: 'Raport cu expertul…', sub: 'Câmpuri, grupări, totaluri, aspect (tabelar, în trepte, bloc, pe coloane)', icon: 'report', value: 'wizard' },
+      { label: 'Etichete pe coală A4…', sub: 'Adrese, inventar, cu cod de bare / QR', icon: 'grid', value: 'labels' },
       ...LAYOUTS.map(([v, l]) => ({ label: l, icon: v === 2 ? 'grid' : 'form', value: v })),
       ...forms.map(sf => ({ label: `Copiază macheta ecranului „${sf.name}”`, icon: 'copy', value: sf })),
     ]);
     if (!it) return;
+    if (it.value === 'wizard' || it.value === 'labels') {
+      const W = await import('./reportwizard.js');
+      const fm = await (it.value === 'wizard' ? W.reportWizard(t) : W.labelsWizard(t));
+      if (fm) go(`#/t/${t.id}/form/${fm.id}`);
+      return;
+    }
     const name = await promptBox('Numele machetei', uniqueName('Fișă', prints.map(x => x.name)), { okLabel: 'Creează' });
     if (!name) return;
     const fm = typeof it.value === 'object' ? printFromScreen(it.value, t, name) : newPrintForm(name, t, it.value);
@@ -80,9 +88,9 @@ export function formsSection(t, redraw) {
     item(null, !t.defForm || !forms.some(x => x.id === t.defForm)),
     forms.map(fm => item(fm, t.defForm === fm.id)),
     h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: add }, icon('plus'), 'Formular nou')),
-    h('h3', { class: 'pad-x formsh' }, 'Machete de tipărire (fișa PDF)'),
-    h('p', { class: 'muted small pad-x' }, 'Fișa unei înregistrări pe pagină A4, din meniul formularului („Fișă PDF”). Fără machetă, câmpurile se așază automat.'),
+    h('h3', { class: 'pad-x formsh' }, 'Rapoarte și machete de tipărire'),
+    h('p', { class: 'muted small pad-x' }, 'Rapoartele (cu grupări și totaluri, etichete) se deschid din listă: ⋮ → „Rapoarte…”. Fișa unei înregistrări pe pagină A4 se deschide din formular („Fișă PDF”); fără machetă, câmpurile se așază automat.'),
     prints.map(pitem),
-    h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: addPrint }, icon('plus'), 'Machetă de tipărire nouă')));
+    h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: addPrint }, icon('plus'), 'Raport nou')));
 }
 

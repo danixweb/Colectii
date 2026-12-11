@@ -1,0 +1,121 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test etichete și coduri</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R8.3: etichetele pe coli A4 (labels.js, report.js): poziția etichetelor pe coală (pe rânduri / pe coloane),
+// „începe de la eticheta nr.”, copiile, mai multe coli, contururile; codurile de bare și QR (barcode.js): Code 128
+// (seturile B și C, suma de control), QR (Reed–Solomon pe un exemplu cunoscut, informațiile de format și de versiune,
+// citirea înapoi a codului: masca, cuvintele de cod, corecția, textul) și desenul în raport.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+try {
+  const L = await import('../js/labels.js');
+  const B = await import('../js/barcode.js');
+  const Fm = await import('../js/fields.js');
+  const RP = await import('../js/report.js');
+  const RB = await import('../js/reportbuild.js');
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+
+  // ---- geometria
+  let G = L.labelGeom({ labels: { preset: '3x7' } });
+  ok(G.per === 21 && G.fits && near(G.pos(0).x, 7.2) && near(G.pos(0).y, 15.15), '3 × 7: 21 pe coală, prima la 7,2 / 15,15 mm');
+  ok(near(G.pos(4).x, 7.2 + 63.5 + 2.5) && near(G.pos(4).y, 15.15 + 38.1), 'a 5-a etichetă (pe rânduri): coloana 2, rândul 2');
+  G = L.labelGeom({ labels: { preset: '3x7', order: 'cols' } });
+  ok(near(G.pos(1).x, 7.2) && near(G.pos(1).y, 15.15 + 38.1) && near(G.pos(7).x, 73.2), 'pe coloane: a 2-a sub prima, a 8-a în coloana 2');
+  ok(['2x7', '3x7', '3x8', '2x4'].every(k => L.labelGeom({ labels: { preset: k } }).fits), 'toate presetările încap pe A4');
+  G = L.labelGeom({ labels: { preset: 'custom', nx: 3, ny: 10, w: 70, h: 30, left: 1, top: 0, gx: 0, gy: 0 } });
+  ok(G.per === 30 && !G.fits, 'personalizat: 3 × 70 mm + 1 mm margine nu încap (semnalat)');
+
+  const G37 = L.labelGeom({ labels: { preset: '3x7' } });
+  let sl = L.labelSlots(G37, Array.from({ length: 10 }, (_, i) => 'r' + i), { startAt: 5, copies: 2 });
+  ok(sl.length === 2 && sl[0].slice(0, 4).every(x => x === null) && sl[0][4] === 'r0' && sl[0][5] === 'r0' && sl[0][6] === 'r1', '„începe de la 5”, 2 copii: primele 4 locuri goale, apoi r0, r0, r1…');
+  ok(sl[1].filter(Boolean).length === 3 && sl[1][2] === 'r9' && sl[1][3] === null, 'a doua coală: restul de 3 etichete');
+  ok(L.labelSlots(G37, [], {}).length === 1, 'fără înregistrări: o coală (pentru pagina de probă)');
+
+  // ---- Code 128
+  ok(B.C128_PATTERNS.length === 107 && B.C128_PATTERNS.slice(0, 106).every(p => [...p].reduce((a, b) => a + +b, 0) === 11) && [...B.C128_PATTERNS[106]].reduce((a, b) => a + +b, 0) === 13, 'Code 128: 106 simboluri de 11 module, stop de 13');
+  let v = B.code128Values('12345678');
+  ok(v.join() === [105, 12, 34, 56, 78, (105 + 12 + 34 * 2 + 56 * 3 + 78 * 4) % 103, 106].join(), 'cifre: setul C (perechi), suma de control: ' + v.join());
+  v = B.code128Values('Ab-1');
+  ok(v[0] === 104 && v.slice(1, 5).join() === [33, 66, 13, 17].join() && v[5] === (104 + 33 + 66 * 2 + 13 * 3 + 17 * 4) % 103, 'text: setul B: ' + v.join());
+  v = B.code128Values('INV-00012345');
+  ok(v.includes(99) && v.slice(v.indexOf(99) + 1, v.indexOf(99) + 5).join() === '0,1,23,45', 'text cu multe cifre: trece pe setul C: ' + v.join());
+  ok(B.code128('Șase') === null, 'caracterele în afara ASCII nu se pot coda (null)');
+
+  // ---- QR: Reed–Solomon (exemplul „HELLO WORLD”, 1-M), formatul, versiunea
+  const ec = B.rsRemainder([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], B.rsDivisor(10));
+  ok(ec.join() === '196,35,39,119,235,215,231,226,93,23', 'Reed–Solomon: codurile de corecție cunoscute: ' + ec.join());
+  ok(B.formatBits(0).toString(2).padStart(15, '0') === '101010000010010' && B.formatBits(1).toString(2).padStart(15, '0') === '101000100100101', 'informațiile de format (M, măștile 0 și 1)');
+  const b7 = B.qrBase(7), s7 = b7.size;
+  const verBits = Array.from({ length: 18 }, (_, i) => (b7.mods[Math.floor(i / 3)][s7 - 11 + (i % 3)] ? 1 : 0)).reverse().join('');
+  ok(verBits === '000111110010010100', 'informațiile de versiune (v7): ' + verBits);
+
+  // citirea înapoi: masca din format, modulele de date demascate, blocurile, corecția, textul
+  const QR_M = { 1: [10, [[1, 16]]], 2: [16, [[1, 28]]], 3: [26, [[1, 44]]], 4: [18, [[2, 32]]], 5: [24, [[2, 43]]], 6: [16, [[4, 27]]], 7: [18, [[4, 31]]], 8: [22, [[2, 38], [2, 39]]], 9: [22, [[3, 36], [2, 37]]], 10: [26, [[4, 43], [1, 44]]] };
+  function decode(q) {
+    const m = q.mods, size = m.length, ver = (size - 17) / 4;
+    const at = [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]];
+    let fb = 0; at.forEach(([x, y], i) => { if (m[y][x]) fb |= 1 << i; });
+    let fb2 = 0; for (let i = 0; i < 8; i++) if (m[8][size - 1 - i]) fb2 |= 1 << i; for (let i = 8; i < 15; i++) if (m[size - 15 + i][8]) fb2 |= 1 << i;
+    const mask = [...Array(8).keys()].find(k => B.formatBits(k) === fb);
+    if (mask == null || fb2 !== fb || !m[size - 8][8]) throw new Error('format greșit');
+    const order = B.dataOrder(B.qrBase(ver).fn);
+    const bits = order.map(([x, y]) => (m[y][x] !== B.MASKS[mask](x, y) ? 1 : 0));
+    const cw = []; for (let i = 0; i + 8 <= bits.length; i += 8) cw.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
+    const [ecn, groups] = QR_M[ver];
+    const lens = groups.flatMap(([n, k]) => Array(n).fill(k));
+    const blocks = lens.map(() => ({ d: [], e: [] }));
+    let p = 0;
+    for (let i = 0; i < Math.max(...lens); i++) blocks.forEach((b, j) => { if (i < lens[j]) b.d.push(cw[p++]); });
+    for (let i = 0; i < ecn; i++) blocks.forEach(b => b.e.push(cw[p++]));
+    const div = B.rsDivisor(ecn);
+    if (!blocks.every(b => B.rsRemainder(b.d, div).join() === b.e.join())) throw new Error('corecția nu se potrivește');
+    const data = blocks.flatMap(b => b.d);
+    const dbits = data.flatMap(x => Array.from({ length: 8 }, (_, i) => (x >> (7 - i)) & 1));
+    const rd = (o, n) => dbits.slice(o, o + n).reduce((a, b) => (a << 1) | b, 0);
+    if (rd(0, 4) !== 4) throw new Error('nu e modul octeți');
+    const cl = ver < 10 ? 8 : 16, len = rd(4, cl);
+    const bytes = Array.from({ length: len }, (_, i) => rd(4 + cl + i * 8, 8));
+    return { text: new TextDecoder().decode(new Uint8Array(bytes)), ver, mask };
+  }
+  const finderOK = q => { const s = q.size; return [[0, 0], [s - 7, 0], [0, s - 7]].every(([x, y]) => q.mods[y][x] && q.mods[y + 6][x + 6] && !q.mods[y + 1][x + 1] && q.mods[y + 3][x + 3]); };
+  const samples = ['Hello', 'https://exemplu.ro/inventar/12345', 'Ăîșț – etichetă cu diacritice', 'x'.repeat(100), 'COD-'.repeat(40), 'y'.repeat(B.QR_MAX_BYTES)];
+  for (const s of samples) {
+    try {
+      const q = B.qr(s), d = decode(q);
+      ok(d.text === s && finderOK(q), `QR citit înapoi (v${d.ver}, masca ${d.mask}): „${s.length > 30 ? s.slice(0, 30) + '…' : s}”`);
+    } catch (e) { ok(false, 'QR: ' + e.message + ' pentru ' + s.slice(0, 30)); }
+  }
+  ok([0, 3, 7].every(mk => decode(B.qr('Masca fixă', { mask: mk })).mask === mk), 'oricare mască se citește corect');
+  ok(B.qr('z'.repeat(B.QR_MAX_BYTES + 1)) === null, 'textul prea lung (peste versiunea 10): null');
+
+  const cv = document.createElement('canvas'); cv.width = 300; cv.height = 120;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 120);
+  ok(B.drawCode(g, 'code128', 'INV-0042', 0, 0, 300, 120) && !B.drawCode(g, 'code128', 'INV-0042', 0, 0, 20, 10), 'desenul: încape → da; loc prea mic → nu');
+  const px = g.getImageData(0, 0, 300, 120).data;
+  let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 50) dark++;
+  ok(dark > 2000, 'codul de bare e desenat (' + dark + ' pixeli negri)');
+
+  // ---- raportul de etichete
+  const fields = [Fm.normField({ id: 'o', name: 'Obiect', type: 'text' }), Fm.normField({ id: 'l', name: 'Locație', type: 'text' }), Fm.normField({ id: 'c', name: 'Cod', type: 'barcode' })];
+  const t = Fm.normTable({ id: 'T', colectieId: 'C', name: 'Inventar', fields, forms: [] });
+  const recs = Array.from({ length: 10 }, (_, i) => ({ id: 'r' + i, tabelId: 'T', seq: i, data: { o: 'Obiect ' + (i + 1), l: i % 2 ? 'Garaj' : 'Casă', c: 'INV-' + String(i + 1).padStart(4, '0') } }));
+  const fm = RB.labelsReport(t, { name: 'Etichete', preset: '3x7', fids: ['o', 'l'], code: 'code128', codeFid: 'c' });
+  ok(fm.page === 'labels' && fm.sections.detail.items.length === 3 && fm.sections.detail.items[2].code === 'code128', 'raportul de etichete: 2 câmpuri și codul');
+  const render = async (o = {}) => { const trace = []; const r = await RP.renderReport(t, RP.normReport(structuredClone(fm)), [recs], { trace, ...o }); return { ...r, trace }; };
+  let r = await render();
+  ok(r.pages.length === 1 && r.pages[0].h > r.pages[0].w, '10 etichete: o coală A4 portret');
+  const first = r.trace.find(x => x.text === 'Obiect 1'), fifth = r.trace.find(x => x.text === 'Obiect 5');
+  ok(first && first.x === 9 && first.y === 17, 'prima etichetă: textul la 9 / 17 mm (eticheta + 2 mm margine): ' + first?.x + '/' + first?.y);
+  ok(fifth && fifth.x === 75 && fifth.y === 55, 'a 5-a etichetă: coloana 2, rândul 2: ' + fifth?.x + '/' + fifth?.y);
+  ok(r.trace.filter(x => /^INV-/.test(x.text)).length === 10, 'codul pentru fiecare etichetă');
+  r = await render({ startAt: 20, copies: 2 });
+  const o1 = r.trace.filter(x => x.text === 'Obiect 1');
+  ok(r.pages.length === 2 && o1.length === 2 && o1[0].p === 1 && o1[0].x === 75 && o1[0].y === 246 && o1[1].p === 1 && o1[1].x === 141, '„începe de la 20”, 2 copii: Obiect 1 pe locurile 20 și 21: ' + o1.map(x => x.p + ':' + x.x + '/' + x.y).join(' '));
+  ok(r.trace.filter(x => x.text === 'Obiect 10' && x.p === 2).length === 2, 'restul pe coala a doua');
+  const sorted = RB.labelsReport(t, { name: 'E', preset: '2x4', fids: ['o', 'l'], sorts: [{ fid: 'l', dir: 1 }] });
+  const tr = []; await RP.renderReport(t, RP.normReport(sorted), [recs], { trace: tr });
+  ok(tr.filter(x => x.label == null && /^Obiect/.test(x.text)).slice(0, 2).map(x => x.text).join() === 'Obiect 1,Obiect 3' && tr.find(x => x.text === 'Obiect 1').x === 2, 'sortarea raportului (Locație: Casă întâi), 2 × 4 de la margine');
+  r = await RP.renderReport(t, RP.normReport(structuredClone(fm)), [[]], { outline: true });
+  ok(r.pages.length === 1, 'pagina de probă (contururi, fără înregistrări): o coală');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

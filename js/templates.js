@@ -4,6 +4,7 @@
 import { normField } from './fields.js';
 import { norm, uid } from './format.js';
 import { F_TABLE, VERSION, exportTable } from './serialize.js';
+import { buildReport, labelsReport } from './reportbuild.js';
 
 // ---- Construcția șabloanelor predefinite
 let n = 0;
@@ -28,6 +29,9 @@ function withCard(t, spec) {
   t.card = { totals };
   return t;
 }
+const fidOf = (t, name) => t.fields.find(f => f.name === name).id;
+// rapoartele potrivite șablonului (R8.5)
+function withReports(t, ...reps) { t.forms = [...(t.forms || []), ...reps]; return t; }
 const file = (...tabele) => ({ format: F_TABLE, version: VERSION, saved: '', withData: false, colectie: { name: 'Șablon' }, tabele });
 
 function build() {
@@ -44,7 +48,13 @@ function build() {
     F('Bon', 'photo', hide),
     F('Notă', 'textarea', hide),
   ]);
-  out.push({ id: 'cheltuieli', name: 'Cheltuieli', icon: 'table', desc: 'Sume pe categorii (colorate), cu bonul ca poză; totalul pe card', json: file(withCard(ch, { Sumă: { sum: true } })) });
+  withReports(ch, buildReport(ch, {
+    name: 'Cheltuieli pe luni', title: 'Cheltuieli pe luni', source: { kind: 'view' }, layout: 'tabular', page: 'A4P',
+    fids: ['Data', 'Descriere', 'Categorie', 'Plată', 'Sumă'].map(x => fidOf(ch, x)),
+    groups: [{ fid: fidOf(ch, 'Data'), by: 'month', dir: -1 }], sorts: [{ fid: fidOf(ch, 'Data'), dir: 1 }],
+    totals: [{ fn: 'sum', fid: fidOf(ch, 'Sumă') }], pct: true,
+  }));
+  out.push({ id: 'cheltuieli', name: 'Cheltuieli', icon: 'table', desc: 'Sume pe categorii (colorate), cu bonul ca poză; totalul pe card; raport pe luni', json: file(withCard(ch, { Sumă: { sum: true } })) });
 
   const inv = table('Inventar', [
     F('Obiect', 'text', { required: true, listRow: '1' }),
@@ -55,7 +65,8 @@ function build() {
     F('Cod', 'barcode', hide),
     F('Poză', 'photo', hide),
   ]);
-  out.push({ id: 'inventar', name: 'Inventar', icon: 'table', desc: 'Obiecte pe locații, cu cod de bare, poză și valoarea calculată', json: file(withCard(inv, { Cantitate: { sum: true }, Valoare: { sum: true, align: 'right' } })) });
+  withReports(inv, labelsReport(inv, { name: 'Etichete cu cod', preset: '3x7', fids: ['Obiect', 'Locație'].map(x => fidOf(inv, x)), code: 'code128', codeFid: fidOf(inv, 'Cod') }));
+  out.push({ id: 'inventar', name: 'Inventar', icon: 'table', desc: 'Obiecte pe locații, cu cod de bare, poză și valoarea calculată; etichete cu cod de bare', json: file(withCard(inv, { Cantitate: { sum: true }, Valoare: { sum: true, align: 'right' } })) });
 
   const ct = table('Contacte', [
     F('Nume', 'text', { required: true, listRow: '1' }),
@@ -95,7 +106,11 @@ function build() {
     F('Linii', 'subtable', { sub: { tid: ln.id, cols: [] }, ...hide }),
     F('Total', 'formula', { formula: 'SUM([Linii.Valoare])', fres: 'number', decimals: '2', suffix: 'lei', listRow: '1', listAlign: 'right', ...tot() }),
   ].map(f => normField(f));
-  out.push({ id: 'facturi', name: 'Facturi', icon: 'table', desc: 'Facturi cu liniile într-un subtabel; totalul se calculează din linii', json: file(withCard(fc, { Total: { sum: true } }), ln) });
+  withReports(fc, buildReport(fc, {
+    name: 'Factura', title: 'Factură', source: { kind: 'record' }, layout: 'columnar', page: 'A4P',
+    fids: ['Nr', 'Client', 'Data', 'Stare', 'Linii', 'Total'].map(x => fidOf(fc, x)),
+  }));
+  out.push({ id: 'facturi', name: 'Facturi', icon: 'table', desc: 'Facturi cu liniile într-un subtabel; totalul se calculează din linii; fișa facturii ca PDF', json: file(withCard(fc, { Total: { sum: true } }), ln) });
 
   const pw = table('Parole', [
     F('Serviciu', 'text', { required: true, listRow: '1' }),

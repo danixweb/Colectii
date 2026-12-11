@@ -69,7 +69,7 @@ const SECTIONS = [
     'Proprietățile au trei taburi: Format (poziție, stil, formatul numărului sau al datei, poate crește), Date (câmpul sau expresia, totalul cumulat în rapoarte) și Altele (numele controlului, vizibil, secțiunea).',
   ]],
   ['Machete A4 și PDF', 'save', [
-    'O machetă de tipărire este o fișă A4 (portret sau vedere) pentru o înregistrare. O creezi în Design → „Machete de tipărire (fișa PDF)” → „Machetă de tipărire nouă”, de la zero sau ca o copie a unui formular de ecran.',
+    'O machetă de tipărire este o fișă A4 (portret sau vedere) pentru o înregistrare. O creezi în Design → „Rapoarte și machete de tipărire” → „Raport nou”, de la zero sau ca o copie a unui formular de ecran. Tot de acolo (sau din listă: ⋮ → „Rapoarte…”) pornesc expertul de raport (câmpuri, grupări, totaluri; aspect tabelar, în trepte, bloc sau pe coloane), etichetele pe coli A4 (cu cod de bare sau QR din câmp) și „Raport din lista afișată”.',
     'Din formularul înregistrării: ⋮ → „Fișă PDF (A4)”. Din listă: ⋮ → „Fișe PDF (o fișă pe înregistrare)” pentru toate înregistrările afișate.',
     'Imaginile intră în PDF la mărimea aleasă în Design → câmpul imagine → grupa Imagini.',
     'PDF-ul se poate tipări, trimite (WhatsApp, e-mail…) sau salva pe telefon.',
