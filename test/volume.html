@@ -1,0 +1,152 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test volum</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Test 10.3: volum mare – 10 000 de înregistrări și 300 de imagini reale (1280 px) într-o colecție.
+// Măsoară timpii operațiilor obișnuite și mărimea copiei complete (cea trimisă în Google Drive).
+// Pragurile sunt largi (calculatorul e mai rapid decât un telefon): prind doar o încetinire mare.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 100) => { for (let i = 0; i < n && !f(); i++) await wait(100); return f(); };
+const now = () => performance.now();
+const ms = t => Math.round(now() - t) + ' ms';
+const MB = b => (b / 1048576).toFixed(1) + ' MB';
+const N = 10000, NIMG = 300;
+const jpeg = (w, h, q, seed) => new Promise(res => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); const id = g.createImageData(w, h);
+  for (let i = 0; i < id.data.length; i++) id.data[i] = ((i * 7919 + seed * 104729) % 251) ^ (i >> 10);
+  g.putImageData(id, 0, 0);
+  c.toBlob(res, 'image/jpeg', q);
+});
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const R = await import('../js/rows.js');
+  const S = await import('../js/serialize.js');
+  const EX = await import('../js/export.js');
+  const ST = await import('../js/storage.js');
+  const F = o => Fm.normField(o);
+  const CATS = ['Alimente', 'Casă', 'Transport', 'Sănătate', 'Distracție', 'Haine', 'Facturi', 'Cadouri'];
+  const t = {
+    id: 'T', colectieId: 'C', name: 'Cheltuieli', order: 0, autoNext: { nr: N + 1 }, created: 1,
+    fields: [
+      F({ id: 'nr', name: 'Nr', type: 'autonumber' }),
+      F({ id: 'd', name: 'Descriere', type: 'text' }),
+      F({ id: 'cat', name: 'Categorie', type: 'text', tab: true, choice: { on: true }, list: { on: true, values: CATS } }),
+      F({ id: 's', name: 'Sumă', type: 'currency', totals: { sum: true } }),
+      F({ id: 'dt', name: 'Data', type: 'date', group: true }),
+      F({ id: 'p', name: 'Plătit', type: 'bool' }),
+      F({ id: 'n', name: 'Note', type: 'longtext', showInList: false }),
+      F({ id: 'img', name: 'Bon', type: 'photo' }),
+    ],
+  };
+  await db.saveColectie({ id: 'C', name: 'Volum', created: 1 });
+  await db.saveTabel(t);
+
+  // ---- imagini: 10 imagini distincte, salvate de câte 30 de ori (300 de fișiere separate)
+  let tt = now();
+  const pics = [];
+  for (let k = 0; k < 10; k++) pics.push({ blob: await jpeg(1280, 960, 0.75, k), thumb: await jpeg(240, 180, 0.7, k) });
+  const files = [];
+  for (let i = 0; i < NIMG; i++) {
+    const p = pics[i % 10];
+    files.push({ id: 'f' + i, tabelId: 'T', recId: 'r' + (i * 7), fid: 'img', blob: p.blob, thumb: p.thumb, w: 1280, h: 960, mime: 'image/jpeg', created: 1 });
+  }
+  const imgBytes = files.reduce((s, f) => s + f.blob.size + f.thumb.size, 0);
+  // ---- înregistrări
+  const recs = [];
+  const day = 86400000, d0 = Date.UTC(2024, 0, 1);
+  for (let i = 0; i < N; i++) {
+    const data = {
+      nr: i + 1, d: `Cheltuiala ${i + 1} ${['pâine', 'benzină', 'chirie', 'cinema', 'medicamente'][i % 5]}`,
+      cat: CATS[i % CATS.length], s: Math.round(((i * 37) % 5000) + 1) / 10,
+      dt: new Date(d0 + (i % 700) * day).toISOString().slice(0, 10), p: i % 3 === 0,
+      n: i % 4 ? '' : 'Notă mai lungă pentru înregistrarea ' + i + '. '.repeat(3),
+    };
+    recs.push({ id: 'r' + i, tabelId: 'T', seq: i + 1, created: d0 + i, updated: d0 + i, data });
+  }
+  for (const f of files) recs[+f.recId.slice(1)].data.img = [f.id];
+  await db.saveInregMany(recs);
+  await db.saveFiles(files);
+  const tSave = now() - tt;
+  ok(tSave < 30000, `salvare: ${N} înregistrări + ${NIMG} imagini (${MB(imgBytes)}) în ${Math.round(tSave)} ms`);
+
+  tt = now();
+  const all = await db.listInreg('T');
+  const tLoad = now() - tt;
+  ok(all.length === N && tLoad < 3000, `citirea tabelului: ${all.length} înregistrări în ${Math.round(tLoad)} ms`);
+
+  // ---- căutare, filtru, sortare, taburi, grupare (calculul listei)
+  const tab = await db.getTabel('T');
+  const time = (label, vs, check, limit = 1500) => {
+    const t0 = now(); const v = R.computeView(tab, all, vs); const d = now() - t0;
+    ok(check(v) && d < limit, `${label}: ${v.rows.length} rânduri în ${Math.round(d)} ms`);
+    return v;
+  };
+  time('lista completă (taburi + grupare pe dată)', { q: '', filters: [], sort: null, tab: null }, v => v.rows.length === N && v.tabs?.length >= CATS.length && v.groups?.length > 12);
+  time('căutare „benzină”', { q: 'benzină', filters: [], sort: null, tab: null }, v => v.rows.length === N / 5);
+  const casa = R.tabList(tab, all).find(x => x.label === 'Casă')?.key; // cheia tabului e numele normalizat
+  time('tab „Casă”', { q: '', filters: [], sort: null, tab: casa }, v => v.rows.length === N / CATS.length);
+  time('sortare după sumă', { q: '', filters: [], sort: { fid: 's', dir: -1 }, tab: null }, v => v.rows.length === N);
+
+  // ---- exporturi pe toate rândurile
+  tt = now();
+  const csv = EX.toCsv(tab, all);
+  ok(csv.split('\n').length >= N && now() - tt < 3000, `CSV: ${MB(csv.length)} în ${ms(tt)}`);
+  tt = now();
+  const xl = await EX.toXlsx(tab, all, tab.fields.filter(f => f.type !== 'photo'));
+  const xlSize = xl?.size ?? xl?.byteLength ?? xl?.length ?? 0;
+  ok(xlSize > 0 && now() - tt < 8000, `Excel: ${MB(xlSize)} în ${ms(tt)}`);
+
+  // ---- spațiul ocupat
+  tt = now();
+  const u = await ST.collectionUsage('C');
+  ok(u.nRec === N && u.nImg === NIMG && now() - tt < 5000, `„Spațiu ocupat”: ${u.nRec} înregistrări, ${u.nImg} imagini, ${MB(u.imgBytes)} în ${ms(tt)}`);
+  const est = await navigator.storage?.estimate?.();
+  if (est) out.push(`INFO folosit în browser: ${MB(est.usage)} din ${MB(est.quota)} disponibili`);
+
+  // ---- copia completă (ca la Google Drive): export + JSON + amprentă + Blob
+  tt = now();
+  const { json, nFiles } = await S.exportCollection('C', { structure: true, data: true });
+  const tExp = now() - tt;
+  tt = now();
+  const s1 = JSON.stringify({ ...json, saved: '' });
+  await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s1));
+  const blob = new Blob([JSON.stringify(json)], { type: 'application/json' });
+  const tJson = now() - tt;
+  ok(nFiles === NIMG && tExp + tJson < 20000, `copia completă: ${MB(blob.size)} (imagini ${MB(imgBytes)} → base64), export ${Math.round(tExp)} ms + JSON/amprentă ${Math.round(tJson)} ms`);
+  // restaurarea ca colecție nouă
+  tt = now();
+  const r = await S.createCollection(JSON.parse(await blob.text()), { name: 'Volum (restaurat)' });
+  const rt = (await db.listTabele(r.c.id))[0];
+  const rn = await db.countInreg(rt.id), rf = (await db.listFilesTable(rt.id)).length;
+  ok(rn === N && rf === NIMG && now() - tt < 30000, `restaurare: ${rn} înregistrări, ${rf} imagini în ${ms(tt)}`);
+  await db.deleteColectie(r.c.id);
+
+  // ---- ecranul listei în aplicație
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  tt = now();
+  fr.src = '../index.html?' + Math.random() + '#/t/T';
+  await until(() => fr.contentDocument?.querySelectorAll('#view .rec').length);
+  const d = fr.contentDocument;
+  const first = d.querySelectorAll('#view .rec').length;
+  ok(first > 0 && first <= 80 && now() - tt < 8000, `lista se deschide în ${ms(tt)} (primele ${first} carduri, restul la derulare)`);
+  const tabsBar = d.querySelectorAll('#view .tabbar button, #view .tabs button, #view [role="tab"]').length;
+  out.push(`INFO bara de taburi: ${tabsBar} butoane`);
+  // derulare: se mai încarcă înregistrări
+  tt = now();
+  for (let k = 0; k < 5; k++) { fr.contentWindow.scrollTo(0, d.body.scrollHeight); await wait(250); }
+  const more = d.querySelectorAll('#view .rec').length;
+  ok(more > first, `la derulare: ${more} carduri afișate (${ms(tt)})`);
+  // o înregistrare cu imagine se deschide
+  tt = now();
+  fr.contentWindow.location.hash = '#/t/T/r/r7';
+  await until(() => d.querySelector('#view img'), 80);
+  ok(!!d.querySelector('#view img') && now() - tt < 5000, `formularul unei înregistrări cu imagine se deschide în ${ms(tt)}`);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
