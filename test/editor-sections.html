@@ -59,7 +59,7 @@ try {
   btn(d.querySelector('.fe-band[data-sec="detail"]'), 'Deschide secțiunea').click(); await wait(150);
 
   // ---- casetă calculată în Antet
-  pe(area('header'), 'pointerdown', area('header').getBoundingClientRect().left + 5, area('header').getBoundingClientRect().top + 5); await wait(150);
+  pe(area('header'), 'click', area('header').getBoundingClientRect().left + 5, area('header').getBoundingClientRect().top + 5); await wait(150);
   tool('Adaugă').click(); await wait(300);
   ok([...d.querySelectorAll('.modal-title')].some(x => x.textContent.includes('Antet formular')), 'Adaugă: în secțiunea aleasă (Antet formular)');
   ok(await sheetPick('Casetă calculată'), 'Adaugă: Casetă calculată');
@@ -105,7 +105,7 @@ try {
   ok(Math.round(area('footer').getBoundingClientRect().height) === 6 * 24, 'înălțimea Subsolului: 6 rânduri = 144 px: ' + area('footer').getBoundingClientRect().height);
 
   // ---- selecție multiplă, aliniere, aceeași lățime
-  pe(area('detail'), 'pointerdown', area('detail').getBoundingClientRect().left + 3, area('detail').getBoundingClientRect().bottom - 3); await wait(150);
+  pe(area('detail'), 'click', area('detail').getBoundingClientRect().left + 3, area('detail').getBoundingClientRect().bottom - 3); await wait(150);
   tool('Selectează mai multe').click(); await wait(100);
   let det = itemsIn('detail');
   await tap(det[0]); det = itemsIn('detail'); await tap(det[1]);
@@ -117,12 +117,12 @@ try {
   btn(d.querySelector('.fe-props'), 'Aceeași lățime').click(); await wait(100);
   btn(d.querySelector('.fe-props'), 'Copiază').click(); await wait(100);
   tool('Selectează mai multe').click(); await wait(100);
-  pe(area('footer'), 'pointerdown', area('footer').getBoundingClientRect().left + 3, area('footer').getBoundingClientRect().bottom - 3); await wait(150);
+  pe(area('footer'), 'click', area('footer').getBoundingClientRect().left + 3, area('footer').getBoundingClientRect().bottom - 3); await wait(150);
   tool('Lipește').click(); await wait(200);
   ok(itemsIn('footer').length === 3, 'Lipește: copiile ajung în secțiunea aleasă (Subsol)');
 
   // ---- subformular: expertul în 3 pași (tabel din altă colecție)
-  pe(area('detail'), 'pointerdown', area('detail').getBoundingClientRect().left + 3, area('detail').getBoundingClientRect().bottom - 3); await wait(150);
+  pe(area('detail'), 'click', area('detail').getBoundingClientRect().left + 3, area('detail').getBoundingClientRect().bottom - 3); await wait(150);
   tool('Adaugă').click(); await wait(300);
   await sheetPick('Subformular');
   ok(await sheetPick('Arhivă › Linii'), 'pasul 1: tabelul din altă colecție');
@@ -173,7 +173,7 @@ try {
   d = await go('#/t/T/form/R1', '.fe-page .fe-item');
   ok(bars().join() === 'reportHeader-,pageHeader-,detail,pageFooter-,reportFooter-', 'raportul: cele 5 secțiuni: ' + bars().join());
   btn(d.querySelector('.fe-band[data-sec="pageFooter"]'), 'Deschide secțiunea').click(); await wait(200);
-  pe(area('pageFooter'), 'pointerdown', area('pageFooter').getBoundingClientRect().left + 3, area('pageFooter').getBoundingClientRect().top + 3); await wait(150);
+  pe(area('pageFooter'), 'click', area('pageFooter').getBoundingClientRect().left + 3, area('pageFooter').getBoundingClientRect().top + 3); await wait(150);
   tool('Adaugă').click(); await wait(300);
   ok([...d.querySelectorAll('.sheet-item')].some(x => x.textContent.includes('Salt de pagină')) && [...d.querySelectorAll('.sheet-item')].some(x => x.textContent.includes('Subraport')), 'în raport: Salt de pagină și Subraport');
   await sheetPick('Casetă calculată');

@@ -84,7 +84,7 @@ try {
   await until(() => d.querySelectorAll('.fe-chart svg').length >= 2);
   ok(d.querySelectorAll('.fe-chart svg').length === 2, 'editorul: graficele desenate în casetele lor (Antet raport, subsol grupă)');
   const area = d.querySelector('.fe-sec[data-sec="reportFooter"]');
-  area.dispatchEvent(new fr.contentWindow.PointerEvent('pointerdown', { bubbles: true, clientX: area.getBoundingClientRect().left + 3, clientY: area.getBoundingClientRect().top + 3 })); await wait(150);
+  area.dispatchEvent(new fr.contentWindow.PointerEvent('click', { bubbles: true, clientX: area.getBoundingClientRect().left + 3, clientY: area.getBoundingClientRect().top + 3 })); await wait(150);
   [...d.querySelectorAll('.fe-tools button')].find(b => b.textContent.includes('Adaugă')).click(); await wait(300);
   [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.includes('Grafic nou (după un câmp)')).click(); await wait(400);
   [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.trim() === 'Data').click(); await wait(500);

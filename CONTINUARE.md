@@ -15,14 +15,15 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 nu s-a făcut**, intenționat („pregătit pentru mai târziu”).
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (50 de pagini).
-- **`sw.js` CACHE:** `colectii-v53`.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (51 de pagini).
+- **`sw.js` CACHE:** `colectii-v54`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează
 
 - **R11 – extinderile graficelor**, după planul aprobat [plan-r11.md](plan-r11.md). Deciziile: ordinea G0 → G7, panoul de bord pe colecție, toate tipurile.
   - **G0 e gata:** măsurarea vitezei (`test/chart-speed.html`) și cheile de grupare calculate o singură dată pentru fiecare valoare. Totul e sub prag, deci G7 (Web Worker) nu se face acum; se reverifică la G5.
+  - **Între G0 și G1 s-au făcut corecturile C4–C6** (§8 din plan-etapa3.md): punctele ⋮ vizibile pe barele raportului, barele la jumătate, derularea editorului cu două degete.
   - **Urmează G1:** a doua axă, graficul combinat (coloane + linie) și linia de tendință.
 - **După R11:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
   - coșul de gunoi inclus opțional în copiile de siguranță;
@@ -42,4 +43,4 @@
   - `--shot` salvează capturi în `test/shots/`;
   - paginile temporare `test/zz-*.html` se șterg după verificare;
   - pagina de test începe cu `<pre id="out">rulează…</pre>`: scriptul așteaptă până când textul nu mai începe cu „rulează”;
-  - textele verificărilor nu trebuie să conțină cuvântul „rulează”, pe care scriptul îl tratează ca test neterminat.
+  - textele verificărilor nu trebuie să conțină „rulează”, nici în alte cuvinte (ex. „derulează”), pentru că scriptul tratează textul ca test neterminat.

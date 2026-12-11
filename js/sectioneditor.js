@@ -104,6 +104,43 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const tools = h('div', { class: 'fe-tools' });
   const wrap = h('div', { class: 'fe-wrap' });
   const props = h('div', { class: 'fe-props' });
+
+  // ---- Derularea cu două degete. Elementele machetei preiau atingerea (ca să poată fi trase), așa că pe ele un deget
+  // nu derulează. Cu două degete, oriunde pe machetă, se derulează zona; la capătul ei, derularea continuă cu pagina.
+  // Dacă primul deget începuse să tragă un element, mutarea se anulează (elementul revine).
+  const touches = new Map(); // pointerId -> { x, y }
+  let pan = null;            // { x, y } – mijlocul celor două degete
+  const mid = () => { const a = [...touches.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; };
+  wrap.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) pan = mid();
+  }, true);
+  const onMove = e => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pan || touches.size < 2) return;
+    const m = mid(), dx = m.x - pan.x, dy = m.y - pan.y;
+    pan = m;
+    wrap.scrollLeft -= dx;
+    const before = wrap.scrollTop;
+    wrap.scrollTop -= dy;
+    const rest = -dy - (wrap.scrollTop - before); // cât n-a mai încăput în zonă: trece la pagină
+    if (Math.abs(rest) >= 1) window.scrollBy(0, rest);
+  };
+  const lift = e => {
+    if (!touches.delete(e.pointerId)) return;
+    if (!touches.size) pan = null;      // tragerea anulată rămâne anulată până se ridică toate degetele
+  };
+  document.addEventListener('pointermove', onMove, true);
+  document.addEventListener('pointerup', lift, true);
+  document.addEventListener('pointercancel', lift, true);
+  ctx.destroy = () => {
+    document.removeEventListener('pointermove', onMove, true);
+    document.removeEventListener('pointerup', lift, true);
+    document.removeEventListener('pointercancel', lift, true);
+  };
+  const panning = () => !!pan;
   el.append(tools, wrap, props, h('div', { class: 'savebar' },
     h('button', { type: 'button', class: 'btn primary block', onclick: save }, icon('check'), isPrint ? 'Salvează raportul' : 'Salvează formularul')));
 
@@ -199,7 +236,8 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     rcCache = null;
     const g = geom();
     const surf = h('div', { class: 'fe-surf fe-bands' + (isPrint ? ' fe-page' : ''), style: `width:${g.pageW}px` });
-    surf.addEventListener('pointerdown', e => { if (e.target === surf) { sel = []; draw(); } });
+    // atingerea scurtă pe un loc gol deselectează (la click, nu la apăsare: derularea nu reface desenul sub degete)
+    surf.addEventListener('click', e => { if (e.target === surf) { sel = []; draw(); } });
     if (isPrint) {
       const ruler = h('div', { class: 'fe-ruler', style: `margin-left:${g.left}px;width:${g.W}px;height:${Math.max(12, g.G.m * g.k * 0.8)}px` });
       for (let x = 0; x <= g.G.cw; x += 10) ruler.append(h('span', { style: `left:${x * g.k}px` }, x % 20 === 0 ? String(x) : ''));
@@ -230,7 +268,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       class: 'fe-sec', 'data-sec': x.key,
       style: `margin-left:${g.left}px;width:${g.W}px;height:${rows * g.rh}px;background-size:${g.cw}px ${g.rh}px` + (x.s.bg ? `;background-color:${x.s.bg}` : ''),
     });
-    area.addEventListener('pointerdown', e => { if (e.target === area) { curSec = x.key; sel = []; draw(); } });
+    area.addEventListener('click', e => { if (e.target === area) { curSec = x.key; sel = []; draw(); } });
     if (isPrint && x.key === 'detail' && fm.source?.kind === 'record') {
       const per = g.G.ch / g.G.rowMm;
       for (let p = 1; p * per < rows - 1e-9; p++) area.append(h('div', { class: 'fe-break', style: `top:${p * per * g.rh}px` }, `pagina ${p + 1}`));
@@ -334,6 +372,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     node.addEventListener('pointerdown', e => {
       e.stopPropagation();
       e.preventDefault();
+      if (panning()) return; // al doilea deget: derulare, nu tragere
       try { node.setPointerCapture(e.pointerId); } catch { /* evenimente sintetice */ }
       if (multi && !resize) {
         sel = sel.includes(it.id) ? sel.filter(i => i !== it.id) : [...sel, it.id];
@@ -350,9 +389,16 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       const o = orig.get(it);
       const pushed = resize ? below(x.s.items, it, o) : [];
       const boxOf = new Map([...wrap.querySelectorAll('.fe-item')].map(b => [b._it, b]));
-      let moved = false;
+      let moved = false, cancelled = false;
       const place = m => { const b = boxOf.get(m); if (!b) return; b.style.left = m.x * g.cw + 'px'; b.style.top = m.y * g.rh + 'px'; b.style.width = m.w * g.cw + 'px'; b.style.height = m.h * g.rh + 'px'; };
       const mv = ev => {
+        if (cancelled) return;
+        if (panning()) { // a apărut al doilea deget: elementele revin la locul lor
+          cancelled = true;
+          for (const m of group) { Object.assign(m, orig.get(m)); place(m); }
+          for (const p of pushed) { p.x.y = p.y; place(p.x); }
+          return;
+        }
         const dx = (ev.clientX - sx) / g.cw, dy = (ev.clientY - sy) / g.rh;
         if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 3) moved = true;
         if (resize) {
@@ -372,6 +418,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       };
       const up = ev => {
         document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        if (cancelled) return;
         if (!resize && moved && group.length === 1) {
           const tg = dropTarget(ev.clientY);
           if (tg && tg.key !== x.key) moveTo(it, x.key, tg.key, tg.area ? snapV((ev.clientY - tg.r.top) / g.rh - grabDy) : null);
@@ -387,6 +434,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   function gripDrag(grip, x, area, g) {
     grip.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
+      if (panning()) return;
       try { grip.setPointerCapture(e.pointerId); } catch { /* evenimente sintetice */ }
       const sy = e.clientY, o = bandRows(x), min = Math.max(step(), bottom(x.s.items));
       let rows = o;
@@ -474,7 +522,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       const cs = secOf(curSec);
       props.replaceChildren(h('p', { class: 'muted small' },
         'Atinge un element ca să-l alegi; trage-l ca să-l muți (și în altă secțiune), iar colțul din dreapta-jos îl redimensionează. ',
-        'Bara fiecărei secțiuni are ⋮ cu proprietățile ei; marginea de jos îi schimbă înălțimea. ',
+        'Bara fiecărei secțiuni are ⋮ cu proprietățile ei; marginea de jos îi schimbă înălțimea. Cu două degete derulezi macheta (și pe elemente). ',
         cs ? `Elementele noi se adaugă în „${secName(cs)}”.` : ''));
       return;
     }

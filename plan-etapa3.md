@@ -436,3 +436,32 @@
   - Nu pornește din căsuțele de text în timp ce selectezi text, din grafice, din subformulare (care au „‹ ›” proprii) sau din zonele care se derulează lateral.
   - O animație scurtă de alunecare. La prima sau ultima înregistrare, o mică „opritoare” elastică.
   - Făcut (11.12.2026): glisarea exista deja, dar doar pe mijlocul formularului (prag 80 px, fără animație). Acum merge pe tot formularul (Antet, Detaliu, Subsol), cu excepția barei de jos. Formularul urmează degetul după ce mișcarea e clar orizontală. Pragul e de 60 px. La capete, rezistența e de cel mult 40 px, apoi formularul revine. Înregistrarea nouă intră din partea glisării (fără animație dacă telefonul cere mișcare redusă). Dacă salvarea nu merge (de ex. un câmp necesar gol), formularul revine la loc. Glisarea nu pornește din căsuțele de scris, listele, pânzele (semnătura), subformulare, grafice, zonele derulate lateral sau când e text selectat. Ghidul o pomenește la „Lista înregistrărilor”. Test: `test/form-swipe.html`.
+- [x] C4 **Punctele ⋮ din barele secțiunilor nu se văd (editorul de rapoarte).** În macheta de tipărire barele sunt gri-deschis (`#eef1f5`), dar butoanele lor au culoarea textului din tema întunecată (aproape alb), așa că ⋮ și săgeata „strânge / deschide” sunt invizibile. Se apasă doar pe ghicite, la marginea din dreapta.
+  - Corectura: în macheta de tipărire, butoanele barelor primesc culoarea textului de pe pagină (închisă). În editorul de formulare (tema aplicației) se văd deja; se verifică și pe tema deschisă.
+- [x] C5 **Barele secțiunilor la jumătate din înălțime** (acum 38 px → ~20 px), în ambele editoare.
+  - Butoanele (săgeata, ⋮) se desenează mai mici, dar zona lor de atingere rămâne de 44 px. Ea iese peste marginile barei, fără să mărească bara, ca să se nimerească la fel de ușor.
+  - Numele secțiunii și numărul elementelor rămân pe un rând, cu litere de 12 px.
+- [x] C6 **Derularea editorului cu două degete.** Problema are trei părți:
+  - elementele machetei preiau orice atingere (`touch-action: none`), ca să poată fi trase. Când machetele au casete late (ex. raportul tabelar), aproape toată suprafața e acoperită de elemente, iar un deget pus pe ele mută elementul, nu derulează;
+  - zona machetei are înălțimea ei și se derulează în interior; când ajunge la capăt, derularea nu trece mai departe la pagină (`overscroll-behavior: contain`), deci proprietățile elementului ales, aflate sub machetă, nu se pot aduce pe ecran;
+  - același lucru în editorul de formulare și în cel de etichete (același modul, `sectioneditor.js`).
+
+  Corectura:
+  - **două degete pe machetă derulează**: în orice parte (și pe elemente), mutarea cu două degete derulează zona machetei. Când zona ajunge la capăt, derularea continuă cu pagina, deci se ajunge la proprietăți. Dacă primul deget începuse să tragă un element, mutarea lui se anulează (elementul revine) când apare al doilea deget;
+  - **un deget pe un loc gol** (grila, fără element) derulează ca acum, iar la capătul machetei derularea trece la pagină (fără `contain` pe verticală);
+  - indiciul de sub machetă spune „două degete derulează”.
+- **Alte locuri verificate:**
+  - lista subformularului în formular (`.lsub-b`, max. 45% din ecran) are același `contain`: la capătul listei, derularea nu trece la pagină. Se scoate pe verticală, ca la editor;
+  - semnătura (220 px, fără derulare), mânerele de tragere din Design și previzualizarea rapoartelor (are deja glisare și două degete) nu au problema.
+- **Teste:** `test/editor-sections.html` primește:
+  - culoarea butoanelor barei pe pagina de tipărire (contrast suficient);
+  - înălțimea barei;
+  - două degete pe un element: zona se derulează, elementul nu se mută;
+  - derularea continuă la pagină la capătul zonei.
+  - Făcut (11.12.2026):
+    - **C4:** pe pagina de tipărire, butoanele barelor sunt închise la culoare (contrast 13:1).
+    - **C5:** barele au 22 px în loc de 38 px, cu litere de 12 px. Zona de atingere a butoanelor iese puțin peste bară.
+    - **C6, derularea cu două degete:** două degete, oriunde pe machetă, derulează zona, iar la capătul ei continuă cu pagina. Tragerea începută cu primul deget se anulează. Zona machetei și lista subformularului nu mai opresc derularea paginii pe verticală.
+    - **C6, deselectarea:** atingerea unui loc gol deselectează acum la atingerea scurtă (click), nu la apăsare. Altfel desenul se refăcea sub degete și derularea se oprea.
+    - Indiciul de sub machetă pomenește cele două degete.
+    - Test: `test/editor-touch.html`. `editor-sections` și `report-charts` aleg secțiunea prin click.
