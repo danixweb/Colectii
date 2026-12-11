@@ -311,13 +311,14 @@
 
 ### Faza R7 – Sortare și grupare (panoul „Group, Sort, and Total” din Access)
 
-- [ ] R7.1 Panou de jos cu nivelurile: „Grupare după **[Câmp]** · de la A la Z · cu antet · cu subsol · mai multe ▾” și „Sortare după **[Câmp]** · descrescător”. Butoanele „+ Adaugă o grupare” și „+ Adaugă o sortare”, ordonare cu săgeți, ștergere.
-- [ ] R7.2 Opțiuni pe nivel:
+- [x] R7.1 Panou de jos cu nivelurile: „Grupare după **[Câmp]** · de la A la Z · cu antet · cu subsol · mai multe ▾” și „Sortare după **[Câmp]** · descrescător”. Butoanele „+ Adaugă o grupare” și „+ Adaugă o sortare”, ordonare cu săgeți, ștergere.
+- [x] R7.2 Opțiuni pe nivel:
   - grupare pe valoare / prefix / interval / perioadă (R0.2);
   - „ține grupa împreună”: nu / toată grupa / cu primul Detaliu.
-- [ ] R7.3 Totaluri rapide: „cu total Sumă pe [Câmp]”. Aplicația creează singură caseta calculată în subsolul grupei, plus totalul general în Subsol raport și, opțional, procentul din total.
-- [ ] R7.4 Antetul și subsolul de grupă apar automat în editor când se bifează „cu antet” / „cu subsol”, cu numele grupei și câmpul de grupare deja puse.
-- [ ] **Teste:** `test/report-groups.html`.
+- [x] R7.3 Totaluri rapide: „cu total Sumă pe [Câmp]”. Aplicația creează singură caseta calculată în subsolul grupei, plus totalul general în Subsol raport și, opțional, procentul din total.
+- [x] R7.4 Antetul și subsolul de grupă apar automat în editor când se bifează „cu antet” / „cu subsol”, cu numele grupei și câmpul de grupare deja puse.
+- [x] **Teste:** `test/report-groups.html`.
+- Făcut (11.12.2026): modulul nou `groupsort.js`, butonul „Sortare și grupare” din editorul raportului. Modificările se aplică pe loc, cu Anulează / Refă, iar secțiunile grupelor apar imediat în editor. O grupare nouă are din start antetul cu „Câmp: [Grupa]”, iar subsolul nou are „Total [Grupa] (n)”. Totalul rapid se aliniază sub câmpul din Detaliu. Totalul general din Subsol raport are nume (ex. „Total Sumă”), iar procentul din subsolul grupei îl citește: `=SUM([Sumă]) / [Total Sumă]`. Pentru asta, motorul (și previzualizarea din editor) face vizibile în toate secțiunile casetele cu nume din Antetul / Subsolul raportului, ca în Access. Sortările ordonează înregistrările din fiecare grupă. Sortarea grupelor după un total (din R0.2) nu e în panou.
 
 ### Faza R8 – Expertul de raport, machetele automate și etichetele
 

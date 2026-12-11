@@ -15,7 +15,8 @@ import { PAGES, pageGeom, normPrint, printH } from './sheetpdf.js';
 import { SOURCE_KINDS, paramKind } from './report.js';
 import { loadSubs } from './subtable.js';
 import { migrateForm, isReport, sectionList, PAGE_HF } from './sections.js';
-import { checkExpr, exprText } from './expr.js';
+import { checkExpr, exprText, evalExpr } from './expr.js';
+import { groupSortPanel } from './groupsort.js';
 import { formulaEditor } from './formulaeditor.js';
 import { allTables, tableLabel } from './tableref.js';
 import { suggestLinks, checkLinks, linkKind, MAX_PAIRS, nestProblem, formGetter, resolveSubform, fillSubformNames } from './links.js';
@@ -68,7 +69,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const collapsed = new Set();
   const subNames = {};     // numele subformularelor -> numele controalelor lor (pentru verificarea expresiilor)
   const undo = [], redo = [];
-  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'groups', 'source', 'pageHF', 'params'] : ['view'])];
+  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'groups', 'sorts', 'source', 'pageHF', 'params'] : ['view'])];
   const snap0 = () => JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, fm[k]])));
   let last = snap0();
   const changed = () => { const s = snap0(); if (s !== last) { undo.push(last); redo.length = 0; last = s; } draw(); };
@@ -115,6 +116,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       tbtn('check', 'Selectează mai multe', () => { multi = !multi; if (!multi && sel.length > 1) sel = sel.slice(-1); draw(); }, multi),
       clip ? tbtn('copy', 'Lipește', paste) : null,
       isPrint ? tbtn('report', 'Raport', reportDialog) : null,
+      isPrint ? tbtn('sort', 'Sortare și grupare', groupSort) : null,
       tbtn('grid', 'Grilă', gridDialog),
       tbtn('form', 'Generează', regenerate),
       tbtn('minus', 'Micșorează', () => { zoom = Math.max(0.6, +(zoom - 0.2).toFixed(1)); draw(); }),
@@ -158,7 +160,17 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   // ---- previzualizarea casetelor calculate: înregistrarea cea mai nouă; în antete / subsoluri, totalurile pe toate
   const controlNames = () => allItems().filter(i => i.name).map(i => i.name);
   const paramNames = () => (isPrint ? (fm.params || []).map(p => p.prompt).filter(Boolean) : []);
-  const exprCtx = key => ({ t, rec: key === 'detail' ? sample : null, rows: key === 'detail' ? null : cache.records, page: 1, pages: 1, current: 1, count: cache.records.length, now: new Date(), group: sample ? '(grupa)' : '', controls: Object.fromEntries(paramNames().map(n => [n, '…'])) });
+  // casetele cu nume din Antetul / Subsolul raportului se văd în toate secțiunile (ca în raportul tipărit)
+  let rcCache = null; // o dată pe desen
+  const reportControls = () => {
+    if (rcCache) return rcCache;
+    const o = Object.fromEntries(paramNames().map(n => [n, '…']));
+    if (!isPrint) return o;
+    const its = [...fm.sections.reportHeader.items, ...fm.sections.reportFooter.items].filter(i => i.kind === 'calc' && i.name);
+    for (let pass = 0; pass < 2; pass++) for (const it of its) { try { o[it.name] = evalExpr('=' + (it.expr || ''), { t, rows: cache.records, rec: cache.records[0] || null, controls: o }); } catch { o[it.name] = null; } }
+    return (rcCache = o);
+  };
+  const exprCtx = key => ({ t, rec: key === 'detail' ? sample : null, rows: key === 'detail' ? null : cache.records, page: 1, pages: 1, current: 1, count: cache.records.length, now: new Date(), group: sample ? '(grupa)' : '', controls: reportControls() });
   const checkCalc = src => checkExpr(t, src, { controls: [...controlNames(), ...paramNames()], subs: subNames });
 
   function itemLabel(it) {
@@ -183,6 +195,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
 
   // ---- suprafața: benzile secțiunilor
   function draw() {
+    rcCache = null;
     const g = geom();
     const surf = h('div', { class: 'fe-surf fe-bands' + (isPrint ? ' fe-page' : ''), style: `width:${g.pageW}px` });
     surf.addEventListener('pointerdown', e => { if (e.target === surf) { sel = []; draw(); } });
@@ -856,6 +869,13 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     fm.pageHF = pageHF;
     fm.params = params.filter(p => p.fid);
     changed();
+  }
+
+  // Sortare și grupare (R7): modificările se aplică pe loc (cu Anulează / Refă); secțiunile grupelor apar în editor.
+  async function groupSort() {
+    await groupSortPanel(fm, { t, changed });
+    sel = sel.filter(id => locate(id));
+    draw();
   }
 
   async function gridDialog() {

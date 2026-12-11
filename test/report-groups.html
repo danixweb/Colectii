@@ -1,0 +1,141 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test sortare și grupare</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R7: panoul „Sortare și grupare” (groupsort.js) – nivelurile de grupare și sortare, antetul / subsolul de grupă
+// create automat, totalurile rapide (subsolul grupei, totalul general, procentul din total), ordonarea nivelurilor;
+// raportul tipărit cu ele (motorul citește casetele cu nume din Subsolul raportului în subsolurile grupelor);
+// panoul din editor (Anulează / Refă, salvarea).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const FV = await import('../js/formview.js');
+  const RP = await import('../js/report.js');
+  const S = await import('../js/sections.js');
+  const GS = await import('../js/groupsort.js');
+  const F = o => Fm.normField(o);
+  const fields = [F({ id: 'd', name: 'Data', type: 'date' }), F({ id: 'c', name: 'Categorie', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' }), F({ id: 'n', name: 'Notă', type: 'textarea' })];
+  const t = Fm.normTable({ id: 'T', colectieId: 'C', name: 'Cheltuieli', fields, forms: [] });
+  const recs = [];
+  const cats = [['Casă', 6], ['Mâncare', 3], ['Transport', 1]];
+  let k = 0;
+  for (const [c, n] of cats) for (let i = 0; i < n; i++) { k++; recs.push({ id: 'r' + k, tabelId: 'T', seq: k, data: { d: `2026-0${1 + (k % 3)}-1${k % 9}`, c, s: k * 10 } }); }
+  const total = recs.reduce((a, r) => a + r.data.s, 0);
+  const sumOf = c => recs.filter(r => r.data.c === c).reduce((a, r) => a + r.data.s, 0);
+  const nf = v => v.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pf = v => (v * 100).toLocaleString('ro-RO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  const base = () => RP.normReport(S.migrateForm({ id: 'R', name: 'Pe categorii', kind: 'report', page: 'A4P', margins: 12, cols: 12, rowH: 6, snap: true, known: ['d', 'c', 's', 'n'], source: { kind: 'table' },
+    sections: { detail: { items: [FV.newItem('field', { fid: 'c', w: 4, h: 1, showLabel: false }), FV.newItem('field', { fid: 'd', x: 4, w: 4, h: 1, showLabel: false }), FV.newItem('field', { fid: 's', x: 8, w: 4, h: 1, showLabel: false })] } } }));
+
+  // ---- funcțiile pure
+  ok(!GS.groupable(fields[3]) && GS.groupable(fields[0]), 'Text lung nu se poate grupa; Data da');
+  let g = GS.newGroup(fields[0]);
+  ok(g.by === 'month' && g.dir === 1 && g.keepTogether === 'none', 'gruparea nouă după o dată: pe lună');
+  ok(GS.levelText(t, g) === 'Grupare după Data (lună) · de la vechi la nou · fără antet · fără subsol', 'textul nivelului: ' + GS.levelText(t, g));
+  ok(GS.levelText(t, { fid: 'c', dir: -1 }, false) === 'Sortare după Categorie · de la Z la A', 'textul sortării: ' + GS.levelText(t, { fid: 'c', dir: -1 }, false));
+  ok(GS.dirLabels(fields[2], 'value')[1] === 'de la mare la mic', 'ordinea la numere: de la mare la mic');
+
+  let fm = base();
+  fm.groups.push(GS.newGroup(fields[1]));
+  GS.setHeader(fm, t, 0, true);
+  ok(fm.groups[0].header?.visible && fm.groups[0].header.items[0].expr === '"Categorie: " & [Grupa]', 'antetul grupei: titlul cu câmpul și [Grupa]');
+  ok(S.sectionList(fm).map(x => x.key).join() === 'reportHeader,pageHeader,gh0,detail,pageFooter,reportFooter', 'antetul grupei apare în lista secțiunilor');
+  let made = GS.addTotal(fm, t, 0, { fn: 'sum', fid: 's', grand: true, pct: true });
+  const gf = fm.groups[0].footer, rf = fm.sections.reportFooter;
+  const gt = gf.items.find(i => i.expr === 'SUM([Sumă])'), rt = rf.items.find(i => i.expr === 'SUM([Sumă])'), pc = gf.items.find(i => /\//.test(i.expr || ''));
+  ok(made.length === 4 && gf.visible && rf.visible, 'total rapid: subsolul grupei și Subsolul raportului pornesc (4 casete)');
+  ok(gt && gt.x === 8 && gt.w === 4 && gt.fmt === '#.##0,00' && gt.vs.align === 'right', 'totalul grupei e aliniat sub câmpul Sumă din Detaliu');
+  ok(gf.items[0].expr.startsWith('"Total " & [Grupa]') && gt.y === 0, 'subsolul grupei: „Total [Grupa]” și totalul pe același rând');
+  ok(rt?.name === 'Total Sumă' && rf.items[0].text === 'Total general', 'totalul general are nume și eticheta „Total general”: ' + rt?.name);
+  ok(pc && pc.expr === 'SUM([Sumă]) / [Total Sumă]' && pc.fmt === '0,0%' && pc.y === gt.y && pc.x + pc.w <= 12, 'procentul din total, lângă total: ' + pc?.expr + ' x=' + pc?.x);
+  made = GS.addTotal(fm, t, 0, { fn: 'count', fid: '', grand: true });
+  ok(made.some(i => i.expr === 'COUNT(*)' && i.name === 'Total Număr') && made.find(i => i.expr === 'COUNT(*)' && gf.items.includes(i)).y >= 0, 'al doilea total (numărul): nume unic, loc liber');
+  ok(GS.addTotal(fm, t, 0, { fn: 'sum', fid: 's', grand: true }).find(i => rf.items.includes(i))?.name === 'Total Sumă 2', 'numele se repetă → „… 2”');
+
+  // ---- raportul tipărit: totalurile pe grupă, totalul general, procentul (casetele din Subsolul raportului)
+  const render = async (form, rows = recs) => {
+    const trace = [];
+    const n = RP.normReport(structuredClone(S.migrateForm(form)));
+    await RP.renderReport(t, n, RP.runsFor(n, rows), { trace, title: 'Test' });
+    return trace.map(x => x.text);
+  };
+  let tx = await render(fm);
+  ok(cats.every(([c]) => tx.includes(nf(sumOf(c)))), 'totalurile grupelor: ' + cats.map(([c]) => nf(sumOf(c))).join(' · '));
+  ok(cats.every(([c]) => tx.includes(pf(sumOf(c) / total))), 'procentele din total: ' + cats.map(([c]) => pf(sumOf(c) / total)).join(' · '));
+  ok(tx.includes(nf(total)) && tx.includes('Total general') && tx.includes('Categorie: Mâncare'), 'totalul general și antetul grupei: ' + nf(total));
+  ok(!tx.includes('#Eroare'), 'nicio casetă cu #Eroare');
+
+  // ---- ordinea nivelurilor; sortarea în grupă
+  fm = base();
+  fm.groups.push(GS.newGroup(fields[1]), GS.newGroup(fields[0]));
+  GS.setHeader(fm, t, 0, true); GS.setFooter(fm, t, 1, true);
+  ok(GS.moveLevel(fm.groups, 0, 1) && fm.groups[0].fid === 'd' && fm.groups[1].header && !GS.moveLevel(fm.groups, 1, 1), 'mutarea unei grupări: antetul merge cu ea; nu iese din listă');
+  fm.groups.splice(1, 1);
+  fm.groups[0].dir = -1;
+  fm.sorts.push({ fid: 's', dir: -1 });
+  GS.setFooter(fm, t, 0, false);
+  ok(fm.groups[0].footer === null, 'subsolul grupei se scoate');
+  GS.setHeader(fm, t, 0, true);
+  tx = await render(fm);
+  const firstHead = tx.find(s => s.startsWith('Data: '));
+  ok(firstHead === 'Data: mar. 2026', 'grupare pe lună, de la nou la vechi: prima grupă ' + firstHead);
+  const marRecs = recs.filter(r => r.data.d.startsWith('2026-03')).map(r => r.data.s).sort((a, b) => b - a);
+  const i0 = tx.indexOf('Data: mar. 2026');
+  const sums = tx.slice(i0).filter(s => /^[\d.]+,00 lei$/.test(s)).slice(0, marRecs.length);
+  ok(sums.join('|') === marRecs.map(v => nf(v) + ' lei').join('|'), 'sortarea în grupă: Sumă descrescător: ' + sums.join(' '));
+
+  // ---- panoul din editor
+  await db.saveColectie({ id: 'C', name: 'Casa', created: 1 });
+  await db.saveTabel({ ...t, order: 0, forms: [S.migrateForm({ ...base(), groups: [], sorts: [] })] });
+  for (const r of recs) await db.saveInreg(r);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/T/form/R';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.fe-page .fe-item'); i++) await wait(150);
+  await wait(400);
+  const d = fr.contentDocument;
+  const btn = (root, text) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text || b.getAttribute('aria-label') === text);
+  const tool = text => [...d.querySelectorAll('.fe-tools button')].find(b => b.textContent.includes(text));
+  const bars = () => [...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec + (b.classList.contains('off') ? '-' : ''));
+  const panel = () => d.querySelector('.gs-panel');
+  const top = name => [...d.querySelectorAll('#topActions button')].find(x => x.getAttribute('aria-label') === name);
+  const sw = label => [...panel().querySelectorAll('label.checkrow')].find(l => l.textContent.trim() === label)?.querySelector('input');
+
+  tool('Sortare și grupare').click(); await wait(300);
+  ok(panel() && /Adaugă o grupare/.test(panel().textContent), 'panoul se deschide din editor');
+  btn(panel(), 'Adaugă o grupare').click(); await wait(150);
+  ok(panel().querySelectorAll('.gs-level').length === 1 && bars().includes('gh0'), 'gruparea nouă: antetul grupei apare în editor: ' + bars().join());
+  ok(d.querySelector('.fe-band[data-sec="gh0"]')?.textContent.includes('Antet grupă 1: Data'), 'bara antetului: „Antet grupă 1: Data”');
+  const gsel = panel().querySelector('select[aria-label="Câmpul grupării"]');
+  gsel.value = 'c'; gsel.dispatchEvent(new Event('change')); await wait(150);
+  ok(d.querySelector('.fe-band[data-sec="gh0"]')?.textContent.includes('Categorie') && !panel().querySelector('select[aria-label="Gruparea pe"] option[value="month"]'), 'câmpul schimbat: gruparea pe text (fără „lună”)');
+  const fsw = sw('cu subsol');
+  fsw.checked = true; fsw.dispatchEvent(new Event('change')); await wait(150);
+  ok(bars().includes('gf0'), 'cu subsol: subsolul grupei apare');
+  btn(panel(), 'mai multe').click(); await wait(100);
+  const fnSel = panel().querySelector('select[aria-label="Funcția totalului"]');
+  ok(fnSel && panel().querySelector('select[aria-label="Câmpul totalului"]').value === 's', '„mai multe”: totalul rapid, propus pe Sumă');
+  sw('și procentul din total').checked = true; sw('și procentul din total').dispatchEvent(new Event('change'));
+  btn(panel(), 'Adaugă totalul').click(); await wait(150);
+  const gfItems = () => [...(d.querySelector('.fe-sec[data-sec="gf0"]')?.querySelectorAll('.fe-item') || [])];
+  ok(gfItems().length === 3 && bars().includes('reportFooter'), 'Adaugă totalul: 3 casete în subsolul grupei, Subsolul raportului pornit');
+  ok(gfItems().some(b => /%/.test(b.textContent)), 'procentul se vede în editor: ' + gfItems().map(b => b.textContent).join(' | '));
+  btn(panel(), 'Adaugă o sortare').click(); await wait(150);
+  ok(panel().querySelectorAll('.gs-sort').length === 1, 'sortarea nouă');
+  btn(d, 'Gata').click(); await wait(400);
+  top('Anulează').click(); await wait(150);
+  ok(gfItems().length === 3, 'Anulează: sortarea scoasă, totalurile rămân');
+  top('Anulează').click(); await wait(150);
+  ok(gfItems().length === 1 && !bars().includes('reportFooter'), 'Anulează: totalurile scoase');
+  top('Refă').click(); top('Refă').click(); await wait(200);
+  d.querySelector('.savebar button').click(); await wait(800);
+  const R = (await db.getTabel('T')).forms.find(f => f.id === 'R');
+  ok(R.groups.length === 1 && R.groups[0].fid === 'c' && R.groups[0].header.items.length === 1 && R.groups[0].footer.items.length === 3, 'salvare: gruparea cu antetul și subsolul');
+  ok(R.sorts.length === 1 && R.sections.reportFooter.visible && R.sections.reportFooter.items.some(i => i.name === 'Total Sumă'), 'salvare: sortarea și totalul general');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

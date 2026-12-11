@@ -214,7 +214,8 @@ export async function renderReport(t, fm0, runs, opts = {}) {
   const runSum = new Map();
   function calcValues(form, items, ctx, st) {
     const tt = ctx.t;
-    const controls = { ...(opts.params || {}) }, subVals = {};
+    // casetele cu nume din Antetul / Subsolul raportului se văd în toate secțiunile (ex. procentul din totalul general)
+    const controls = { ...(opts.params || {}), ...(form === fm ? run?.rc : null) }, subVals = {};
     for (const it of items) {
       if (it.kind !== 'subform') continue;
       const d = subs.get(it);
@@ -261,6 +262,19 @@ export async function renderReport(t, fm0, runs, opts = {}) {
       vals.set(it, { v: sum, err: null, run: true });
     }
     return { vals, ectx };
+  }
+
+  // Valorile casetelor calculate cu nume din Antetul / Subsolul raportului, pe toate înregistrările rulării
+  // (ca în Access: =SUM([Sumă]) / [Total general] într-un subsol de grupă).
+  function reportControls(rows) {
+    const o = {};
+    const its = [...fm.sections.reportHeader.items, ...fm.sections.reportFooter.items].filter(i => i.kind === 'calc' && i.name);
+    for (let pass = 0; pass < 2; pass++) {
+      for (const it of its) {
+        try { o[it.name] = evalExpr('=' + (it.expr || ''), { t, rows, rec: rows[0] || null, now, controls: { ...(opts.params || {}), ...o } }); } catch { o[it.name] = null; }
+      }
+    }
+    return o;
   }
 
   // ---- Așezarea unei secțiuni. pl = locul (paginile sau o bandă de măsurat); geo = { bx, colPx, rowPx }.
@@ -636,7 +650,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
   if (pfOn) pfH = await measure(fm, S.pageFooter, { t, rows: runs[0] || [], rec: runs[0]?.[0] || null });
   const rf = (opts.rowColors && t.fields.find(f => f.rulesRow && f.rules?.length)) || null;
   for (const rows of runs) {
-    run = { rows, first: pages.length, rhOn: hasBand(S.reportHeader), color: rf && rows[0] ? recordColors(t, rows[0], rf) : null };
+    run = { rows, first: pages.length, rhOn: hasBand(S.reportHeader), color: rf && rows[0] ? recordColors(t, rows[0], rf) : null, rc: reportControls(rows) };
     openHeads.length = 0;
     pendingNew = false;
     runSum.clear();
