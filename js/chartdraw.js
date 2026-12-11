@@ -118,7 +118,7 @@ function sliceOps(cx, cy, r0, r1, a0, a1) {
 
 // ---- Scena
 class Scene {
-  constructor(w, h, th) { this.w = w; this.h = h; this.bg = th.bg; this.theme = th.name; this.items = []; this.label = ''; }
+  constructor(w, h, th) { this.w = w; this.h = h; this.bg = th.bg; this.theme = th.name; this.items = []; this.hits = []; this.label = ''; }
   add(it) { this.items.push(it); return it; }
   text(x, y, t, o = {}) {
     if (!t) return null;
@@ -145,10 +145,12 @@ function legendFlow(S, items, x, y, maxW, th, line) {
     const label = fitText(it.label, maxW - 16, 12);
     const iw = 16 + textW(label, 12);
     if (cx > x && cx + iw > x + maxW) { cx = x; cy += 18; }
-    if (line) {
-      S.line(cx, cy + 7, cx + 12, cy + 7, it.color, 2, 'legend');
-    } else S.path(rectOps(cx, cy + 2, 10, 10, [2, 2, 2, 2]), { fill: it.color, role: 'legend' });
-    S.text(cx + 16, cy + 7, label, { size: 12, fill: th.ink });
+    const op = it.off ? 0.3 : null;
+    if (line) S.add({ k: 'line', x1: cx, y1: cy + 7, x2: cx + 12, y2: cy + 7, stroke: it.color, sw: 2, role: 'legend', s: it.s, ...(op ? { op } : {}) });
+    else S.path(rectOps(cx, cy + 2, 10, 10, [2, 2, 2, 2]), { fill: it.color, role: 'legend', s: it.s, ...(op ? { op } : {}) });
+    S.text(cx + 16, cy + 7, label, { size: 12, fill: it.off ? th.ink2 : th.ink });
+    // zona de atingere a elementului din legendă (mai mare decât semnul)
+    if (it.s != null) S.hits.push({ kind: 'legend', s: it.s, x: cx - 4, y: cy - 4, w: iw + 8, h: 26 });
     cx += iw + 14;
   }
   return cy + 18 - y;
@@ -182,6 +184,10 @@ function cartesian(S, d, th, top, bottom) {
     for (let k = 0; k < nS; k++) tot += Math.max(0, val(k, i) || 0);
     return v == null || v <= 0 || !tot ? null : (v / tot) * 100;
   };
+  // legenda (cu seriile ascunse, estompate: atinse, reapar)
+  const legSrc = d.legendAll || d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other }));
+  const legendItems = legSrc.length > 1 && d.legend !== 'off' ? legSrc.map(s => ({ label: s.label, s: s.ci, off: s.off, color: seriesColor(th, s.ci, s.other) })) : [];
+  if (legendItems.length) top += legendFlow(S, legendItems, PAD, top, W - 2 * PAD, th, isLine) + 6;
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < nC; i++) {
     if (stacked) {
@@ -190,7 +196,7 @@ function cartesian(S, d, th, top, bottom) {
       hi = Math.max(hi, pos); lo = Math.min(lo, neg);
     } else for (let s = 0; s < nS; s++) { const v = val(s, i); if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
   }
-  if (lo === Infinity) { message(S, d.theme || th, 'Nu sunt valori de desenat.', top); return; }
+  if (lo === Infinity) { message(S, th, nS ? 'Nu sunt valori de desenat.' : 'Atinge legenda ca să arăți o serie.', top); return; }
   const ax = d.axis || {};
   const bars = !isLine || d.type === 'area';
   const log = !!ax.log && !stacked && lo > 0;
@@ -203,8 +209,6 @@ function cartesian(S, d, th, top, bottom) {
 
   // etichetele de valori: „auto” = o singură serie, nestivuită, puține categorii
   const showLabels = d.labels === 'on' || (d.labels !== 'off' && (isLine ? nS <= 4 : nS === 1 && !stacked && nC <= (horiz ? 20 : 12)));
-  const legendItems = nS > 1 && d.legend !== 'off' ? d.series.map((s, i) => ({ label: s.label, color: seriesColor(th, i, s.other) })) : [];
-  if (legendItems.length) top += legendFlow(S, legendItems, PAD, top, W - 2 * PAD, th, isLine) + 6;
 
   const valLen = horiz ? W - 2 * PAD : bottom - top;
   const tk = log ? logTicks(lo, hi) : niceTicks(lo, hi, Math.max(2, Math.min(6, Math.floor(valLen / (horiz ? 70 : 45)))));
@@ -277,7 +281,7 @@ function cartesian(S, d, th, top, bottom) {
   const acc = new Array(nC).fill(0);
   const ends = [];
   for (let s = 0; s < nS; s++) {
-    const color = seriesColor(th, s, d.series[s].other);
+    const color = seriesColor(th, d.series[s].ci ?? s, d.series[s].other);
     const pts = d.cats.map((_, i) => {
       const v = stacked ? stackVal(s, i) ?? 0 : val(s, i);
       if (v == null) return null;
@@ -295,16 +299,16 @@ function cartesian(S, d, th, top, bottom) {
         const ops = run.map((p, k) => [k ? 'L' : 'M', r1(p.x), r1(p.y)]);
         for (let k = run.length - 1; k >= 0; k--) ops.push(['L', r1(run[k].x), r1(run[k].b)]);
         ops.push(['Z']);
-        S.path(ops, { fill: color, op: stacked ? 0.3 : 0.12, role: 'area', s });
+        S.path(ops, { fill: color, op: stacked ? 0.3 : 0.12, role: 'area', s: d.series[s].ci ?? s });
       }
-      if (run.length > 1) S.path(run.map((p, k) => [k ? 'L' : 'M', r1(p.x), r1(p.y)]), { stroke: color, sw: 2, role: 'line', s });
+      if (run.length > 1) S.path(run.map((p, k) => [k ? 'L' : 'M', r1(p.x), r1(p.y)]), { stroke: color, sw: 2, role: 'line', s: d.series[s].ci ?? s });
     }
     const marks = nC <= 24;
     pts.forEach((p, k) => {
       if (!p) return;
       const last = !pts.slice(k + 1).some(Boolean);
       const lone = !pts[k - 1] && !pts[k + 1];
-      if (marks || last || lone) S.circle(r1(p.x), r1(p.y), 4, { fill: color, stroke: th.bg, sw: 2, role: 'point', s, i: p.i, tip: tip(s, p.i, p.v) });
+      if (marks || last || lone) S.circle(r1(p.x), r1(p.y), 4, { fill: color, stroke: th.bg, sw: 2, role: 'point', s: d.series[s].ci ?? s, i: p.i, tip: tip(s, p.i, p.v) });
       if (last && showLabels) ends.push({ x: p.x + 8, y: p.y, t: fmt(p.v) });
     });
   }
@@ -331,7 +335,7 @@ function drawBars(S, d, th, o) {
     const neg = horiz ? len1 < len0 : len1 > len0;
     const rr = Math.min(r, thick / 2, L);
     const ops = horiz ? rectOps(r1(a), r1(c0), r1(L), r1(thick), corners(neg, rr)) : rectOps(r1(c0), r1(a), r1(thick), r1(L), corners(neg, rr));
-    S.path(ops, { fill: color, role: 'bar', s, i, tip: tip(s, i, v) });
+    S.path(ops, { fill: color, role: 'bar', s: d.series[s].ci ?? s, i, tip: tip(s, i, v) });
   };
   const label = (txt, x, y, anchor, fill = th.ink) => S.text(x, y, txt, { size: 11, fill, anchor, role: 'value' });
   // valorile deasupra coloanelor: toate sau niciuna; dacă nu încap întregi, în formă scurtă („1.200 lei”, „12,5 mii”)
@@ -359,7 +363,7 @@ function drawBars(S, d, th, o) {
         if (v > 0) firstP = false; else firstN = false;
         if (!first) a += (b > a ? 1 : -1) * GAP; // spațiul dintre segmente
         if ((b - a) * (pos(to) - pos(from)) <= 0) continue;
-        const color = seriesColor(th, s, d.series[s].other);
+        const color = seriesColor(th, d.series[s].ci ?? s, d.series[s].other);
         const raw = d.stack === 'percent' ? val(s, i) : v;
         rect(c0, a, b, thick, color, s === (v > 0 ? lastPos : lastNeg) ? RADIUS : 0, s, i, raw);
         if (showLabels) {
@@ -376,7 +380,7 @@ function drawBars(S, d, th, o) {
         const v = val(s, i);
         if (v == null) continue;
         const c0 = c + (band - total) / 2 + s * (thick + GAP);
-        const color = seriesColor(th, s, d.series[s].other);
+        const color = seriesColor(th, d.series[s].ci ?? s, d.series[s].other);
         const end = pos(v);
         rect(c0, base, end, thick, color, RADIUS, s, i, v);
         if (showLabels && horiz) {
@@ -417,12 +421,15 @@ function round(S, d, th, top, bottom) {
   let a = -Math.PI / 2;
   for (const x of rows) {
     const da = (x.v / total) * 2 * Math.PI;
-    S.path(sliceOps(r1(cx), r1(cy), r1(r0), r1(R), a, a + da), { fill: x.color, stroke: rows.length > 1 ? th.bg : null, sw: GAP, role: 'slice', s: 0, i: x.i, tip: `${x.label}: ${d.fmt ? d.fmt(x.v) : fmtNum(x.v)} (${x.pt})` });
+    S.path(sliceOps(r1(cx), r1(cy), r1(r0), r1(R), a, a + da), { fill: x.color, stroke: rows.length > 1 ? th.bg : null, sw: GAP, role: 'slice', s: 0, i: x.i, geo: { cx, cy, r0, r1: R, a0: a, a1: a + da }, tip: `${x.label}: ${d.fmt ? d.fmt(x.v) : fmtNum(x.v)} (${x.pt})` });
     a += da;
   }
   if (r0 > 24) {
-    const tt = fitText(d.fmt ? d.fmt(total) : fmtNum(total), r0 * 1.7, 15, 600);
-    S.text(cx, cy - 7, tt, { size: 15, weight: 600, fill: th.ink, anchor: 'middle', role: 'total' });
+    // totalul întreg, mai mic, sau în formă scurtă („29,8 mii lei”) – niciodată tăiat
+    const u = d.unit || {}, room = r0 * 1.7;
+    const full = d.fmt ? d.fmt(total) : fmtNum(total), short = (u.prefix || '') + fmtCompact(total) + (u.suffix || '');
+    const [tt, ts] = textW(full, 15, 600) <= room ? [full, 15] : textW(full, 12, 600) <= room ? [full, 12] : [short, textW(short, 15, 600) <= room ? 15 : 12];
+    S.text(cx, cy - 7, fitText(tt, room, ts, 600), { size: ts, weight: 600, fill: th.ink, anchor: 'middle', role: 'total' });
     S.text(cx, cy + 11, 'Total', { size: 11, fill: th.ink2, anchor: 'middle' });
   }
   // legenda: câte rânduri încap; restul se văd la atingerea feliilor
@@ -469,9 +476,16 @@ export function buildScene(d, { w = 360, h = 240, theme = 'dark', header: showHe
   const S = new Scene(w, h, th);
   d = { ...d };
   S.label = [d.title, d.subtitle].filter(Boolean).join(' – ') || 'Grafic';
+  // seriile ascunse (atingerea legendei): rămân în legendă, estompate; culorile celorlalte nu se schimbă
+  const hidden = new Set(d.hidden || []);
+  const cart = !['kpi', 'pie', 'donut'].includes(d.type);
+  if (cart && d.series?.length) {
+    d.legendAll = d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other, off: hidden.has(i) }));
+    d.series = d.series.map((s, i) => ({ ...s, ci: i })).filter(s => !hidden.has(s.ci));
+  }
   let top = showHeader ? header(S, d, th, w) : PAD;
   const bottom = h - PAD - (d.note ? 18 : 0);
-  const noData = d.type === 'kpi' ? !d.kpi : !d.cats?.length || !d.series?.length;
+  const noData = d.type === 'kpi' ? !d.kpi : !d.cats?.length || !(cart ? d.legendAll : d.series)?.length;
   if (noData) message(S, th, d.note && !d.cats?.length ? d.note : 'Nu sunt date pentru grafic.', top);
   else if (d.type === 'kpi') kpi(S, d, th, top, bottom);
   else if (d.type === 'pie' || d.type === 'donut') round(S, d, th, top, bottom);
@@ -513,7 +527,7 @@ export function toSVG(sc) {
     } else if (it.k === 'circle') {
       o.push(`<circle cx="${it.cx}" cy="${it.cy}" r="${it.r}" fill="${it.fill}"${it.stroke ? ` stroke="${it.stroke}" stroke-width="${it.sw}"` : ''}${dataAttrs(it)}>${t}</circle>`);
     } else if (it.k === 'line') {
-      o.push(`<line x1="${r1(it.x1)}" y1="${r1(it.y1)}" x2="${r1(it.x2)}" y2="${r1(it.y2)}" stroke="${it.stroke}" stroke-width="${it.sw}" stroke-linecap="round"${dataAttrs(it)}/>`);
+      o.push(`<line x1="${r1(it.x1)}" y1="${r1(it.y1)}" x2="${r1(it.x2)}" y2="${r1(it.y2)}" stroke="${it.stroke}" stroke-width="${it.sw}" stroke-linecap="round"${it.op != null ? ` stroke-opacity="${it.op}"` : ''}${dataAttrs(it)}/>`);
     } else if (it.k === 'text') {
       const rot = it.rot ? ` transform="rotate(${it.rot} ${r1(it.x)} ${r1(it.y)})"` : '';
       o.push(`<text x="${r1(it.x)}" y="${r1(it.y)}" font-size="${it.size}"${it.weight !== 400 ? ` font-weight="${it.weight}"` : ''} fill="${it.fill}" text-anchor="${anchor[it.anchor]}" dominant-baseline="central"${rot}${dataAttrs(it)}>${esc(it.t)}</text>`);
@@ -553,7 +567,7 @@ export function drawCanvas(sc, canvas, k = 2) {
       if (it.stroke) { c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.stroke(); }
     } else if (it.k === 'line') {
       c.beginPath(); c.moveTo(it.x1, it.y1); c.lineTo(it.x2, it.y2);
-      c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.lineCap = 'round'; c.stroke();
+      c.globalAlpha = it.op ?? 1; c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.lineCap = 'round'; c.stroke(); c.globalAlpha = 1;
     } else if (it.k === 'text') {
       c.font = `${it.weight} ${it.size}px ${FONT}`;
       c.fillStyle = it.fill; c.textAlign = align[it.anchor]; c.textBaseline = 'middle';
@@ -568,4 +582,29 @@ export function toPNG(sc, k = 3) {
   const cv = document.createElement('canvas');
   drawCanvas(sc, cv, k);
   return new Promise(res => cv.toBlob(res, 'image/png'));
+}
+
+// ---- Atingerea pe grafic (coordonate în unitățile scenei). Zona de atingere e mai mare decât semnul.
+// -> { kind: 'legend', s } | { kind: 'mark', item } (item are s, i, tip) | null
+export function hitTest(sc, x, y, tol = 16) {
+  for (const hb of sc.hits) if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) return { kind: 'legend', s: hb.s };
+  let best = null, bestD = Infinity;
+  for (const it of sc.items) {
+    if (!it.tip) continue;
+    let dist;
+    if (it.k === 'circle') dist = Math.max(0, Math.hypot(x - it.cx, y - it.cy) - it.r);
+    else if (it.geo) {
+      const g = it.geo, r = Math.hypot(x - g.cx, y - g.cy);
+      let a = Math.atan2(y - g.cy, x - g.cx);
+      while (a < g.a0) a += 2 * Math.PI;
+      dist = r >= g.r0 && r <= g.r1 + 4 && a <= g.a1 ? 0 : Infinity;
+    } else {
+      const ps = it.ops.filter(o => o[0] === 'M' || o[0] === 'L');
+      const xs = ps.map(o => o[1]), ys = ps.map(o => o[2]);
+      const dx = Math.max(Math.min(...xs) - x, 0, x - Math.max(...xs)), dy = Math.max(Math.min(...ys) - y, 0, y - Math.max(...ys));
+      dist = Math.hypot(dx, dy);
+    }
+    if (dist < bestD) { bestD = dist; best = it; }
+  }
+  return best && bestD <= tol ? { kind: 'mark', item: best } : null;
 }

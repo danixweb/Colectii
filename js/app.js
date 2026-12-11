@@ -18,6 +18,7 @@ import { bioDisable } from './biometric.js';
 import * as backup from './backup.js';
 import { storageScreen } from './storage.js';
 import { screenGhid } from './guide.js';
+import { screenGrafice, screenGrafic, screenGraficEdit } from './chartscreen.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -274,6 +275,9 @@ start([
   [/^#\/c\/([^/]+)\/import$/, screenImport],
   [/^#\/t\/([^/]+)$/, screenLista],
   [/^#\/t\/([^/]+)\/design$/, screenDesign],
+  [/^#\/t\/([^/]+)\/grafice$/, screenGrafice],
+  [/^#\/t\/([^/]+)\/grafic\/([^/]+)$/, screenGrafic],
+  [/^#\/t\/([^/]+)\/grafic\/([^/]+)\/edit$/, screenGraficEdit],
   [/^#\/t\/([^/]+)\/camp\/([^/]+)$/, screenCamp],
   [/^#\/t\/([^/]+)\/form\/([^/]+)$/, screenFormEdit],
   [/^#\/t\/([^/]+)\/r\/([^/]+)$/, screenForm],

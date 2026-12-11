@@ -23,7 +23,17 @@ for page in "${PAGES[@]}"; do
   N=$((N+1)); mkdir -p "$PROFILE/p$N"
   PNG=""; [ $SHOT -eq 1 ] && PNG="test/shots/$(basename "$page" .html).png"
   OUT=$(CDP_PORT=$((9400 + N)) node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE/p$N")" $PNG)
+  # un modul JS care nu s-a putut încărca de la serverul local (problemă a mediului de test, nu a aplicației):
+  # pagina se mai încearcă o dată, cu profil nou
+  if echo "$OUT" | grep -q "Failed to fetch dynamically imported module"; then
+    echo "(reîncercare: un fișier nu s-a încărcat de la serverul local)"
+    N=$((N+1)); mkdir -p "$PROFILE/p$N"
+    OUT=$(CDP_PORT=$((9400 + N)) node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE/p$N")" $PNG)
+  fi
   echo "$OUT"
+  # procesele Edge rămase cu profilul temporar al testelor (Edge își repornește procesele copil,
+  # iar oprirea arborelui din cdp.mjs nu le prinde pe toate); un Edge deschis de utilizator nu e atins
+  powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { \$_.CommandLine -like '*$(cygpath -w "$PROFILE")*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }" >/dev/null 2>&1
   if [ -z "$OUT" ] || echo "$OUT" | grep -qE "FAIL|rulează|fără rezultat"; then FAIL=1; fi
 done
 exit $FAIL

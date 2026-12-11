@@ -117,10 +117,11 @@ const groupLabel = (g, findField) => {
   return g.by === 'value' ? f.name : g.by === 'prefix' || g.by === 'interval' ? `${f.name} (${BY_LABELS[g.by]})` : `${BY_LABELS[g.by]} (${f.name})`;
 };
 
+const ids = rs => (rs || []).map(r => r.id); // înregistrările din spatele unei bare / felii (detaliere)
 const plain = v => (typeof v === 'number' && isFinite(v) ? v : null); // minim / maxim pe date nu se desenează
 
 // Datele gata de desenat:
-// { type, stack, title, subtitle, cats: [{ key, label, other?, empty? }], series: [{ key, label, values, other? }],
+// { type, stack, title, subtitle, cats: [{ key, label, other?, empty? }], series: [{ key, label, values, ids (id-urile înregistrărilor pe categorie), other? }],
 //   unit, fmt, axis, labels, legend, upGood, kpi?, note, n (înregistrări) }
 export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.id === id) } = {}) {
   c = normChart(c);
@@ -176,7 +177,7 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
 
   let series;
   if (!split) {
-    series = measures.map((m, i) => ({ key: 'm' + i, label: measureLabel(m, findField), values: nodes.map(x => plain(x.values[i])) }));
+    series = measures.map((m, i) => ({ key: 'm' + i, label: measureLabel(m, findField), values: nodes.map(x => plain(x.values[i])), ids: nodes.map(x => ids(x.rows)) }));
   } else {
     // ordinea seriilor e a valorilor câmpului (culoarea rămâne a valorii, nu a locului în clasament)
     const all = aggregate(t, rows, { groups: [{ ...split, dir: 1, sortBy: 'key' }], measures, findField }).children.filter(x => !dropEmpty || !x.empty);
@@ -186,7 +187,7 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
       keep = all.filter(x => big.has(x.key));
     }
     const keys = new Set(keep.map(x => x.key));
-    series = keep.map(sv => ({ key: sv.key, label: sv.label, values: nodes.map(n => plain(n.children.find(ch => ch.key === sv.key)?.values[0])) }));
+    series = keep.map(sv => ({ key: sv.key, label: sv.label, values: nodes.map(n => plain(n.children.find(ch => ch.key === sv.key)?.values[0])), ids: nodes.map(n => ids(n.children.find(ch => ch.key === sv.key)?.rows)) }));
     if (keep.length < all.length) {
       series.push({ key: '\u0000altele', label: OTHER_LABEL, other: true, values: nodes.map(n => {
         const rest = n.children.filter(ch => !keys.has(ch.key) && (!dropEmpty || !ch.empty));
@@ -194,7 +195,7 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
         // procentul rămâne față de totalul general; celelalte se recalculează pe înregistrările adunate
         if (measures[0].fn === 'pct') return rest.reduce((s, x) => s + (plain(x.values[0]) || 0), 0);
         return plain(aggregate(t, [...new Set(rest.flatMap(x => x.rows))], opt).values[0]);
-      }) });
+      }), ids: nodes.map(n => ids([...new Set(n.children.filter(ch => !keys.has(ch.key) && (!dropEmpty || !ch.empty)).flatMap(x => x.rows))])) });
       base.note = `${OTHER_LABEL}: ${all.length - keep.length} valori ale câmpului ${splitF.name}`;
     }
   }

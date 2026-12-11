@@ -135,8 +135,8 @@
 
 ### Faza R2 – Grafice: vizualizare directă
 
-- [ ] R2.1 **Ecranul „Grafice”** al tabelului, din meniul listei: lista graficelor salvate, cu miniaturi. Graficul se deschide pe tot ecranul, iar în modul vedere folosește toată lățimea.
-- [ ] R2.2 **Expertul de grafic** (panou de jos, pe pași):
+- [x] R2.1 **Ecranul „Grafice”** al tabelului, din meniul listei: lista graficelor salvate, cu miniaturi. Graficul se deschide pe tot ecranul, iar în modul vedere folosește toată lățimea.
+- [x] R2.2 **Expertul de grafic** (panou de jos, pe pași):
   1. tipul;
   2. categoria;
   3. valorile;
@@ -145,14 +145,16 @@
   6. stilul.
 
   Previzualizarea se actualizează la fiecare alegere.
-- [ ] R2.3 **„Grafic din lista afișată”:** propune singur tipul (dată → linie pe lună; categorie → coloane; Da / Nu → inel), cu filtrele și tabul actuale.
-- [ ] R2.4 **Interacțiune:**
+- [x] R2.3 **„Grafic din lista afișată”:** propune singur tipul (dată → linie pe lună; categorie → coloane; Da / Nu → inel), cu filtrele și tabul actuale.
+- [x] R2.4 **Interacțiune:**
   - atingerea unui punct arată valoarea; atingerea legendei ascunde seria;
   - **atingerea unei bare deschide lista cu înregistrările ei** (detaliere / drill-down), ca selecție temporară;
   - glisare pe axă pentru perioade lungi.
-- [ ] R2.5 **Ieșiri:** imagine PNG, PDF (o pagină A4 cu graficul și titlul) și partajare (WhatsApp, e-mail…).
-- [ ] R2.6 Ghidul de utilizare primește secțiunea „Grafice”.
-- [ ] **Teste:** `test/charts-screen.html`.
+- [x] R2.5 **Ieșiri:** imagine PNG, PDF (o pagină A4 cu graficul și titlul) și partajare (WhatsApp, e-mail…).
+- [x] R2.6 Ghidul de utilizare primește secțiunea „Grafice”.
+- [x] **Teste:** `test/charts-screen.html`.
+
+  > **Făcut (11.12.2026).** `chartscreen.js`: ecranul „Grafice” (din ⋮ al listei), graficul pe toată lățimea, expertul pe 6 pași cu previzualizare, „Grafic din lista afișată…”. Atingerea arată valoarea și „Vezi înregistrările”, care deschide lista doar cu ele (selecție temporară). Atingerea legendei ascunde seria, iar culorile celorlalte rămân. Perioadele lungi: graficul se lărgește și se derulează în lateral. Ieșiri: PNG pe alb, PDF A4 (graficul la 200 dpi), tabelul cu date.
 
 ### Faza R3 – Fundația formularelor și rapoartelor
 

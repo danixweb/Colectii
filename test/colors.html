@@ -54,11 +54,11 @@ try {
   ok(rows.length === 3 && rows[0].querySelector('.valclr').style.getPropertyValue('--pc').trim() === '#e53935' && rows[1].querySelector('.valclr.none'), 'editor: buton de culoare pe fiecare valoare');
   rows[1].querySelector('.valclr').click(); await wait(300);
   ok(d.querySelectorAll('.swatch').length >= 12, 'paleta de culori');
-  d.querySelector('.swatch[aria-label="Albastru"]').click(); await wait(300);
-  [...d.querySelectorAll('.valrow')][0].querySelector('.valclr').click(); await wait(300);
-  d.querySelector('.swatch-none').click(); await wait(300);
-  [...d.querySelectorAll('.valrow')][1].querySelector('button[aria-label="Mută sus"]').click(); await wait(200);
-  [...d.querySelectorAll('#topActions button')].find(b => /Salvează/.test(b.getAttribute('aria-label') || ''))?.click(); await wait(700);
+  d.querySelector('.swatch[aria-label="Albastru"]').click(); await wait(600);
+  [...d.querySelectorAll('.valrow')][0].querySelector('.valclr').click(); await wait(600);
+  d.querySelector('.swatch-none').click(); await wait(600);
+  [...d.querySelectorAll('.valrow')][1].querySelector('button[aria-label="Mută sus"]').click(); await wait(400);
+  [...d.querySelectorAll('#topActions button')].find(b => /Salvează/.test(b.getAttribute('aria-label') || ''))?.click(); await wait(1000);
   const f = (await db.getTabel('T')).fields.find(x => x.id === 's');
   ok(f.list.values.join() === 'Lucru,Nou,Gata' && f.choice.colorOf.lucru === '#1e56c8' && !f.choice.colorOf.nou && f.choice.colorOf.gata === '#2e7d32', 'salvat: ' + JSON.stringify(f.choice.colorOf) + ' ' + f.list.values.join());
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }

@@ -28,6 +28,15 @@ const SECTIONS = [
     '„Selectează înregistrări” din meniul ⋮ permite partajarea, tipărirea sau ștergerea doar a celor bifate.',
     '„Selecții salvate…” din meniul ⋮ păstrează lista așa cum o vezi (filtrele, căutarea, tabul și sortarea), sub un nume, ca s-o redeschizi dintr-o atingere. Înregistrările bifate se pot salva și ele ca selecție (⋮ → „Salvează ca selecție…”).',
   ]],
+  ['Grafice', 'chart', [
+    'Din lista unui tabel, meniul ⋮ → „Grafice…” arată graficele tabelului. + creează unul nou, cu un expert pe 6 pași: tipul, categoria, valorile, împărțirea pe serii, selecția și stilul. Graficul de sus se schimbă la fiecare alegere.',
+    'Tipuri: coloane și bare (alăturate, stivuite sau stivuite 100%), linie, arie, plăcintă, inel și cifră-cheie (ultima perioadă, cu variația față de cea dinainte).',
+    'Categoria grupează înregistrările după un câmp: pe valori, pe primele litere, pe intervale de numere sau, la date, pe zi, săptămână, lună, trimestru ori an. Valorile pot fi numărul înregistrărilor, suma, media, minimul, maximul sau procentul din total.',
+    'Sursa graficului poate fi tot tabelul, lista afișată (cu căutarea, filtrele și tabul de acum) sau o selecție salvată.',
+    '„Grafic din lista afișată…” din meniul ⋮ al listei propune singur graficul după câmpul ales: o dată dă o linie pe lună, un câmp Da / Nu dă un inel, iar celelalte dau coloane.',
+    'Pe grafic: atingi o bară, un punct sau o felie ca să vezi valoarea, apoi „Vezi înregistrările” deschide lista doar cu ele. Atingi un nume din legendă ca să ascunzi sau să arăți seria. Cu multe categorii, graficul se derulează în lateral.',
+    'Meniul ⋮ al graficului: tabelul cu date, imaginea PNG (o trimiți pe WhatsApp sau prin e-mail, ori o salvezi) și PDF-ul pe o pagină A4.',
+  ]],
   ['Taburi', 'grid', [
     'Taburile împart lista după valorile unui câmp, de exemplu după categorie sau după stare. Fiecare tab arată câte înregistrări are, iar „Toate” le arată pe toate.',
     'Le pornești în Design → câmpul dorit → grupa Afișare → „Afișare ca taburi”. Un tabel poate avea un singur câmp cu taburi.',

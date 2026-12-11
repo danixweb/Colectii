@@ -59,6 +59,7 @@ const IC = {
   undo: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>',
   redo: '<path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/>',
   grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  chart: '<path d="M3 20h18M6 20v-6M11 20V6M16 20v-9M21 20V3" stroke-linecap="round"/>',
   minus: '<path d="M5 12h14"/>',
   text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
   form: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',

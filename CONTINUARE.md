@@ -6,9 +6,9 @@
   - Ultimele făcute: 10.5 (ghidul de utilizare, `js/guide.js`), 10.3 (testul de volum `test/volume.html`; căutare mai rapidă; copia în Drive și restaurarea pe bucăți).
   - 10.1–10.3 au fost verificate pe telefon pe 11.12.2026: totul merge.
 - **Rămâne parțial doar 3.16:** scanarea codurilor de bare / QR cu camera pe iPhone (acolo deocamdată se introduc de mână). Amânată: nu există un iPhone pentru probă.
-- **Etapa 3 – planul e aprobat (11.12.2026); R0 și R1 sunt gata (selecții, grupare, modelul și desenarea graficelor), urmează R2 (ecranul Grafice):** [plan-etapa3.md](plan-etapa3.md). Ordinea: fundația graficelor (selecții, grupare) → grafice → formulare și rapoarte pe secțiuni ca în Access (cu etichete pe coli A4) → grafice în rapoarte.
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (33 de pagini).
-- **`sw.js` CACHE:** `colectii-v38`.
+- **Etapa 3 – planul e aprobat (11.12.2026); R0–R2 sunt gata (selecții, grupare, grafice: modelul, desenarea și ecranul Grafice), urmează R3 (fundația formularelor și rapoartelor):** [plan-etapa3.md](plan-etapa3.md). Ordinea: fundația graficelor (selecții, grupare) → grafice → formulare și rapoarte pe secțiuni ca în Access (cu etichete pe coli A4) → grafice în rapoarte.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (34 de pagini).
+- **`sw.js` CACHE:** `colectii-v39`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Reguli de lucru

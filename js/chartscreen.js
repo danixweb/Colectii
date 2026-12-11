@@ -1,0 +1,460 @@
+// Ecranele graficelor (etapa 3, R2):
+//   #/t/:tid/grafice            – graficele tabelului, cu imaginea fiecăruia;
+//   #/t/:tid/grafic/:id         – graficul pe toată lățimea: atingere (valoare, detaliere), legendă, PNG / PDF, tabelul cu date;
+//   #/t/:tid/grafic/:id/edit    – expertul pe pași (tip, categorie, valori, serii, selecție, stil), cu previzualizare
+//                                 (id = new: grafic nou; state.chartDraft = propunerea din „Grafic din lista afișată”).
+// Datele vin din charts.js, desenul din chartdraw.js (același cod îl folosesc rapoartele în R10).
+import * as db from './db.js';
+import { h, icon, toast, confirmBox, promptBox, sheet, fab, emptyState, modal, switchEl, fieldRow } from './ui.js';
+import { go, replace, render as rerender } from './nav.js';
+import { state, cache, loadTable, viewState } from './state.js';
+import { notFound } from './design.js';
+import { computeRows } from './records.js';
+import { loadSubs } from './subtable.js';
+import { ftype } from './fields.js';
+import { bysFor, BY_LABELS, FN_LABELS } from './aggregate.js';
+import * as C from './charts.js';
+import * as D from './chartdraw.js';
+import { deliverFile } from './export.js';
+import { safeFileName, fmtDate, todayISO, nowTime } from './format.js';
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const GROUP_SKIP = ['photo', 'signature', 'password', 'subtable'];
+const groupFields = t => t.fields.filter(f => !GROUP_SKIP.includes(f.type));
+const numFields = t => t.fields.filter(f => ['int', 'decimal', 'currency', 'autonumber', 'formula'].includes(ftype(f)) && f.type !== 'password');
+const fieldOf = (t, id) => t.fields.find(f => f.id === id) || null;
+const ROUND = ['pie', 'donut', 'kpi'];
+const TYPE_SUB = {
+  column: 'compară valori pe categorii', bar: 'pentru nume lungi sau multe categorii', line: 'evoluția în timp',
+  area: 'evoluția și totalul în timp', pie: 'părțile unui întreg', donut: 'părțile unui întreg, cu totalul', kpi: 'o singură cifră și variația',
+};
+
+async function prepare(tid) {
+  const t = await loadTable(tid);
+  if (t) await loadSubs(t, cache);
+  return t;
+}
+const chartsOf = t => (t.charts || []).map(C.normChart);
+
+// Datele graficului: sursa „lista afișată” folosește starea curentă a listei (căutare, filtre, tab, sortare).
+export function dataFor(t, c) {
+  const recs = cache.records;
+  const viewRows = c.source?.kind === 'view' ? computeRows(t, recs, viewState(t.id)) : null;
+  const d = C.chartFor(t, recs, c, { viewRows });
+  if (viewRows && viewRows.length !== recs.length) d.note = d.note || `Din lista afișată: ${viewRows.length} din ${recs.length} înregistrări.`;
+  return d;
+}
+function sourceLabel(t, c) {
+  if (c.source.kind === 'view') return 'lista afișată';
+  if (c.source.kind === 'selection') { const s = (t.selections || []).find(x => x.id === c.source.sid); return s ? `selecția „${s.name}”` : 'selecție ștearsă'; }
+  return 'tot tabelul';
+}
+
+// Mărimea desenului: multe categorii → graficul se lărgește (se derulează pe orizontală) sau, la bare, se lungește.
+export function sizeFor(d, w) {
+  const nC = d.cats?.length || 0, nS = Math.max(1, d.series?.length || 1);
+  if (d.type === 'kpi') return { w, h: 180 };
+  if (d.type === 'pie' || d.type === 'donut') return { w, h: Math.round(Math.max(240, Math.min(420, w * 0.72))) };
+  const grouped = d.stack === 'none' && nS > 1;
+  if (d.type === 'bar') return { w, h: Math.max(260, nC * (grouped ? nS * 10 + 14 : 26) + 120) };
+  const per = d.type === 'column' ? (grouped ? nS * 12 + 10 : 28) : 30;
+  return { w: Math.max(w, nC * per + 80), h: Math.round(Math.min(420, Math.max(260, w * 0.68))) };
+}
+
+// Detaliere: lista tabelului cu înregistrările unei bare / felii, ca selecție temporară.
+export function drill(t, ids, label) {
+  const vs = viewState(t.id);
+  Object.assign(vs, { q: '', filters: [], tab: null, ids: ids.slice(), fixedName: label, searchOpen: false });
+  go('#/t/' + t.id);
+}
+
+// Graficul interactiv (SVG): atingerea unui semn arată valoarea și „Vezi înregistrările”, atingerea legendei
+// ascunde / arată seria. o: { width, height, drill: false pentru previzualizare }
+export function chartView(t, c, o = {}) {
+  const box = h('div', { class: 'chart-box' });
+  const hidden = new Set();
+  let sc = null, d = null, tip = null;
+  const closeTip = () => { tip?.remove(); tip = null; };
+  const draw = () => {
+    closeTip();
+    d = dataFor(t, c);
+    d.hidden = [...hidden];
+    const width = o.width || Math.max(280, Math.floor(box.clientWidth || box.parentElement?.clientWidth || 360));
+    const sz = sizeFor(d, width);
+    sc = D.buildScene(d, { w: sz.w, h: o.height || sz.h });
+    box.innerHTML = D.toSVG(sc);
+  };
+  box.addEventListener('click', e => {
+    const svg = box.querySelector('svg');
+    if (!svg || !sc) return;
+    const r = svg.getBoundingClientRect();
+    const x = ((e.clientX - r.left) * sc.w) / r.width, y = ((e.clientY - r.top) * sc.h) / r.height;
+    const hit = D.hitTest(sc, x, y);
+    if (!hit) return closeTip();
+    if (hit.kind === 'legend') { if (hidden.has(hit.s)) hidden.delete(hit.s); else hidden.add(hit.s); draw(); return; }
+    closeTip();
+    const it = hit.item;
+    const ids = d.series[it.s]?.ids?.[it.i] || [];
+    const label = [d.cats[it.i]?.label, d.series.length > 1 ? d.series[it.s]?.label : null].filter(Boolean).join(' · ');
+    tip = h('div', { class: 'chart-tip', role: 'status' }, h('div', {}, it.tip),
+      o.drill !== false && ids.length ? h('button', { type: 'button', class: 'btn sm primary', onclick: ev => { ev.stopPropagation(); drill(t, ids, label); } },
+        icon('table'), `Vezi înregistrările (${ids.length})`) : null);
+    box.append(tip);
+    // lângă punctul atins, în interiorul graficului
+    const bx = box.getBoundingClientRect();
+    const left = Math.min(Math.max(4, e.clientX - bx.left + box.scrollLeft - 40), box.scrollLeft + bx.width - tip.offsetWidth - 4);
+    const top = e.clientY - bx.top - tip.offsetHeight - 12;
+    tip.style.left = left + 'px';
+    tip.style.top = (top < 4 ? e.clientY - bx.top + 16 : top) + 'px';
+  });
+  box.redraw = draw;
+  box.data = () => d;
+  return box;
+}
+
+// ================= Lista graficelor =================
+export async function screenGrafice(ctx, el, tid) {
+  const t = await prepare(tid);
+  if (!t) return notFound(ctx, el);
+  ctx.setTitle('Grafice – ' + t.name);
+  ctx.back = '#/t/' + tid;
+  const newChart = () => go(`#/t/${tid}/grafic/new/edit`);
+  ctx.setActions([{
+    icon: 'more', label: 'Meniu', run: () => sheet('Grafice', [
+      { label: 'Grafic nou…', icon: 'plus', run: newChart },
+      { label: 'Grafic din lista afișată…', sub: 'tipul se propune după câmpul ales', icon: 'filter', run: () => quickChart(t) },
+    ]),
+  }]);
+  const list = chartsOf(t).sort((a, b) => a.name.localeCompare(b.name, 'ro'));
+  el.append(fab(newChart, 'plus', 'Grafic nou'));
+  if (!list.length) {
+    el.append(emptyState('Nu există grafice', 'Un grafic arată înregistrările tabelului grupate și adunate: de exemplu sumele pe luni sau numărul pe categorii.'),
+      h('div', { class: 'center btnrow' },
+        h('button', { type: 'button', class: 'btn primary', onclick: newChart }, icon('plus'), 'Grafic nou'),
+        h('button', { type: 'button', class: 'btn', onclick: () => quickChart(t) }, icon('filter'), 'Din lista afișată')));
+    return;
+  }
+  for (const c of list) {
+    const d = dataFor(t, c);
+    const thumb = h('div', { class: 'chart-thumb', html: D.toSVG(D.buildScene(d, { w: 340, h: c.type === 'kpi' ? 110 : 150, header: false })) });
+    el.append(h('div', { class: 'card tap chart-card', onclick: () => go(`#/t/${tid}/grafic/${c.id}`) },
+      h('div', { class: 'chart-card-h' },
+        h('div', { class: 'grow' }, h('div', { class: 'ttl' }, c.name), h('div', { class: 'sub' }, `${C.TYPE_LABELS[c.type]} · ${sourceLabel(t, c)}`)),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Opțiuni', onclick: e => { e.stopPropagation(); chartMenu(t, c); } }, icon('more'))),
+      thumb));
+  }
+}
+
+async function saveCharts(t) { await db.saveTabel(t); }
+function chartMenu(t, c, inView = false) {
+  return sheet(c.name, [
+    !inView ? { label: 'Deschide', icon: 'eye', run: () => go(`#/t/${t.id}/grafic/${c.id}`) } : null,
+    { label: 'Modifică (expertul)', icon: 'edit', run: () => go(`#/t/${t.id}/grafic/${c.id}/edit`) },
+    { label: 'Redenumește', icon: 'pen', run: async () => {
+      const n = await promptBox('Numele graficului', c.name, { okLabel: 'Salvează' });
+      if (!n) return;
+      C.putChart(t, { ...c, name: n });
+      await saveCharts(t);
+      rerender();
+    } },
+    { label: 'Duplică', icon: 'copy', run: async () => {
+      const copy = C.putChart(t, { ...structuredClone(c), id: null, name: c.name + ' (copie)', created: null });
+      await saveCharts(t);
+      go(`#/t/${t.id}/grafic/${copy.id}`);
+    } },
+    { label: 'Șterge graficul', icon: 'trash', danger: true, run: async () => {
+      if (!(await confirmBox(`Ștergi graficul „${c.name}”? Înregistrările rămân.`, 'Șterge', true))) return;
+      C.dropChart(t, c.id);
+      await saveCharts(t);
+      toast('Graficul a fost șters');
+      if (inView) replace(`#/t/${t.id}/grafice`); else rerender();
+    } },
+  ]);
+}
+
+// ================= Graficul pe tot ecranul =================
+export async function screenGrafic(ctx, el, tid, cid) {
+  const t = await prepare(tid);
+  const c = t && chartsOf(t).find(x => x.id === cid);
+  if (!c) return notFound(ctx, el);
+  ctx.setTitle(c.name);
+  ctx.back = `#/t/${tid}/grafice`;
+  const view = chartView(t, c);
+  ctx.setActions([
+    { icon: 'edit', label: 'Modifică', run: () => go(`#/t/${tid}/grafic/${c.id}/edit`) },
+    { icon: 'share', label: 'Trimite imaginea', run: () => sharePng(t, c, view.data()) },
+    { icon: 'more', label: 'Meniu', run: () => sheet(c.name, [
+      { label: 'Tabelul cu date', sub: 'valorile graficului, pe rânduri', icon: 'grid', run: () => dataTable(view.data()) },
+      { label: 'Imagine PNG (trimite sau salvează)', icon: 'share', run: () => sharePng(t, c, view.data()) },
+      { label: 'PDF (o pagină A4)', icon: 'save', run: () => chartPdf(t, c, view.data()) },
+      { label: 'Mai multe…', icon: 'more', run: () => chartMenu(t, c, true) },
+    ]) },
+  ]);
+  const n = view => view.data()?.n ?? 0;
+  const info = h('div', { class: 'hint' });
+  el.append(view, info);
+  view.redraw();
+  info.textContent = `Sursa: ${sourceLabel(t, c)} (${plural(n(view), 'înregistrare', 'înregistrări')}). `
+    + (c.type === 'kpi' ? '' : 'Atinge o bară, un punct sau o felie pentru valoare și înregistrări; atinge legenda ca să ascunzi o serie.');
+  let rt;
+  const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (view.isConnected) view.redraw(); }, 200); };
+  window.addEventListener('resize', onResize);
+  ctx.destroy = () => window.removeEventListener('resize', onResize);
+}
+
+// Tabelul cu valorile graficului (citirea fără culori; valorile se pot copia)
+export function dataTable(d) {
+  if (!d) return;
+  let head, rows;
+  if (d.type === 'kpi') {
+    head = ['', d.kpi?.name || 'Valoare'];
+    rows = [[d.kpi?.label || 'Total', d.fmt(d.kpi?.value)], ...(d.kpi?.prevLabel ? [[d.kpi.prevLabel, d.fmt(d.kpi.prev)]] : [])];
+  } else {
+    head = ['', ...d.series.map(s => s.label)];
+    rows = d.cats.map((c, i) => [c.label, ...d.series.map(s => d.fmt(s.values[i]))]);
+  }
+  return modal({
+    title: d.title, cls: 'wide',
+    body: h('div', { class: 'chart-table' }, h('table', {},
+      h('thead', {}, h('tr', {}, head.map(x => h('th', {}, x)))),
+      h('tbody', {}, rows.map(r => h('tr', {}, r.map((x, k) => h(k ? 'td' : 'th', {}, x))))))),
+    buttons: [{ label: 'Închide', value: true, cls: 'primary' }],
+  });
+}
+
+// ---- Ieșiri: imagine PNG (pe alb, pentru trimis) și PDF A4 (graficul la 200 dpi)
+const stamp = () => fmtDate(todayISO()) + ' ' + nowTime();
+export function exportScene(d, w = 720) {
+  const sz = sizeFor(d, w);
+  return D.buildScene(d, { w: sz.w, h: sz.h, theme: 'light' });
+}
+async function sharePng(t, c, d) {
+  if (!d) return;
+  const blob = await D.toPNG(exportScene(d), 2);
+  return deliverFile(blob, safeFileName(c.name) + '.png', c.name);
+}
+// Pagina A4 (orientare peisaj) cu graficul și o notă jos: { page, blob }
+export async function chartPdfPage(t, c, d) {
+  const { PX, FONT, buildPdf } = await import('./pdf.js');
+  const W = 297 * PX, H = 210 * PX;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#666'; g.font = `${3 * PX}px ${FONT}`; g.textBaseline = 'alphabetic';
+  g.fillText(`${t.name} · ${sourceLabel(t, c)} · ${plural(d.n, 'înregistrare', 'înregistrări')} · generat ${stamp()}`, 12 * PX, H - 8 * PX);
+  const pageBlob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9));
+  // graficul: imagine separată, cât mai mare în caseta de 273 × 176 mm, la 200 dpi
+  const sc = exportScene(d, 900);
+  const box = { x: 12, y: 12, w: 273, h: 176 };
+  const s = Math.min(box.w / sc.w, box.h / sc.h);
+  const wmm = sc.w * s, hmm = sc.h * s;
+  const k = ((wmm / 25.4) * 200) / sc.w;
+  const ic = D.drawCanvas(sc, document.createElement('canvas'), k);
+  const imgBlob = await new Promise(res => ic.toBlob(res, 'image/jpeg', 0.92));
+  const page = {
+    bytes: new Uint8Array(await pageBlob.arrayBuffer()), w: W, h: H,
+    images: [{ bytes: new Uint8Array(await imgBlob.arrayBuffer()), pw: ic.width, ph: ic.height, x: box.x + (box.w - wmm) / 2, y: box.y, w: wmm, h: hmm }],
+  };
+  return { page, blob: buildPdf([page], true, c.name) };
+}
+async function chartPdf(t, c, d) {
+  if (!d) return;
+  toast('Se creează PDF-ul…');
+  const { page, blob } = await chartPdfPage(t, c, d);
+  return deliverFile(blob, safeFileName(c.name) + '.pdf', c.name, [page]);
+}
+
+// ================= „Grafic din lista afișată”: tipul propus după câmpul ales =================
+export function suggest(t, f) {
+  const ty = ftype(f);
+  const money = numFields(t).find(x => x.type === 'currency' && x.id !== f.id);
+  const values = [money ? { fn: 'sum', fid: money.id } : { fn: 'count', fid: '' }];
+  const what = C.measureLabel(values[0], id => fieldOf(t, id));
+  if (['date', 'datetime'].includes(ty)) return { type: 'line', cat: { fid: f.id, by: 'month' }, values, name: `${what} pe lună` };
+  if (ty === 'bool') return { type: 'donut', cat: { fid: f.id, by: 'value' }, values, name: `${what} – ${f.name}` };
+  return { type: 'column', cat: { fid: f.id, by: 'value' }, values, sort: { by: 'value', dir: -1 }, top: 12, name: `${what} pe ${f.name}` };
+}
+const suggestLabel = s => ({ line: 'linie pe lună', donut: 'inel', column: 'coloane, cele mai mari întâi' }[s.type]);
+export async function quickChart(t) {
+  const fs = groupFields(t);
+  if (!fs.length) return toast('Tabelul nu are câmpuri potrivite pentru grafic', 'err');
+  const it = await sheet('Grafic din lista afișată – după câmpul', fs.map(f => {
+    const s = suggest(t, f);
+    return { label: f.name, sub: suggestLabel(s), icon: s.type === 'line' ? 'clock' : 'grid', value: f };
+  }));
+  if (!it) return;
+  state.chartDraft = C.normChart({ ...suggest(t, it.value), source: { kind: 'view' } });
+  go(`#/t/${t.id}/grafic/new/edit`);
+}
+
+// ================= Expertul =================
+const STEPS = ['Tip', 'Categorie', 'Valori', 'Serii', 'Selecție', 'Stil'];
+function defaultChart(t) {
+  const fs = groupFields(t);
+  const f = fs.find(x => x.choice?.on) || fs.find(x => ['text'].includes(x.type)) || fs.find(x => ['date', 'datetime'].includes(ftype(x))) || fs[0];
+  return C.normChart({ name: 'Grafic nou', ...(f ? suggest(t, f) : {}), ...(f ? {} : { cat: null }) });
+}
+
+export async function screenGraficEdit(ctx, el, tid, cid) {
+  const t = await prepare(tid);
+  if (!t) return notFound(ctx, el);
+  const isNew = cid === 'new';
+  let c;
+  if (isNew) { c = state.chartDraft ? C.normChart(state.chartDraft) : defaultChart(t); state.chartDraft = null; }
+  else c = chartsOf(t).find(x => x.id === cid);
+  if (!c) return notFound(ctx, el);
+  c = structuredClone(c);
+  let step = 0, dirty = isNew;
+  ctx.setTitle(isNew ? 'Grafic nou' : 'Modifică graficul');
+  ctx.back = isNew ? `#/t/${tid}/grafice` : `#/t/${tid}/grafic/${c.id}`;
+
+  const save = async () => {
+    c = C.normChart({ ...c, name: (c.name || '').trim() || 'Grafic' });
+    C.putChart(t, c);
+    await db.saveTabel(t);
+    dirty = false;
+    toast('Graficul a fost salvat');
+    replace(`#/t/${tid}/grafic/${c.id}`);
+  };
+  ctx.setActions([
+    { icon: 'x', label: 'Renunță', run: () => go(ctx.back) },
+    { icon: 'check', label: 'Salvează', run: save },
+  ]);
+  ctx.canLeave = async () => !dirty || confirmBox('Renunți la modificările graficului?', 'Renunță', true);
+
+  const prev = h('div', { class: 'chart-prev' });
+  const stepsEl = h('div', { class: 'chips chart-steps', role: 'tablist' });
+  const panel = h('div', { class: 'stack chart-panel' });
+  const navEl = h('div', { class: 'btnrow chart-nav' });
+  el.append(prev, stepsEl, panel, navEl);
+
+  let view = null;
+  const redraw = () => {
+    c = C.normChart(c);
+    view = chartView(t, c, { drill: false, height: c.type === 'kpi' ? 170 : 230 });
+    prev.replaceChildren(view);
+    view.redraw();
+  };
+  const changed = (panelToo = true) => { dirty = true; redraw(); if (panelToo) drawPanel(); };
+  let deb;
+  const typed = () => { dirty = true; clearTimeout(deb); deb = setTimeout(redraw, 250); };
+
+  const select = (value, options, onchange) => h('select', { onchange: e => onchange(e.target.value) },
+    options.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value ?? '') }, l)));
+  const seg = (value, options, onchange) => h('div', { class: 'seg', role: 'group' }, options.map(([v, l]) =>
+    h('button', { type: 'button', class: String(v) === String(value) ? 'on' : '', onclick: () => onchange(v) }, l)));
+  const numIn = (value, onchange, placeholder = '') => {
+    const i = h('input', { type: 'text', inputmode: 'decimal', value: value ?? '', placeholder });
+    i.addEventListener('input', () => { onchange(i.value.trim() === '' ? null : Number(i.value.replace(',', '.'))); typed(); });
+    return i;
+  };
+  const textIn = (value, onchange, placeholder = '') => {
+    const i = h('input', { type: 'text', value: value || '', placeholder });
+    i.addEventListener('input', () => { onchange(i.value); typed(); });
+    return i;
+  };
+  const swRow = (label, on, onchange) => h('label', { class: 'swrow' }, h('span', { class: 'grow' }, label), switchEl(on, v => { onchange(v); changed(false); }));
+  const hint = txt => h('p', { class: 'hint' }, txt);
+  const byOptions = f => bysFor(f).map(b => [b, BY_LABELS[b]]);
+  const groupEditor = (g, onchange, exclude = null) => {
+    const f = g ? fieldOf(t, g.fid) : null;
+    return [
+      f ? fieldRow('Grupare', select(g.by, byOptions(f), v => { onchange({ ...g, by: v, n: v === 'prefix' ? 1 : v === 'interval' ? 100 : 0 }); changed(); })) : null,
+      f && (g.by === 'prefix' || g.by === 'interval') ? fieldRow(g.by === 'prefix' ? 'Câte caractere' : 'Mărimea intervalului', numIn(g.n, v => onchange({ ...g, n: v }))) : null,
+    ];
+  };
+  const fieldSelect = (g, none, onchange, exclude = null) => select(g?.fid || '', [['', none], ...groupFields(t).filter(f => f.id !== exclude).map(f => [f.id, f.name])], v => {
+    const f = fieldOf(t, v);
+    onchange(f ? { fid: v, by: bysFor(f)[0] === 'day' ? 'month' : bysFor(f)[0], n: 0 } : null);
+    changed();
+  });
+
+  function drawPanel() {
+    stepsEl.replaceChildren(...STEPS.map((s, i) => h('button', { type: 'button', class: 'chip' + (i === step ? ' on' : ''), role: 'tab', 'aria-selected': i === step ? 'true' : 'false', onclick: () => { step = i; drawPanel(); } }, `${i + 1}. ${s}`)));
+    const round = ROUND.includes(c.type);
+    const multi = c.split || c.values.length > 1;
+    let body;
+    switch (step) {
+      case 0: body = [
+        h('div', { class: 'chart-types' }, C.CHART_TYPES.map(ty => h('button', { type: 'button', class: 'btn' + (c.type === ty ? ' on' : ''), onclick: () => { c.type = ty; changed(); } },
+          h('span', { class: 'ttl' }, C.TYPE_LABELS[ty]), h('small', {}, TYPE_SUB[ty])))),
+        ['column', 'bar', 'area'].includes(c.type) && multi ? fieldRow('Seriile', seg(c.stack, Object.entries(C.STACK_LABELS), v => { c.stack = v; changed(); })) : null,
+      ]; break;
+      case 1: body = [
+        fieldRow(c.type === 'kpi' ? 'Perioada (pentru variație)' : 'Categoria (axa graficului)', fieldSelect(c.cat, '(niciuna – un singur total)', g => { c.cat = g; if (!g) c.split = null; })),
+        ...groupEditor(c.cat, g => { c.cat = g; }),
+        c.type === 'kpi' ? hint('Alege un câmp dată grupat pe lună sau pe an: cifra arată ultima perioadă, cu variația față de cea dinainte. Fără perioadă, arată totalul.') : null,
+        c.cat && c.type !== 'kpi' ? fieldRow('Ordinea', seg(`${c.sort.by}:${c.sort.dir}`, [['cat:1', 'după categorie'], ['value:-1', 'cele mai mari'], ['value:1', 'cele mai mici']], v => { const [by, dir] = v.split(':'); c.sort = { by, dir: +dir }; changed(); })) : null,
+        c.cat && c.type !== 'kpi' ? fieldRow('Câte categorii', select(c.top, [[0, 'toate'], ...[3, 5, 8, 10, 12, 15, 20].map(n => [n, `primele ${n} + Altele`])], v => { c.top = +v; changed(); })) : null,
+        c.cat && !['line', 'area', 'kpi'].includes(c.type) ? swRow('Arată grupa „(fără valoare)”', c.style.empty, v => { c.style.empty = v; }) : null,
+      ]; break;
+      case 2: {
+        const nf = numFields(t);
+        const canAdd = !round && !c.split && c.values.length < C.MAX_SERIES;
+        body = [
+          ...c.values.map((v, i) => h('div', { class: 'chart-val' },
+            h('div', { class: 'grow stack' },
+              select(v.fn, C.CHART_FNS.map(fn => [fn, FN_LABELS[fn]]), fn => {
+                c.values[i] = { ...v, fn, fid: fn === 'count' || fn === 'pct' ? v.fid : (nf.find(f => f.id === v.fid) || nf[0])?.id || '' };
+                changed();
+              }),
+              select(v.fid, [
+                ...(v.fn === 'count' || v.fn === 'pct' ? [['', 'înregistrările']] : []),
+                ...(v.fn === 'count' ? t.fields.filter(f => !GROUP_SKIP.includes(f.type) || f.type === 'subtable') : nf).map(f => [f.id, f.name]),
+              ], fid => { c.values[i] = { ...v, fid }; changed(); })),
+            c.values.length > 1 ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Scoate valoarea', onclick: () => { c.values.splice(i, 1); changed(); } }, icon('trash')) : null)),
+          canAdd ? h('button', { type: 'button', class: 'btn', onclick: () => { c.values.push({ fn: nf.length ? 'sum' : 'count', fid: nf[0]?.id || '' }); changed(); } }, icon('plus'), 'Adaugă o valoare (serie)') : null,
+          !nf.length ? hint('Tabelul nu are câmpuri numerice: se pot număra înregistrările.') : null,
+          round ? hint('Plăcinta, inelul și cifra-cheie folosesc o singură valoare (prima).') : c.split ? hint('Cu împărțirea pe serii se folosește o singură valoare (prima).') : null,
+        ];
+        break;
+      }
+      case 3: body = round || !c.cat
+        ? [hint(round ? 'Plăcinta, inelul și cifra-cheie nu se împart pe serii.' : 'Alege întâi o categorie (pasul 2).')]
+        : [
+          fieldRow('Câte o serie pentru fiecare valoare a câmpului', fieldSelect(c.split, '(fără împărțire)', g => { c.split = g; if (g && c.stack === 'none' && c.type !== 'line') c.stack = 'stacked'; }, c.cat.fid)),
+          ...groupEditor(c.split, g => { c.split = g; }),
+          hint('Exemplu: categoria = Data (pe lună), seriile = Categorie: câte o culoare pentru fiecare categorie, în fiecare lună. Peste 8 serii, restul intră în „Altele”.'),
+        ];
+        break;
+      case 4: {
+        const recs = cache.records;
+        const opt = (on, label, sub, run) => h('button', { type: 'button', class: 'opt' + (on ? ' on' : ''), onclick: () => { run(); changed(); } },
+          h('span', { class: 'grow' }, h('span', { class: 'ttl' }, label), h('small', { class: 'sheet-sub' }, sub)), on ? icon('check') : null);
+        const nView = computeRows(t, recs, viewState(t.id)).length;
+        body = [h('div', { class: 'opts' },
+          opt(c.source.kind === 'table', 'Tot tabelul', plural(recs.length, 'înregistrare', 'înregistrări'), () => { c.source = { kind: 'table', sid: '' }; }),
+          opt(c.source.kind === 'view', 'Lista afișată', `${plural(nView, 'înregistrare', 'înregistrări')} acum (după căutare, filtre și tab)`, () => { c.source = { kind: 'view', sid: '' }; }),
+          ...(t.selections || []).map(s => opt(c.source.kind === 'selection' && c.source.sid === s.id, `Selecția „${s.name}”`,
+            plural(C.chartRows(t, recs, { source: { kind: 'selection', sid: s.id } }).length, 'înregistrare', 'înregistrări'), () => { c.source = { kind: 'selection', sid: s.id }; }))),
+          !(t.selections || []).length ? hint('Selecțiile se salvează din listă: ⋮ → Selecții salvate.') : null];
+        break;
+      }
+      default: {
+        const st = c.style;
+        body = [
+          fieldRow('Titlul (numele graficului)', textIn(c.name, v => { c.name = v; })),
+          fieldRow('Subtitlul', textIn(st.subtitle, v => { st.subtitle = v; }, 'automat: ce arată graficul')),
+          c.type !== 'kpi' ? fieldRow('Valorile pe grafic', seg(st.labels, [['auto', 'Automat'], ['on', 'Da'], ['off', 'Nu']], v => { st.labels = v; changed(); })) : null,
+          !round ? fieldRow('Legenda', seg(st.legend, [['auto', 'Automat'], ['off', 'Fără']], v => { st.legend = v; changed(); })) : null,
+          fieldRow('Zecimale', select(st.dec ?? '', [['', 'automat'], ...[0, 1, 2, 3, 4].map(n => [n, String(n)])], v => { st.dec = v === '' ? null : +v; changed(); })),
+          fieldRow('Unitatea (după număr)', textIn(st.suffix, v => { st.suffix = v; }, 'automat (ex. lei)')),
+          ['column', 'bar', 'line', 'area'].includes(c.type) ? h('div', { class: 'sec' }, h('h3', {}, 'Axa valorilor'),
+            c.type === 'line' ? swRow('Pornește de la zero', st.axis.zero, v => { st.axis.zero = v; }) : null,
+            h('div', { class: 'chart-minmax' }, fieldRow('Minim', numIn(st.axis.min, v => { st.axis.min = v; }, 'automat')), fieldRow('Maxim', numIn(st.axis.max, v => { st.axis.max = v; }, 'automat'))),
+            c.stack === 'none' || c.type === 'line' ? swRow('Scară logaritmică', st.axis.log, v => { st.axis.log = v; }) : null) : null,
+          c.type === 'kpi' ? swRow('Creșterea e bună (verde); altfel, roșu', st.upGood, v => { st.upGood = v; }) : null,
+        ];
+      }
+    }
+    panel.replaceChildren(...[body].flat().filter(Boolean));
+    navEl.replaceChildren(
+      step > 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { step--; drawPanel(); } }, icon('left'), 'Înapoi') : null,
+      h('span', { class: 'grow' }),
+      step < STEPS.length - 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { step++; drawPanel(); } }, 'Înainte', icon('right')) : null,
+      h('button', { type: 'button', class: 'btn primary', onclick: save }, icon('check'), 'Salvează'));
+  }
+  redraw();
+  drawPanel();
+}

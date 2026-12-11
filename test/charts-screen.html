@@ -1,0 +1,148 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test ecranul Grafice</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R2: ecranul „Grafice” din meniul listei, expertul pe pași (previzualizare, salvare), graficul pe tot ecranul
+// (atingerea unei bare → valoarea și „Vezi înregistrările” → lista doar cu ele; legenda ascunde o serie),
+// tabelul cu date, PDF-ul, „Grafic din lista afișată” (tipul propus după câmp).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const F = o => Fm.normField(o);
+  const fields = [
+    F({ id: 'c', name: 'Categorie', type: 'text' }),
+    F({ id: 's', name: 'Sumă', type: 'currency' }),
+    F({ id: 'd', name: 'Data', type: 'date' }),
+    F({ id: 'p', name: 'Plătit', type: 'bool' }),
+  ];
+  await db.saveColectie({ id: 'C', name: 'Bani', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Cheltuieli', order: 0, fields });
+  const R = (id, c, s, d, p) => ({ id, tabelId: 'T', created: 1, updated: 1, data: { c, s, d, p } });
+  await db.saveInregMany([
+    R('1', 'Casă', 1500, '2026-01-05', true), R('2', 'Auto', 300, '2026-01-20', false),
+    R('3', 'Casă', 200, '2026-02-03', true), R('4', 'Auto', 900, '2026-04-10', true),
+    R('5', 'Hrană', 400, '2026-02-15', false), R('6', 'Hrană', 350, '2026-04-02', true),
+  ]);
+
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;top:0;left:0;width:420px;height:800px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/T';
+  await until(() => fr.contentDocument?.querySelectorAll('.card.rec').length === 6);
+  await wait(300);
+  const d = fr.contentDocument, win = fr.contentWindow;
+  const btn = label => [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === label);
+  const item = start => [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith(start));
+  const byText = (sel, txt) => [...d.querySelectorAll(sel)].find(b => b.textContent.includes(txt));
+  const tapAt = (el, target = d.querySelector('.chart-box')) => {
+    const r = el.getBoundingClientRect();
+    target.dispatchEvent(new win.MouseEvent('click', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  };
+  const svgCount = role => d.querySelectorAll(`.chart-box svg [data-role="${role}"]`).length;
+
+  // ---- din meniul listei: ecranul Grafice, gol
+  btn('Meniu').click(); await wait(300);
+  ok(item('Grafice…') && item('Grafic din lista afișată'), 'meniul listei: „Grafice…” și „Grafic din lista afișată…”');
+  item('Grafice…').click();
+  await until(() => location.hash || win.location.hash.endsWith('/grafice'));
+  await until(() => d.querySelector('.empty'));
+  ok(win.location.hash === '#/t/T/grafice' && d.querySelector('.empty').textContent.includes('Nu există grafice'), 'ecranul Grafice, fără grafice: mesaj și butoane');
+
+  // ---- expertul: grafic nou, cu previzualizare
+  byText('.btn', 'Grafic nou').click();
+  await until(() => d.querySelector('.chart-prev svg'));
+  ok(win.location.hash === '#/t/T/grafic/new/edit' && d.querySelectorAll('.chart-steps .chip').length === 6, 'expertul: 6 pași și previzualizarea');
+  ok(svgCount('bar') === 3 && d.querySelector('.chart-types .btn.on')?.textContent.startsWith('Coloane'), 'propunerea implicită: coloane (sume pe Categorie): ' + svgCount('bar') + ' bare');
+  // pasul 4: serii pe Plătit → legendă, stivuite
+  byText('.chart-steps .chip', 'Serii').click(); await wait(200);
+  const splitSel = d.querySelector('.chart-panel select');
+  splitSel.value = 'p'; splitSel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await wait(300);
+  ok(svgCount('legend') === 2 && svgCount('bar') === 5, 'seriile pe Plătit: legendă cu 2 serii, 5 segmente stivuite');
+  // pasul 1: tipul Bare
+  byText('.chart-steps .chip', 'Tip').click(); await wait(200);
+  byText('.chart-types .btn', 'Bare').click(); await wait(300);
+  ok(d.querySelector('.chart-types .btn.on')?.textContent.startsWith('Bare') && byText('.seg button', 'stivuite 100%'), 'tipul Bare, cu alegerea așezării seriilor');
+  // pasul 6: titlul
+  byText('.chart-steps .chip', 'Stil').click(); await wait(200);
+  const title = d.querySelector('.chart-panel input');
+  title.value = 'Cheltuieli plătite'; title.dispatchEvent(new win.Event('input', { bubbles: true }));
+  await wait(500);
+  ok(d.querySelector('.chart-prev svg [data-role="title"]')?.textContent === 'Cheltuieli plătite', 'titlul apare în previzualizare');
+  byText('.chart-nav .btn', 'Salvează').click();
+  await until(() => /#\/t\/T\/grafic\/[^/]+$/.test(win.location.hash) && d.querySelector('.chart-box svg'));
+  let t = await db.getTabel('T');
+  ok(t.charts?.length === 1 && t.charts[0].name === 'Cheltuieli plătite' && t.charts[0].type === 'bar' && t.charts[0].split?.fid === 'p', 'graficul salvat în tabel');
+  const cid = t.charts[0].id;
+
+  // ---- graficul: legenda ascunde / arată o serie
+  ok(svgCount('bar') === 5, 'pe ecran: 5 segmente');
+  tapAt(d.querySelector('.chart-box svg [data-role="legend"][data-s="0"]')); await wait(300);
+  ok(svgCount('bar') === 3 && d.querySelector('.chart-box svg [data-role="legend"][data-s="0"]')?.getAttribute('fill-opacity') === '0.3', 'atingerea legendei ascunde seria „Nu” (estompată în legendă)');
+  tapAt(d.querySelector('.chart-box svg [data-role="legend"][data-s="0"]')); await wait(300);
+  ok(svgCount('bar') === 5, 'a doua atingere o arată din nou');
+
+  // ---- tabelul cu date
+  btn('Meniu').click(); await wait(300);
+  item('Tabelul cu date').click(); await wait(400);
+  const rows = [...d.querySelectorAll('.chart-table tbody tr')].map(r => r.textContent);
+  ok(rows.length === 3 && rows.some(r => r.startsWith('Casă') && r.includes('1.700,00 lei')), 'tabelul cu date: ' + rows.join(' | '));
+  byText('.modal .btn', 'Închide').click(); await wait(400);
+
+  // ---- PDF (o pagină A4)
+  const CS = await win.eval("import('/js/chartscreen.js')");
+  const St = await win.eval("import('/js/state.js')");
+  const tt = St.cache.table;
+  const ch = tt.charts.find(x => x.id === cid);
+  const pdf = await CS.chartPdfPage(tt, ch, CS.dataFor(tt, ch));
+  const head = new TextDecoder().decode(new Uint8Array(await pdf.blob.slice(0, 5).arrayBuffer()));
+  ok(head === '%PDF-' && pdf.page.w > pdf.page.h && pdf.page.images[0].pw > 1500, `PDF A4 peisaj, graficul la ~200 dpi (${pdf.page.images[0].pw} px lățime)`);
+  const png = await (await win.eval("import('/js/chartdraw.js')")).toPNG(CS.exportScene(CS.dataFor(tt, ch)), 2);
+  ok(png?.type === 'image/png' && png.size > 2000, 'imaginea PNG pe alb');
+
+  // ---- atingerea unei bare: valoarea și detalierea
+  t = await db.getTabel('T');
+  t.charts.push({ id: 'G2', name: 'Pe categorie', type: 'column', cat: { fid: 'c', by: 'value' }, values: [{ fn: 'sum', fid: 's' }] });
+  await db.saveTabel(t);
+  St.invalidate();
+  win.location.hash = '#/t/T/grafic/G2';
+  await until(() => d.querySelectorAll('.chart-box svg [data-role="bar"]').length === 3);
+  const casa = d.querySelector('.chart-box svg [data-role="bar"][data-i="1"]');
+  tapAt(casa); await wait(300);
+  const tip = d.querySelector('.chart-tip');
+  ok(tip?.textContent.includes('Casă: 1.700,00 lei') && tip.textContent.includes('Vezi înregistrările (2)'), 'atingerea barei Casă: valoarea și „Vezi înregistrările (2)”');
+  tip.querySelector('button').click();
+  await until(() => win.location.hash === '#/t/T' && d.querySelectorAll('.card.rec').length === 2);
+  ok(d.querySelectorAll('.card.rec').length === 2 && /Selecția „Casă”/.test(d.querySelector('.chips').textContent), 'detalierea: lista doar cu cele 2 înregistrări, ca selecție temporară');
+  [...d.querySelectorAll('.chips .chip-x')][0].click(); await wait(400);
+
+  // ---- „Grafic din lista afișată”: dată → linie pe lună
+  btn('Meniu').click(); await wait(300);
+  item('Grafic din lista afișată').click(); await wait(400);
+  ok(item('Data')?.textContent.includes('linie pe lună') && item('Plătit')?.textContent.includes('inel') && item('Categorie')?.textContent.includes('coloane'), 'tipul propus: dată → linie, Da / Nu → inel, text → coloane');
+  item('Data').click();
+  await until(() => d.querySelector('.chart-prev svg [data-role="line"]'));
+  ok(d.querySelector('.chart-types .btn.on')?.textContent.startsWith('Linie') && d.querySelectorAll('.chart-prev svg [data-role="point"]').length === 3, 'expertul deschis cu linia pe lună (3 luni)');
+  byText('.chart-steps .chip', 'Selecție').click(); await wait(200);
+  ok(d.querySelector('.opt.on')?.textContent.startsWith('Lista afișată'), 'sursa: lista afișată');
+  btn('Salvează').click();
+  await until(() => /#\/t\/T\/grafic\/[^/]+$/.test(win.location.hash) && d.querySelector('.chart-box svg'));
+  t = await db.getTabel('T');
+  ok(t.charts.length === 3 && t.charts.some(x => x.type === 'line' && x.source.kind === 'view' && x.cat.by === 'month'), 'salvat: linie pe lună, din lista afișată');
+
+  // ---- lista graficelor, cu imaginile lor
+  win.location.hash = '#/t/T/grafice';
+  await until(() => d.querySelectorAll('.chart-card').length === 3);
+  ok(d.querySelectorAll('.chart-card .chart-thumb svg').length === 3, 'ecranul Grafice: 3 grafice, fiecare cu imaginea lui');
+  // ștergerea din ⋮
+  [...d.querySelectorAll('.chart-card')].find(x => x.textContent.includes('Pe categorie')).querySelector('.icon-btn').click(); await wait(400);
+  item('Șterge graficul').click(); await wait(400);
+  byText('.modal .btn', 'Șterge').click();
+  await until(() => d.querySelectorAll('.chart-card').length === 2);
+  ok((await db.getTabel('T')).charts.length === 2 && (await db.listInreg('T')).length === 6, 'graficul șters (după confirmare); înregistrările rămân');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
