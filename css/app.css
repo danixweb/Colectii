@@ -538,9 +538,8 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .badge.small, .ttl .badge { margin-left: 8px; font-size: 11px; vertical-align: middle; }
 
 /* editorul de formular */
-.fe-tools { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; scrollbar-width: none; }
-.fe-tools .btn { flex: none; }
-.fe-tools .btn .fe-tl { font-size: 13px; }
+.fe-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
+.fe-tools .btn.fe-tb { flex: none; width: 44px; height: 40px; padding: 0; justify-content: center; }
 .fe-wrap { overflow: auto; max-height: calc(100dvh - var(--top) - env(safe-area-inset-top) - 150px); min-height: 240px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
   touch-action: pan-x pan-y; overscroll-behavior-x: contain; overscroll-behavior-y: auto; scroll-margin-top: calc(var(--top) + env(safe-area-inset-top) + 8px); }
 .fe-surf { position: relative; margin: 0 auto;

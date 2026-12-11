@@ -80,7 +80,7 @@ try {
   [...d.querySelectorAll('.fe-props .seg button')].find(x => x.textContent === 'În stânga').click(); await wait(50);
   ok(box().classList.contains('lleft'), 'proprietăți: numele în stânga');
   // text fix
-  [...d.querySelectorAll('.fe-tools button')].find(x => x.textContent.includes('Adaugă')).click(); await wait(300);
+  [...d.querySelectorAll('.fe-tools button')].find(x => x.getAttribute('aria-label').includes('Adaugă')).click(); await wait(300);
   [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.includes('Text fix')).click(); await wait(300);
   const ta = d.querySelector('.fe-props textarea'); ta.value = 'Date personale'; ta.dispatchEvent(new Event('input')); ta.dispatchEvent(new Event('change')); await wait(100);
   ok([...d.querySelectorAll('.fe-item.k-text')].some(x => x.textContent.includes('Date personale')), 'text fix adăugat');

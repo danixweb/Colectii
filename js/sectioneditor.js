@@ -145,21 +145,22 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     h('button', { type: 'button', class: 'btn primary block', onclick: save }, icon('check'), isPrint ? 'Salvează raportul' : 'Salvează formularul')));
 
   function tbtn(ic, label, run, on = false) {
-    return h('button', { type: 'button', class: 'btn ghost sm' + (on ? ' on' : ''), 'aria-label': label, 'aria-pressed': on ? 'true' : null, title: label, onclick: run }, icon(ic), h('span', { class: 'fe-tl' }, label));
+    // doar iconița; numele apare la trecerea mouse-ului (title) și e citit de cititorul de ecran (aria-label)
+    return h('button', { type: 'button', class: 'btn ghost sm fe-tb' + (on ? ' on' : ''), 'aria-label': label, 'aria-pressed': on ? 'true' : null, title: label, onclick: run }, icon(ic));
   }
   function drawTools() {
     tools.replaceChildren(...[
       tbtn('plus', 'Adaugă', addItem),
-      tbtn('table', 'Structură', structure),
-      tbtn('check', 'Selectează mai multe', () => { multi = !multi; if (!multi && sel.length > 1) sel = sel.slice(-1); draw(); }, multi),
-      clip ? tbtn('copy', 'Lipește', paste) : null,
+      tbtn('layers', 'Structură', structure),
+      tbtn('multi', 'Selectează mai multe', () => { multi = !multi; if (!multi && sel.length > 1) sel = sel.slice(-1); draw(); }, multi),
+      clip ? tbtn('paste', 'Lipește', paste) : null,
       isPrint ? tbtn('report', 'Raport', reportDialog) : null,
       isPrint && !isLabels() ? tbtn('sort', 'Sortare și grupare', groupSort) : null,
-      isLabels() ? tbtn('grid', 'Etichete', labelsSetup) : null,
+      isLabels() ? tbtn('tag', 'Etichete', labelsSetup) : null,
       tbtn('grid', 'Grilă', gridDialog),
-      tbtn('form', 'Generează', regenerate),
-      tbtn('minus', 'Micșorează', () => { zoom = Math.max(0.6, +(zoom - 0.2).toFixed(1)); draw(); }),
-      tbtn('plus', 'Mărește', () => { zoom = Math.min(2, +(zoom + 0.2).toFixed(1)); draw(); }),
+      tbtn('wand', 'Generează', regenerate),
+      tbtn('zoomout', 'Micșorează', () => { zoom = Math.max(0.6, +(zoom - 0.2).toFixed(1)); draw(); }),
+      tbtn('zoomin', 'Mărește', () => { zoom = Math.min(2, +(zoom + 0.2).toFixed(1)); draw(); }),
       isPrint ? tbtn('eye', 'Previzualizare', preview) : null,
     ].filter(Boolean));
   }

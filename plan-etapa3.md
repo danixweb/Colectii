@@ -468,3 +468,12 @@
 - [x] C7 **„Pagină nouă: Nu” pe Detaliu nu are efect când sursa e „O fișă pe înregistrare”.** Cu această sursă, fiecare înregistrare e un raport separat și începe pe o pagină nouă. Editorul nu spunea asta, așa că setarea părea că nu merge.
   - Făcut (11.12.2026): proprietățile secțiunilor raportului au acum un avertisment: „Sursa raportului este «O fișă pe înregistrare»…”. El arată ce sursă trebuie aleasă și are butonul „Schimbă sursa…”, care deschide alegerea sursei.
   - Motorul a fost verificat cu sursele „Tot tabelul” și „Lista afișată acum”, cu grupare, cod QR și „Poate scădea”: înregistrările vin una sub alta. Test: `test/editor-touch.html`.
+- [x] C8 **Bara de unelte a editoarelor (formular, raport, etichete) doar cu iconițe.** Înainte avea butoane cu text, într-un rând care se derula lateral, fără bară de derulare: pe calculator, butoanele din dreapta nu se puteau vedea.
+  - Făcut (11.12.2026): butoanele au doar iconița, iar numele apare la trecerea mouse-ului (`title`) și e citit de cititorul de ecran. Bara trece pe al doilea rând dacă nu încape. Iconițe noi, ca fiecare buton să aibă alta:
+    - Structură: straturi;
+    - Selectează mai multe: două casete bifate;
+    - Lipește: clipboard;
+    - Etichete: etichetă;
+    - Generează: baghetă;
+    - Micșorează / Mărește: lupă cu − / +.
+  - Testele găsesc butoanele după nume (`aria-label`). `test/editor-touch.html` verifică iconițele diferite și că toate butoanele încap pe ecran.

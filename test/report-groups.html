@@ -99,7 +99,7 @@ try {
   await wait(400);
   const d = fr.contentDocument;
   const btn = (root, text) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text || b.getAttribute('aria-label') === text);
-  const tool = text => [...d.querySelectorAll('.fe-tools button')].find(b => b.textContent.includes(text));
+  const tool = text => [...d.querySelectorAll('.fe-tools button')].find(b => b.getAttribute('aria-label').includes(text));
   const bars = () => [...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec + (b.classList.contains('off') ? '-' : ''));
   const panel = () => d.querySelector('.gs-panel');
   const top = name => [...d.querySelectorAll('#topActions button')].find(x => x.getAttribute('aria-label') === name);

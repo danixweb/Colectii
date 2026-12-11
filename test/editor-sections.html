@@ -42,7 +42,7 @@ try {
   const pe = (el, type, x, y) => el.dispatchEvent(new W.PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
   const tap = async el => { const r = el.getBoundingClientRect(); pe(el, 'pointerdown', r.left + 4, r.top + 4); pe(d, 'pointerup', r.left + 4, r.top + 4); await wait(120); };
   const btn = (root, text) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text || b.getAttribute('aria-label') === text);
-  const tool = text => [...d.querySelectorAll('.fe-tools button')].find(b => b.textContent.includes(text));
+  const tool = text => [...d.querySelectorAll('.fe-tools button')].find(b => b.getAttribute('aria-label').includes(text));
   const sheetPick = async text => { for (let i = 0; i < 20 && !d.querySelector('.sheet-item'); i++) await wait(100); const it = [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.includes(text)); it?.click(); await wait(400); return !!it; };
   const bars = () => [...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec + (b.classList.contains('off') ? '-' : ''));
   const area = k => d.querySelector(`.fe-sec[data-sec="${k}"]`);

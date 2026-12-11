@@ -142,7 +142,7 @@ try {
   T = await db.getTabel('T');
   const lab = T.forms.find(f => f.page === 'labels');
   ok(lab && lab.labels.preset === '3x7' && lab.sections.detail.items.some(i => i.code === 'qr'), 'expertul de etichete: coala 3 × 7, cu cod QR');
-  ok([...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec).join() === 'detail' && [...d.querySelectorAll('.fe-tools button')].some(b => b.textContent.includes('Etichete')) && d.querySelector('.fe-code'), 'editorul etichetei: doar Detaliul, butonul „Etichete”, codul desenat');
+  ok([...d.querySelectorAll('.fe-band')].map(b => b.dataset.sec).join() === 'detail' && [...d.querySelectorAll('.fe-tools button')].some(b => b.getAttribute('aria-label').includes('Etichete')) && d.querySelector('.fe-code'), 'editorul etichetei: doar Detaliul, butonul „Etichete”, codul desenat');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>

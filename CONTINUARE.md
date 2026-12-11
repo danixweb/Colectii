@@ -16,7 +16,7 @@
   - C3: glisarea în formular.
 - **R11 nu s-a făcut**, intenționat („pregătit pentru mai târziu”).
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (51 de pagini).
-- **`sw.js` CACHE:** `colectii-v54`.
+- **`sw.js` CACHE:** `colectii-v56`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează

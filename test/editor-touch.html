@@ -40,6 +40,10 @@ try {
   const cr = contrast(w.getComputedStyle(more).color, w.getComputedStyle(band).backgroundColor);
   ok(cr >= 4.5, `raportul: ⋮ din bară se vede (contrast ${cr.toFixed(1)})`);
   ok(band.offsetHeight <= 24, `raportul: bara e joasă (${band.offsetHeight} px)`);
+  const tb = [...d.querySelectorAll('.fe-tools button')];
+  ok(tb.length >= 9 && tb.every(b => !b.textContent.trim() && b.title && b.getAttribute('aria-label') && b.querySelector('svg')), `bara de unelte: ${tb.length} butoane doar cu iconițe, cu numele la trecerea mouse-ului`);
+  ok(tb.every(b => { const q = b.getBoundingClientRect(); return q.left >= 0 && q.right <= w.innerWidth; }), 'toate butoanele barei de unelte încap pe ecran (fără derulare laterală)');
+  ok(new Set(tb.map(b => b.querySelector('svg').innerHTML)).size === tb.length, 'fiecare buton are altă iconiță');
 
   // două degete pe un element: zona se derulează, elementul nu se mută
   const wrap = d.querySelector('.fe-wrap');
