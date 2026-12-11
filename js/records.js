@@ -1118,13 +1118,15 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   }
   ctx.canLeave = () => commit();
 
+  // -> true dacă s-a trecut la altă înregistrare
   async function nav(delta) {
-    if (!(await commit())) return;
-    if (!order.length) return toast('Nu există alte înregistrări');
+    if (!(await commit())) return false;
+    if (!order.length) { toast('Nu există alte înregistrări'); return false; }
     const i = order.indexOf(rec.id);
     const target = i < 0 ? (delta > 0 ? order[0] : order[order.length - 1]) : order[i + delta];
-    if (!target) return toast(delta > 0 ? 'Aceasta este ultima înregistrare' : 'Aceasta este prima înregistrare');
+    if (!target) { toast(delta > 0 ? 'Aceasta este ultima înregistrare' : 'Aceasta este prima înregistrare'); return false; }
     replace(`${base}/r/${target}`);
+    return true;
   }
   // Deschide o înregistrare dintr-un subtabel (id sau 'new'); înregistrarea master nouă se salvează întâi.
   async function openChild(f, id) {
@@ -1221,18 +1223,60 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     h('button', { type: 'button', class: 'fbtn', onclick: () => nav(1) }, icon('right'), h('span', {}, 'Următor')));
   el.append(...[headEl, form, footEl, bar].filter(Boolean));
 
-  // Swipe stânga/dreapta între înregistrări
-  let sx = 0, sy = 0, st = 0, ok = false;
-  form.addEventListener('touchstart', e => {
+  // Glisare stânga / dreapta între înregistrări (ca Următor / Precedent, cu salvarea modificărilor).
+  // Formularul urmează degetul; la prima / ultima înregistrare se oprește elastic. Nu pornește din căsuțele
+  // de scris, din grafice, din subformulare (au „‹ ›” proprii), din zonele care se derulează lateral
+  // și nici când e text selectat.
+  const moving = [headEl, form, footEl].filter(Boolean);
+  const setX = (x, ms = 0) => moving.forEach(m => {
+    m.style.transition = ms ? `transform ${ms}ms ease-out, opacity ${ms}ms ease-out` : 'none';
+    m.style.transform = x ? `translateX(${x}px)` : '';
+    m.style.opacity = Math.abs(x) > 60 && ms ? '0' : '';
+  });
+  const NO_SWIPE = 'input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable], canvas, .picker, .lsub, .subform, .sublist, .fchart, .formbar';
+  const scrollsX = (n) => {
+    for (; n && n !== el; n = n.parentElement) {
+      const ox = getComputedStyle(n).overflowX;
+      if ((ox === 'auto' || ox === 'scroll') && n.scrollWidth > n.clientWidth + 2) return true;
+    }
+    return false;
+  };
+  const hasSide = d => { const i = order.indexOf(rec.id); return i < 0 ? order.length > 0 : !!order[i + d]; };
+  let sw = null; // { x, y, dx, horiz }
+  el.addEventListener('touchstart', e => {
     const tg = e.target;
-    ok = e.touches.length === 1 && !tg.closest('input, textarea, select, canvas, .picker');
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+    const sel = document.getSelection();
+    sw = e.touches.length === 1 && !tg.closest(NO_SWIPE) && !scrollsX(tg) && !(sel && !sel.isCollapsed && String(sel).trim())
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, horiz: null } : null;
   }, { passive: true });
-  form.addEventListener('touchend', e => {
-    if (!ok) return;
-    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy) && Date.now() - st < 600) nav(dx < 0 ? 1 : -1);
+  el.addEventListener('touchmove', e => {
+    if (!sw || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+    if (sw.horiz === null && Math.hypot(dx, dy) > 10) sw.horiz = Math.abs(dx) > Math.abs(dy) * 1.2;
+    if (!sw.horiz) return;
+    sw.dx = dx;
+    // fără înregistrare în direcția aceea: rezistență (cel mult ~40 px)
+    const free = hasSide(dx < 0 ? 1 : -1);
+    setX(free ? dx : Math.sign(dx) * Math.min(40, Math.abs(dx) * 0.25));
   }, { passive: true });
+  const endSwipe = async () => {
+    const s = sw; sw = null;
+    if (!s?.horiz) return;
+    const d = s.dx < 0 ? 1 : -1;
+    if (Math.abs(s.dx) < 60 || !hasSide(d)) { setX(0, 220); return; }
+    setX(-d * el.clientWidth, 160);
+    await new Promise(r => setTimeout(r, 160));
+    state.slideIn = d;
+    if (!(await nav(d))) { state.slideIn = 0; setX(0, 200); } // salvarea n-a mers (ex. câmpuri necesare): formularul revine
+  };
+  el.addEventListener('touchend', endSwipe, { passive: true });
+  el.addEventListener('touchcancel', () => { if (sw?.horiz) setX(0, 220); sw = null; }, { passive: true });
+  // formularul deschis prin glisare intră din partea din care a venit degetul
+  if (state.slideIn) {
+    const d = state.slideIn; state.slideIn = 0;
+    moving.forEach(m => m.classList.add(d > 0 ? 'rec-in-r' : 'rec-in-l'));
+    setTimeout(() => moving.forEach(m => m.classList.remove('rec-in-r', 'rec-in-l')), 400);
+  }
 
   // Salvare automată când aplicația trece în fundal (doar dacă e validă)
   const onHide = () => { if (document.visibilityState === 'hidden') commit(true); };

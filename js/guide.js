@@ -28,6 +28,7 @@ const SECTIONS = [
     'Gruparea și culorile se aleg în Design, la grupa Afișare, respectiv Evidențiere cu culori, a fiecărui câmp. Bara unui grup are + (înregistrare nouă în grup) și coșul de gunoi (șterge grupul).',
     '„Selectează înregistrări” din meniul ⋮ permite partajarea, tipărirea sau ștergerea doar a celor bifate.',
     '„Selecții salvate…” din meniul ⋮ păstrează lista așa cum o vezi (filtrele, căutarea, tabul și sortarea), sub un nume, ca s-o redeschizi dintr-o atingere. Înregistrările bifate se pot salva și ele ca selecție (⋮ → „Salvează ca selecție…”).',
+    'În fișa unei înregistrări, glisarea spre stânga trece la următoarea, iar spre dreapta la cea precedentă, ca butoanele de jos (modificările se salvează). Glisarea nu pornește din căsuțele de scris, din grafice și din subformulare.',
   ]],
   ['Grafice', 'chart', [
     'Din lista unui tabel, meniul ⋮ → „Grafice…” arată graficele tabelului. + creează unul nou, cu un expert pe 6 pași: tipul, categoria, valorile, împărțirea pe serii, selecția și stilul. Graficul de sus se schimbă la fiecare alegere.',

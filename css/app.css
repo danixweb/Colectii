@@ -829,3 +829,10 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .tr-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgba(0,0,0,.12); }
 .tr-bar[hidden] { display: none; }
+
+/* ---- Glisarea între înregistrări în formular */
+@keyframes rec-in-r { from { transform: translateX(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rec-in-l { from { transform: translateX(-40%); opacity: 0; } to { transform: none; opacity: 1; } }
+.rec-in-r { animation: rec-in-r .22s ease-out; }
+.rec-in-l { animation: rec-in-l .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .rec-in-r, .rec-in-l { animation: none; } }

@@ -1,0 +1,93 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test glisare în formular</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test C3: glisarea laterală în formularul simplu trece la înregistrarea următoare / precedentă (cu salvarea),
+// cu pragul de 60 px și direcția orizontală, opritoarea elastică la capete și fără pornire din căsuțe / subformulare.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const { normField } = await import('../js/fields.js');
+  const F = o => normField(o);
+  await db.saveColectie({ id: 'C', name: 'Club', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Membri', order: 0, fields: [
+    F({ id: 'n', name: 'Nume', type: 'text' }), F({ id: 'o', name: 'Oraș', type: 'text', required: true }),
+  ] });
+  await db.saveInregMany(['a', 'b', 'c'].map((id, i) => ({ id, tabelId: 'T', seq: i + 1, data: { n: id.toUpperCase() + '1', o: 'Iași' } })));
+
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:800px';
+  document.body.append(fr);
+  let d, w;
+  const open = async hash => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.form .flabel'); i++) await wait(150);
+    await wait(400);
+    d = fr.contentDocument; w = fr.contentWindow;
+  };
+  const at = () => w.location.hash.split('/r/')[1];
+  // atingere: pornește de pe elementul dat, se mută cu (dx, dy) în pași, apoi se ridică
+  async function swipe(target, dx, dy = 0, { steps = 6, hold = null } = {}) {
+    const r = target.getBoundingClientRect();
+    const x0 = r.left + r.width / 2, y0 = r.top + Math.min(r.height / 2, 10);
+    const T = (x, y) => new w.Touch({ identifier: 1, target, clientX: x, clientY: y });
+    const ev = (type, x, y) => target.dispatchEvent(new w.TouchEvent(type, {
+      bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [T(x, y)], changedTouches: [T(x, y)],
+    }));
+    ev('touchstart', x0, y0);
+    for (let i = 1; i <= steps; i++) { ev('touchmove', x0 + dx * i / steps, y0 + dy * i / steps); await wait(16); }
+    hold?.();
+    ev('touchend', x0 + dx, y0 + dy);
+    await wait(700);
+  }
+  const label = () => d.querySelector('.form .flabel');
+  const formEl = () => d.querySelector('.form');
+
+  // ordinea listei: după butoanele Următor / Precedent
+  await open('#/t/T/r/b');
+  const fbtn = name => [...d.querySelectorAll('.formbar .fbtn')].find(b => b.textContent.includes(name));
+  fbtn('Următor').click(); await wait(800);
+  const next = at();
+  fbtn('Precedent').click(); await wait(800);
+  fbtn('Precedent').click(); await wait(800);
+  const first = at();
+  ok(next !== 'b' && first !== 'b' && next !== first, `ordinea: ${first}, b, ${next}`);
+  await open('#/t/T/r/b');
+  await swipe(label(), -120);
+  ok(at() === next, 'spre stânga: înregistrarea următoare, ca Următor (' + at() + ')');
+  let anim = false;
+  const obs = new w.MutationObserver(() => { if (d.querySelector('.rec-in-l, .rec-in-r')) anim = true; });
+  obs.observe(d.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true });
+  await swipe(label(), 120);
+  ok(at() === 'b' && anim, 'spre dreapta: înregistrarea precedentă, cu animația de intrare (' + at() + ')');
+
+  await swipe(label(), -40);
+  ok(at() === 'b' && !formEl().style.transform, 'sub 60 px: rămâne pe înregistrare și revine la loc');
+  await swipe(label(), -100, 90);
+  ok(at() === 'b', 'mișcarea mai mult verticală nu schimbă înregistrarea');
+  await swipe(d.querySelector('.form input'), -150);
+  ok(at() === 'b', 'din căsuța de scris nu pornește');
+
+  // prima înregistrare: opritoare elastică (cel mult 40 px), apoi revine
+  await open('#/t/T/r/' + first);
+  let max = 0;
+  await swipe(label(), 200, 0, { hold: () => { max = Math.abs(parseFloat(/-?[\d.]+/.exec(formEl().style.transform || '0')?.[0] || 0)); } });
+  ok(at() === first && max > 0 && max <= 40 && !formEl().style.transform, `la prima înregistrare: elastic ${max} px, rămâne pe ea`);
+
+  // modificarea se salvează la glisare
+  const inp = d.querySelector('.form input');
+  inp.value = 'A1 schimbat'; inp.dispatchEvent(new w.Event('input', { bubbles: true }));
+  await swipe(label(), -120);
+  ok(at() === 'b' && (await db.getInreg(first)).data.n === 'A1 schimbat', 'modificarea se salvează la glisare');
+
+  // câmp necesar gol: nu pleacă, formularul revine la loc
+  const inps = [...d.querySelectorAll('.form input')];
+  inps[1].value = ''; inps[1].dispatchEvent(new w.Event('input', { bubbles: true }));
+  await swipe(label(), -120);
+  await wait(300);
+  ok(at() === 'b' && !formEl().style.transform, 'cu un câmp necesar gol rămâne pe înregistrare, formularul revine');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
