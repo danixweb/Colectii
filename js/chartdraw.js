@@ -6,7 +6,8 @@
 // data vine din charts.js (chartData), dar poate fi dată și direct (teste, rapoarte).
 // Tipuri: coloane / bare (alăturate, stivuite, stivuite 100%), linie, arie, combinat (coloane + linie, a doua axă),
 // plăcintă, inel, cifră-cheie; linia de tendință (punctată) pe coloane, linie, arie și combinat;
-// dispersie (un punct pe înregistrare, bule, tendința cu R²) și histogramă (coloane lipite, suprapuse pe serii) – R11 G2.
+// dispersie (un punct pe înregistrare, bule, tendința cu R²) și histogramă (coloane lipite, suprapuse pe serii) – R11 G2;
+// Pareto (coloane descrescătoare + % cumulat pe a doua axă, pragul de 80 %) și cascadă (pași, Total) – R11 G3.
 import { fmtNum } from './format.js';
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -189,7 +190,10 @@ function cartesian(S, d, th, top, bottom) {
     return v == null || v <= 0 || !tot ? null : (v / tot) * 100;
   };
   // Combinat: fiecare serie are forma ei (coloană / linie) și axa ei (stânga / a doua, din dreapta)
-  const combo = d.type === 'combo';
+  const combo = d.type === 'combo' || d.type === 'pareto';
+  const pareto = d.type === 'pareto', wfall = d.type === 'waterfall';
+  // cascada: de unde pleacă și unde ajunge fiecare pas (Total pleacă de la zero)
+  const steps = wfall ? (() => { let run = 0; return d.cats.map((c, i) => { const v = val(0, i) ?? 0; if (c.total) return { from: 0, to: v, v, total: true }; const from = run; run += v; return { from, to: run, v }; }); })() : null;
   const kindOf = s => (combo ? d.series[s].as || 'column' : isLine ? 'line' : 'column');
   let axis2 = combo && d.series.some(x => x.axis === 'y2') && d.series.some(x => x.axis !== 'y2');
   const axisOf = s => (axis2 && d.series[s].axis === 'y2' ? 2 : 1);
@@ -197,7 +201,10 @@ function cartesian(S, d, th, top, bottom) {
   // legenda (cu seriile ascunse, estompate: atinse, reapar); tendințele la sfârșit, punctate
   const legSrc = d.legendAll || d.series.map((s, i) => ({ label: s.label, ci: i, other: s.other, as: s.as }));
   const shapeOf = s => (combo ? (s.as === 'line' ? 'line' : 'box') : null);
-  const legendItems = (legSrc.length > 1 || trends.length) && d.legend !== 'off'
+  const wfColor = st => (st.total ? seriesColor(th, 0, false) : (st.v >= 0) === (d.upGood !== false) ? th.up : th.down);
+  const legendItems = wfall && d.legend !== 'off' && nS
+    ? [{ label: d.upGood !== false ? 'Creștere' : 'Creștere (rea)', color: d.upGood !== false ? th.up : th.down }, { label: 'Scădere', color: d.upGood !== false ? th.down : th.up }, { label: 'Total', color: seriesColor(th, 0, false) }]
+    : (legSrc.length > 1 || trends.length) && d.legend !== 'off'
     ? [...legSrc.map(s => ({ label: s.label, s: s.ci, off: s.off, color: seriesColor(th, s.ci, s.other), shape: shapeOf(s) })),
       ...trends.map(tr => ({ label: tr.label, color: seriesColor(th, d.series[tr.s].ci ?? tr.s, false), shape: 'dash' }))]
     : [];
@@ -206,7 +213,8 @@ function cartesian(S, d, th, top, bottom) {
   const range = ax0 => {
     let lo = Infinity, hi = -Infinity;
     const put = v => { if (v != null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } };
-    for (let i = 0; i < nC; i++) {
+    if (steps && ax0 === 1) for (const st of steps) { put(st.from); put(st.to); }
+    else for (let i = 0; i < nC; i++) {
       if (stacked) {
         let pos = 0, neg = 0;
         for (let s = 0; s < nS; s++) { const v = stackVal(s, i); if (v == null) continue; if (v > 0) pos += v; else neg += v; }
@@ -230,7 +238,7 @@ function cartesian(S, d, th, top, bottom) {
   const fmt = pct ? v => fmtNum(v, 1) + ' %' : d.fmt || (v => fmtNum(v, null, 2));
 
   // etichetele de valori: „auto” = o singură serie, nestivuită, puține categorii (la Combinat, doar la cerere)
-  const showLabels = d.labels === 'on' || (d.labels !== 'off' && !combo && (isLine ? nS <= 4 : nS === 1 && !stacked && nC <= (horiz ? 20 : 12)));
+  const showLabels = d.labels === 'on' || (d.labels !== 'off' && !combo && !pareto && (isLine ? nS <= 4 : nS === 1 && !stacked && nC <= (horiz ? 20 : 12)));
 
   const valLen = horiz ? W - 2 * PAD : bottom - top;
   const tk = log ? logTicks(lo, hi) : niceTicks(lo, hi, Math.max(2, Math.min(6, Math.floor(valLen / (horiz ? 70 : 45)))));
@@ -269,9 +277,9 @@ function cartesian(S, d, th, top, bottom) {
   // a doua axă (Combinat): diviziunile și formatul ei, în dreapta; fără linii de grilă proprii
   let tk2 = null, tl2 = [], y2 = null;
   if (axis2) {
-    let [lo2, hi2] = range(2);
+    let [lo2, hi2] = pareto ? [0, 100] : range(2);
     if (d.series.some((x, s) => kindOf(s) === 'column' && axisOf(s) === 2) || ax.zero !== false) { lo2 = Math.min(lo2, 0); hi2 = Math.max(hi2, 0); }
-    tk2 = niceTicks(lo2, hi2, Math.max(2, Math.min(6, Math.floor(valLen / 45))));
+    tk2 = pareto ? niceTicks(0, 100, 5) : niceTicks(lo2, hi2, Math.max(2, Math.min(6, Math.floor(valLen / 45))));
     tl2 = tickLabels(tk2, d.unit2 || {});
     // pe ecran îngust, cifrele axei a doua se scurtează („12,5 mii”)
     if (W < 420) tl2 = tk2.ticks.map(v => (Math.abs(v) >= 1e3 ? fmtCompact(v) : tl2[tk2.ticks.indexOf(v)]));
@@ -311,6 +319,7 @@ function cartesian(S, d, th, top, bottom) {
   const base2 = axis2 ? y2(Math.max(tk2.min, Math.min(0, tk2.max))) : base;
   const yS = s => (axisOf(s) === 2 ? y2 : y), baseS = s => (axisOf(s) === 2 ? base2 : base);
   const xs = i => left + band * (i + 0.5);
+  if (wfall) return waterfallBars(S, d, th, { steps, n: nC, band, left, y, showLabels, fmt, wfColor, plotT });
   // coloanele (toate, sau doar seriile-coloană la Combinat)
   const barIdx = d.series.map((x, s) => s).filter(s => kindOf(s) === 'column');
   if (barIdx.length) {
@@ -321,7 +330,7 @@ function cartesian(S, d, th, top, bottom) {
     drawBars(S, sub, th, {
       n: nC, nS: barIdx.length, band, start: left, base, pos: y, stacked, horiz: false, showLabels,
       stackVal: (k, i) => stackVal(m(k), i), val: (k, i) => val(m(k), i), tip: (k, i, v) => tip(m(k), i, v), hist: d.type === 'histogram',
-      fmt, short: combo ? null : short, ...(combo ? { posS: k => yS(m(k)), baseS: k => baseS(m(k)), fmtS: k => fmtS(m(k)) } : {}),
+      fmt, short: combo ? null : short, ...(pareto && d.pareto ? { opOf: (k, i) => (i >= d.pareto.k ? 0.4 : null) } : {}), ...(combo ? { posS: k => yS(m(k)), baseS: k => baseS(m(k)), fmtS: k => fmtS(m(k)) } : {}),
     });
   }
   // liniile (și ariile)
@@ -360,6 +369,11 @@ function cartesian(S, d, th, top, bottom) {
       if (marks || last || lone) S.circle(r1(p.x), r1(p.y), 4, { fill: color, stroke: th.bg, sw: 2, role: 'point', s: d.series[s].ci ?? s, i: p.i, tip: tip(s, p.i, p.v) });
       if (last && showLabels) ends.push({ x: p.x + 8, y: p.y, t: fmtS(s)(p.v) });
     });
+  }
+  // Pareto: pragul de 80 % pe a doua axă, punctat
+  if (pareto && y2 && d.pareto) {
+    const gy = r1(y2(d.pareto.cut));
+    S.add({ k: 'line', x1: left, y1: gy, x2: right, y2: gy, stroke: th.ink2, sw: 1, dash: '4 4', role: 'threshold' });
   }
   // valoarea la capătul liniilor; dacă etichetele s-ar suprapune, rămân legenda și valorile din atingere
   ends.sort((a, b) => a.y - b.y);
@@ -476,6 +490,27 @@ function scatter(S, d, th, top, bottom, hidden) {
   }
 }
 
+// ---- Cascadă: fiecare pas e o bară de la totalul de dinainte la cel nou; liniile subțiri leagă pașii; Total pleacă de la zero
+function waterfallBars(S, d, th, o) {
+  const { steps, n, band, left, y, showLabels, fmt, wfColor } = o;
+  const thick = Math.min(BAR_MAX * 1.5, band * 0.7);
+  const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v)).replace(/^-/, '');
+  for (let i = 0; i < n; i++) {
+    const st = steps[i], c0 = left + band * i + (band - thick) / 2;
+    const a = y(st.from), b = y(st.to), top = Math.min(a, b), L = Math.max(1, Math.abs(b - a));
+    const color = wfColor(st);
+    const tipTxt = st.total ? `${d.cats[i].label}: ${fmt(st.to)}` : `${d.cats[i].label}: ${sign(st.v)} (ajunge la ${fmt(st.to)})`;
+    S.path(rectOps(r1(c0), r1(top), r1(thick), r1(L), st.total ? [RADIUS, RADIUS, 0, 0] : [2, 2, 2, 2].map(r => Math.min(r, L / 2))), { fill: color, role: st.total ? 'total' : 'bar', s: 0, i, tip: tipTxt, ...(st.total ? {} : { dir: st.v >= 0 ? 'up' : 'down' }) });
+    // legătura cu pasul următor, la nivelul atins
+    if (i < n - 1 && !steps[i + 1].total) S.line(r1(c0 + thick), r1(b), r1(left + band * (i + 1) + (band - thick) / 2), r1(b), th.axis, 1, 'connector');
+    if (i < n - 1 && steps[i + 1].total) S.add({ k: 'line', x1: r1(c0 + thick), y1: r1(b), x2: r1(left + band * (i + 1) + (band - thick) / 2), y2: r1(b), stroke: th.axis, sw: 1, dash: '2 3', role: 'connector' });
+    if (showLabels) {
+      const txt = st.total ? fmt(st.to) : sign(st.v);
+      if (textW(txt, 11) <= band - 2) S.text(c0 + thick / 2, st.v < 0 && !st.total ? top + L + 9 : top - 8, txt, { size: 11, fill: th.ink, anchor: 'middle', role: 'value' });
+    }
+  }
+}
+
 function lastVal(d, s) {
   const vs = d.series[s].values;
   for (let i = vs.length - 1; i >= 0; i--) if (hasNum(vs[i])) return { v: vs[i], i };
@@ -494,7 +529,8 @@ function drawBars(S, d, th, o) {
     const neg = horiz ? len1 < len0 : len1 > len0;
     const rr = Math.min(r, thick / 2, L);
     const ops = horiz ? rectOps(r1(a), r1(c0), r1(L), r1(thick), corners(neg, rr)) : rectOps(r1(c0), r1(a), r1(thick), r1(L), corners(neg, rr));
-    S.path(ops, { fill: color, role: 'bar', s: d.series[s].ci ?? s, i, tip: tip(s, i, v) });
+    const op = o.opOf?.(s, i);
+    S.path(ops, { fill: color, ...(op != null ? { op } : {}), role: 'bar', s: d.series[s].ci ?? s, i, tip: tip(s, i, v) });
   };
   const label = (txt, x, y, anchor, fill = th.ink) => S.text(x, y, txt, { size: 11, fill, anchor, role: 'value' });
   // valorile deasupra coloanelor: toate sau niciuna; dacă nu încap întregi, în formă scurtă („1.200 lei”, „12,5 mii”)

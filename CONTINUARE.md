@@ -27,7 +27,8 @@
   - **G1 e gata:** a doua axă, graficul combinat (coloane + linie) și linia de tendință (liniară, medie mobilă 3 / 6 / 12).
   - **C9 e gata:** calculatorul lângă câmpurile numerice (§8 din plan-etapa3.md).
   - **G2 e gata:** dispersia (cu bule, culoare și tendința cu R²) și histograma.
-  - **Urmează G3:** Pareto și cascadă.
+  - **G3 e gata:** Pareto (cu pragul de 80 %) și cascada (cu „scade din total”).
+  - **Urmează G4:** indicatorul cu țintă și harta calendar.
 - **După R11:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
   - coșul de gunoi inclus opțional în copiile de siguranță;
   - Detaliul pe mai multe coloane în rapoarte (R6.3);

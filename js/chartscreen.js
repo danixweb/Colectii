@@ -12,7 +12,7 @@ import { notFound } from './design.js';
 import { computeRows } from './records.js';
 import { loadSubs } from './subtable.js';
 import { ftype } from './fields.js';
-import { bysFor, BY_LABELS, FN_LABELS } from './aggregate.js';
+import { bysFor, BY_LABELS, FN_LABELS, aggregate as aggregateFn } from './aggregate.js';
 import * as C from './charts.js';
 import * as D from './chartdraw.js';
 import { deliverFile } from './export.js';
@@ -27,7 +27,8 @@ const ROUND = ['pie', 'donut', 'kpi'];
 const TYPE_SUB = {
   column: 'compară valori pe categorii', bar: 'pentru nume lungi sau multe categorii', line: 'evoluția în timp',
   area: 'evoluția și totalul în timp', combo: 'coloane și linie, cu a doua axă',
-  scatter: 'un punct pe înregistrare: legătura dintre două câmpuri', histogram: 'cum se împart valorile unui câmp numeric', pie: 'părțile unui întreg', donut: 'părțile unui întreg, cu totalul', kpi: 'o singură cifră și variația',
+  scatter: 'un punct pe înregistrare: legătura dintre două câmpuri', histogram: 'cum se împart valorile unui câmp numeric',
+  pareto: 'cele mai mari întâi, cu % cumulat (regula 80/20)', waterfall: 'cum se ajunge la total, pas cu pas', pie: 'părțile unui întreg', donut: 'părțile unui întreg, cu totalul', kpi: 'o singură cifră și variația',
 };
 
 async function prepare(tid) {
@@ -316,6 +317,7 @@ export async function quickChart(t) {
 // „Culoare după”; Histograma nu are pasul Valori (numără înregistrările din fiecare interval).
 export function stepsFor(type) {
   if (type === 'scatter') return [['type', 'Tip'], ['cat', 'Axa X'], ['values', 'Axa Y'], ['split', 'Culoare după'], ['source', 'Selecție'], ['style', 'Stil']];
+  if (type === 'pareto' || type === 'waterfall') return [['type', 'Tip'], ['cat', 'Categorie'], ['values', 'Valori'], ['source', 'Selecție'], ['style', 'Stil']];
   if (type === 'histogram') return [['type', 'Tip'], ['cat', 'Câmpul'], ['split', 'Serii'], ['source', 'Selecție'], ['style', 'Stil']];
   return [['type', 'Tip'], ['cat', 'Categorie'], ['values', 'Valori'], ['split', 'Serii'], ['source', 'Selecție'], ['style', 'Stil']];
 }
@@ -397,6 +399,31 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     c.stack = 'none'; c.sort = { by: 'cat', dir: 1 }; c.top = 0; c.style.trend = 'none';
     if (c.split?.fid === c.cat?.fid) c.split = null;
   };
+  // Pareto: o valoare, ordonat descrescător; Cascadă: o valoare (sumă / număr), în ordinea categoriilor
+  const toPareto = () => {
+    c.split = null; c.stack = 'none'; c.values = [c.values[0]]; c.sort = { by: 'value', dir: -1 }; c.style.trend = 'none';
+  };
+  const toWaterfall = () => {
+    c.split = null; c.stack = 'none'; c.style.trend = 'none';
+    c.values = [{ ...c.values[0], fn: C.WATERFALL_FNS.includes(c.values[0].fn) ? c.values[0].fn : 'sum' }];
+    if (c.sort.by === 'value') c.sort = { by: 'cat', dir: 1 };
+  };
+  // Cascadă: „scade din total” – înregistrările cu o anumită valoare a unui câmp (ex. Tip = Ieșire, Încasat = Nu)
+  const minusEditor = () => {
+    const v = c.values[0], mi = v.minus || null;
+    const mf = mi ? fieldOf(t, mi.fid) : null;
+    return h('div', { class: 'sec' }, h('h3', {}, 'Scade din total'),
+      fieldRow('Câmpul care spune ce scade', select(mi?.fid || '', [['', '(nimic nu scade)'], ...groupFields(t).filter(f => !C.isNumField(f) && !C.isDateField(f)).map(f => [f.id, f.name])], fid => {
+        const f = fieldOf(t, fid);
+        c.values[0] = { ...v, minus: f ? { fid, value: valuesOf(f)[0] || '' } : undefined };
+        if (!f) delete c.values[0].minus;
+        changed();
+      })),
+      mf ? fieldRow('Valoarea care scade', select(mi.value, valuesOf(mf).map(x => [x, x]), value => { c.values[0] = { ...v, minus: { ...mi, value } }; changed(); })) : null,
+      hint('Exemplu: venituri și cheltuieli în același tabel, cu un câmp Tip (Intrare / Ieșire): alege Tip și „Ieșire”, iar cheltuielile coboară cascada.'));
+  };
+  // valorile unui câmp, cum apar în grafic (ex. Da / Nu)
+  const valuesOf = f => aggregateFn(t, cache.records, { groups: [{ fid: f.id, by: 'value' }], measures: [{ fn: 'count' }] }).children.filter(x => !x.empty).map(x => x.label);
   // înapoi la un tip pe categorii: o dată grupată pe valoare devine pe lună, un număr pe interval rămâne pe valoare
   const fromXY = () => {
     const f = c.cat ? fieldOf(t, c.cat.fid) : null;
@@ -447,7 +474,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     const scat = c.type === 'scatter', hist = c.type === 'histogram';
     switch (sid) {
       case 'type': body = [
-        h('div', { class: 'chart-types' }, C.CHART_TYPES.map(ty => h('button', { type: 'button', class: 'btn' + (c.type === ty ? ' on' : ''), onclick: () => { const was = c.type; c.type = ty; if (['scatter', 'histogram'].includes(was) && !['scatter', 'histogram'].includes(ty)) fromXY(); if (ty === 'combo') toCombo(); if (ty === 'scatter') toScatter(was); if (ty === 'histogram') toHist(); changed(); } },
+        h('div', { class: 'chart-types' }, C.CHART_TYPES.map(ty => h('button', { type: 'button', class: 'btn' + (c.type === ty ? ' on' : ''), onclick: () => { const was = c.type; c.type = ty; if (['scatter', 'histogram'].includes(was) && !['scatter', 'histogram'].includes(ty)) fromXY(); if (ty === 'combo') toCombo(); if (ty === 'scatter') toScatter(was); if (ty === 'histogram') toHist(); if (ty === 'pareto') toPareto(); if (ty === 'waterfall') toWaterfall(); changed(); } },
           h('span', { class: 'ttl' }, C.TYPE_LABELS[ty]), h('small', {}, TYPE_SUB[ty])))),
         ['column', 'bar', 'area'].includes(c.type) && multi ? fieldRow('Seriile', seg(c.stack, Object.entries(C.STACK_LABELS), v => { c.stack = v; changed(); })) : null,
       ]; break;
@@ -462,7 +489,8 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
         fieldRow(c.type === 'kpi' ? 'Perioada (pentru variație)' : 'Categoria (axa graficului)', fieldSelect(c.cat, '(niciuna – un singur total)', g => { c.cat = g; if (!g) c.split = null; })),
         ...groupEditor(c.cat, g => { c.cat = g; }),
         c.type === 'kpi' ? hint('Alege un câmp dată grupat pe lună sau pe an: cifra arată ultima perioadă, cu variația față de cea dinainte. Fără perioadă, arată totalul.') : null,
-        c.cat && c.type !== 'kpi' ? fieldRow('Ordinea', seg(`${c.sort.by}:${c.sort.dir}`, [['cat:1', 'după categorie'], ['value:-1', 'cele mai mari'], ['value:1', 'cele mai mici']], v => { const [by, dir] = v.split(':'); c.sort = { by, dir: +dir }; changed(); })) : null,
+        c.type === 'pareto' && c.cat ? hint('La Pareto, categoriile sunt mereu de la cea mai mare la cea mai mică.') : null,
+        c.cat && c.type !== 'kpi' && c.type !== 'pareto' ? fieldRow('Ordinea', seg(`${c.sort.by}:${c.sort.dir}`, [['cat:1', 'după categorie'], ['value:-1', 'cele mai mari'], ['value:1', 'cele mai mici']], v => { const [by, dir] = v.split(':'); c.sort = { by, dir: +dir }; changed(); })) : null,
         c.cat && c.type !== 'kpi' ? fieldRow('Câte categorii', select(c.top, [[0, 'toate'], ...[3, 5, 8, 10, 12, 15, 20].map(n => [n, `primele ${n} + Altele`])], v => { c.top = +v; changed(); })) : null,
         c.cat && !['line', 'area', 'kpi'].includes(c.type) ? swRow('Arată grupa „(fără valoare)”', c.style.empty, v => { c.style.empty = v; }) : null,
       ]; break;
@@ -476,7 +504,9 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
         break;
       } else {
         const nf = numFields(t);
-        const canAdd = !round && !c.split && c.values.length < C.MAX_SERIES;
+        const single = round || ['pareto', 'waterfall'].includes(c.type);
+        const canAdd = !single && !c.split && c.values.length < C.MAX_SERIES;
+        const wfall = c.type === 'waterfall';
         const combo = c.type === 'combo';
         body = [
           ...c.values.map((v, i) => h('div', { class: 'chart-val' },
@@ -485,7 +515,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
               combo ? h('div', { class: 'fe-row' },
                 seg(v.as || (i === 0 ? 'column' : 'line'), [['column', 'Coloană'], ['line', 'Linie']], as => { c.values[i] = { ...v, as }; changed(); }),
                 h('label', { class: 'swrow chart-y2' }, switchEl(v.axis === 'y2', on => { c.values[i] = { ...v, axis: on ? 'y2' : 'y' }; changed(); }), h('span', {}, 'Axa din dreapta'))) : null,
-              select(v.fn, C.CHART_FNS.map(fn => [fn, FN_LABELS[fn]]), fn => {
+              select(v.fn, (wfall ? C.WATERFALL_FNS : C.CHART_FNS).map(fn => [fn, FN_LABELS[fn]]), fn => {
                 c.values[i] = { ...v, fn, fid: fn === 'count' || fn === 'pct' ? v.fid : (nf.find(f => f.id === v.fid) || nf[0])?.id || '' };
                 changed();
               }),
@@ -496,6 +526,8 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
             c.values.length > 1 ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Scoate valoarea', onclick: () => { c.values.splice(i, 1); changed(); } }, icon('trash')) : null)),
           canAdd ? h('button', { type: 'button', class: 'btn', onclick: () => { c.values.push({ fn: nf.length ? 'sum' : 'count', fid: nf[0]?.id || '' }); changed(); } }, icon('plus'), 'Adaugă o valoare (serie)') : null,
           !nf.length ? hint('Tabelul nu are câmpuri numerice: se pot număra înregistrările.') : null,
+          wfall ? minusEditor() : null,
+          single && !round ? hint(c.type === 'pareto' ? 'Pareto folosește o singură valoare: coloanele ei, de la mare la mic, și procentul cumulat pe axa din dreapta.' : 'Cascada adună pas cu pas o singură valoare (sumă sau număr); bara Total arată rezultatul.') : null,
           round ? hint('Plăcinta, inelul și cifra-cheie folosesc o singură valoare (prima).') : c.split ? hint('Cu împărțirea pe serii se folosește o singură valoare (prima).') : null,
           combo ? hint('Fiecare valoare se arată ca o coloană sau ca o linie. „Axa din dreapta” e pentru valorile pe altă scară (ex. sume în lei în stânga, numărul de înregistrări sau procente în dreapta).') : null,
         ];
@@ -543,7 +575,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
             c.type === 'line' || scat ? swRow('Pornește de la zero', st.axis.zero, v => { st.axis.zero = v; }) : null,
             h('div', { class: 'chart-minmax' }, fieldRow('Minim', numIn(st.axis.min, v => { st.axis.min = v; }, 'automat')), fieldRow('Maxim', numIn(st.axis.max, v => { st.axis.max = v; }, 'automat'))),
             !scat && !hist && (c.stack === 'none' || c.type === 'line') ? swRow('Scară logaritmică', st.axis.log, v => { st.axis.log = v; }) : null) : null,
-          c.type === 'kpi' ? swRow('Creșterea e bună (verde); altfel, roșu', st.upGood, v => { st.upGood = v; }) : null,
+          ['kpi', 'waterfall'].includes(c.type) ? swRow('Creșterea e bună (verde); altfel, roșu', st.upGood, v => { st.upGood = v; }) : null,
           C.TREND_TYPES.includes(c.type) ? fieldRow('Linie de tendință', select(st.trend, (scat ? ['none', 'linear'] : C.TRENDS).map(k => [k, C.TREND_LABELS[k]]), v => { st.trend = v; changed(); })) : null,
           C.TREND_TYPES.includes(c.type) && st.trend !== 'none' ? hint(view?.data?.()?.trendNote || (scat
             ? 'Dreapta care trece cel mai aproape de puncte. R² (între 0 și 1) spune cât de strânsă e legătura: aproape de 1 = punctele stau pe dreaptă, aproape de 0 = nu e o legătură liniară.'

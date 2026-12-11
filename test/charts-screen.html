@@ -203,6 +203,32 @@ try {
   item('Tabelul cu date').click(); await wait(400);
   ok(d.querySelectorAll('.chart-table tbody tr').length === 6 && /Data/.test(d.querySelector('.chart-table thead').textContent), 'tabelul cu date: un rând pe punct');
   byText('.modal .btn', 'Închide').click(); await wait(400);
+
+  // ---- R11 G3: Pareto și cascadă în expert
+  win.location.hash = '#/t/T/grafic/new/edit';
+  await until(() => d.querySelector('.chart-prev svg [data-role="bar"]'));
+  byText('.chart-types .btn', 'Pareto').click();
+  await until(() => d.querySelector('.chart-prev svg [data-role="threshold"]'));
+  const chips3 = () => [...d.querySelectorAll('.chart-steps .chip')].map(x => x.textContent).join('|');
+  ok(chips3() === '1. Tip|2. Categorie|3. Valori|4. Selecție|5. Stil' && d.querySelectorAll('.chart-prev svg [data-role="line"]').length === 1, 'Pareto: pașii fără Serii, coloanele și % cumulat: ' + chips3());
+  byText('.chart-steps .chip', 'Categorie').click(); await wait(200);
+  ok(!byText('.chart-panel .seg button', 'după categorie') && /mereu de la cea mai mare/.test(d.querySelector('.chart-panel').textContent), 'la Pareto, ordinea nu se alege');
+  byText('.chart-steps .chip', 'Tip').click(); await wait(200);
+  byText('.chart-types .btn', 'Cascadă').click();
+  await until(() => d.querySelector('.chart-prev svg [data-role="total"]'));
+  byText('.chart-steps .chip', 'Valori').click(); await wait(200);
+  const fnSel = d.querySelector('.chart-panel .chart-val select');
+  ok([...fnSel.options].map(o => o.value).join() === 'sum,count', 'cascada: doar sumă sau număr');
+  const mSel = [...d.querySelectorAll('.chart-panel select')].find(x => [...x.options].some(o => o.textContent === '(nimic nu scade)'));
+  mSel.value = 'p'; mSel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await wait(400);
+  const vSel = [...d.querySelectorAll('.chart-panel select')].find(x => [...x.options].some(o => o.value === 'Nu'));
+  ok(vSel && /scade/.test(d.querySelector('.chart-prev svg [data-role="subtitle"]')?.textContent || ''), '„Scade din total”: câmpul Plătit și valoarea lui: ' + d.querySelector('.chart-prev svg [data-role="subtitle"]')?.textContent);
+  vSel.value = 'Nu'; vSel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await wait(400);
+  ok(d.querySelectorAll('.chart-prev svg [data-role="bar"]').length >= 2 && d.querySelector('.chart-prev svg [data-role="total"]'), 'cascada cu pașii și Totalul în previzualizare');
+  byText('.chart-steps .chip', 'Stil').click(); await wait(200);
+  ok(/Creșterea e bună/.test(d.querySelector('.chart-panel').textContent), 'la cascadă: „Creșterea e bună”');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>

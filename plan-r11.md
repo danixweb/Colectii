@@ -135,21 +135,30 @@ Fazele G2–G4 nu depind una de alta (doar G3 depinde de G1). Ordinea lor se poa
 
 ### Faza G3 – Pareto și cascadă
 
-- [ ] G3.1 **Pareto** (`pareto`):
+- [x] G3.1 **Pareto** (`pareto`):
   - coloanele ordonate descrescător (ordinea e fixă);
   - linia procentului cumulat pe a doua axă (0–100%);
   - o linie orizontală la 80%;
   - categoriile care fac 80% din total sunt evidențiate, iar nota spune câte sunt („3 din 12 categorii fac 80%”).
 
   Folosește a doua axă și linia din G1.
-- [ ] G3.2 **Cascadă** (`waterfall`): pornește de la 0 și fiecare categorie urcă sau coboară cu valoarea ei. Bara finală e totalul. Culorile:
+- [x] G3.2 **Cascadă** (`waterfall`): pornește de la 0 și fiecare categorie urcă sau coboară cu valoarea ei. Bara finală e totalul. Culorile:
   - creștere și scădere după „creșterea e bună” (`upGood`, există deja la cifra-cheie);
   - totalul neutru.
 
   Utilă pentru venituri și cheltuieli pe luni sau pe categorii. Cu un câmp Da / Nu sau o alegere „Intrare / Ieșire”, valorile se pot întoarce cu semnul minus. Asta e o opțiune a seriei („scade din total”).
-- [ ] **Teste:**
+- [x] **Teste:**
   - procentul cumulat ajunge la 100%, iar pragul de 80% cade pe categoria corectă;
   - la cascadă, capetele barelor și totalul final sunt corecte, inclusiv cu valori negative.
+
+  > **Făcut (11.12.2026).**
+  > - Pareto se desenează ca un grafic combinat (coloane + linia „% cumulat” pe a doua axă). Axa din dreapta are mereu diviziunile 0, 20, …, 100 %, iar pragul de 80 % e o linie punctată.
+  > - Coloanele de după prag sunt estompate. Valorile negative nu intră în procent (nota spune).
+  > - Cascada folosește doar suma sau numărul, care se pot aduna pas cu pas. Categoria „(fără valoare)” nu intră, ca la linie.
+  > - „Scade din total” se alege la pasul Valori: un câmp (text, alegere, Da / Nu) și valoarea lui (`values[0].minus`).
+  > - Pașii au culori după „creșterea e bună”, iar Totalul e albastru. Liniile subțiri leagă pașii.
+  > - Expertul: Pareto și Cascadă au 5 pași (fără Serii); la Pareto, ordinea nu se alege.
+  > - Teste: `test/charts.html` (+21), `test/charts-screen.html` (+8).
 
 ### Faza G4 – Indicator și hartă calendar
 

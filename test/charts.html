@@ -292,6 +292,47 @@ try {
   ok(dtd.labels[0] === '01.01' || /^\d\d\.\d\d$/.test(dtd.labels[0]), 'pe câteva zile: zilele: ' + dtd.labels.join(' '));
   ok(dty.labels.every(l => /^\d{4}$/.test(l)), 'pe mai mulți ani: anii: ' + dty.labels.join(' '));
   ok(C.normChart({ type: 'scatter', size: 's' }).size === 's' && C.normChart({}).size === '', 'modelul păstrează tipul și câmpul mărimii');
+
+  // ---- R11 G3: Pareto și cascadă
+  const dP = C.chartData(t, recs, { type: 'pareto', cat, values: [{ fn: 'sum', fid: 's' }] });
+  ok(lbl(dP) === 'Casă|Auto|Hrană|Sport|Cărți|(fără valoare)', 'Pareto: categoriile de la mare la mic: ' + lbl(dP));
+  const cumP = dP.series[1].values;
+  ok(dP.series.length === 2 && dP.series[1].axis === 'y2' && near(cumP[0], 1700 / 3840 * 100) && near(cumP[cumP.length - 1], 100), '% cumulat ajunge la 100 %: ' + cumP.map(v => v.toFixed(1)).join(' / '));
+  ok(dP.pareto.k === 3 && /3 din 6 categorii fac 80 % din total/.test(dP.note), 'pragul de 80 % cade pe a treia categorie (Hrană): ' + dP.note);
+  ok(dP.fmt2(44.27) === '44,3 %', 'a doua axă în procente');
+  ok(C.chartData(t, recs, { type: 'pareto', cat, values: [{ fn: 'sum', fid: 's' }], sort: { by: 'cat', dir: 1 } }).cats[0].label === 'Casă', 'ordinea e mereu descrescătoare, orice s-ar fi ales');
+  let scP = D.buildScene(dP, { w: 420, h: 280 });
+  const pb = scP.items.filter(x => x.role === 'bar');
+  ok(pb.length === 6 && pb.slice(0, 3).every(b => b.op == null) && pb.slice(3).every(b => b.op < 1), 'primele 3 coloane (80 %) evidențiate, celelalte estompate');
+  ok(scP.items.filter(x => x.role === 'line').length === 1 && scP.items.filter(x => x.role === 'tick2').map(x => x.t).join() === '0 %,20 %,40 %,60 %,80 %,100 %', 'linia % cumulat pe axa din dreapta, 0–100 %');
+  const th80 = scP.items.find(x => x.role === 'threshold'), t80 = scP.items.find(x => x.role === 'tick2' && x.t === '80 %');
+  ok(th80 && th80.dash && Math.abs(th80.y1 - t80.y) < 1, 'linia punctată la 80 %');
+  // cascada
+  const wfc = { type: 'waterfall', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }] };
+  const dW = C.chartData(t, recs, wfc);
+  ok(lbl(dW) === 'ian. 2026|feb. 2026|apr. 2026|Total' && dW.series[0].values.join() === '1860,600,1330,3790', 'cascada pe luni, cu Total: ' + dW.series[0].values.join());
+  const dWm = C.chartData(t, recs, { ...wfc, values: [{ fn: 'sum', fid: 's', minus: { fid: 'p', value: 'Nu' } }] });
+  ok(dWm.series[0].values.join() === '1260,-200,1170,2230', 'cu „Plătit = Nu scade”: ' + dWm.series[0].values.join());
+  let scW = D.buildScene(dWm, { w: 420, h: 280 });
+  const wb = scW.items.filter(x => x.role === 'bar'), wt = scW.items.find(x => x.role === 'total');
+  const ys = b => b.ops.filter(o => o[0] === 'L' || o[0] === 'M').map(o => o[2]);
+  const topY = b => Math.min(...ys(b)), botY = b => Math.max(...ys(b));
+  ok(wb.length === 3 && wt, '3 pași și bara Total');
+  ok(wb[0].dir === 'up' && wb[1].dir === 'down' && wb[2].dir === 'up', 'pașii: urcă, coboară, urcă');
+  ok(Math.abs(topY(wb[1]) - topY(wb[0])) < 1 && botY(wb[1]) < botY(wb[0]) && Math.abs(botY(wb[2]) - botY(wb[1])) < 1, 'fiecare pas pleacă de unde a ajuns cel dinainte');
+  ok(Math.abs(topY(wt) - topY(wb[2])) < 1 && Math.abs(botY(wt) - botY(wb[0])) < 1, 'Totalul pleacă de la zero și ajunge la 2.230');
+  ok(wb[0].fill === D.THEMES.dark.up && wb[1].fill === D.THEMES.dark.down && wt.fill === D.PALETTES.dark[0], 'culorile: creșterea verde, scăderea roșie, totalul neutru');
+  const dWr = C.chartData(t, recs, { ...wfc, values: [{ fn: 'sum', fid: 's', minus: { fid: 'p', value: 'Nu' } }], style: { upGood: false } });
+  scW = D.buildScene(dWr, { w: 420, h: 280 });
+  ok(scW.items.filter(x => x.role === 'bar')[0].fill === D.THEMES.dark.down, '„Creșterea e bună” oprit: creșterea e roșie');
+  ok(scW.items.filter(x => x.role === 'connector').length === 3, 'liniile care leagă pașii');
+  ok(/−200,00 lei \(ajunge la 1\.060,00 lei\)/.test(wb[1].tip) && scW.items.some(x => x.role === 'value' && x.t === '−200,00 lei'), 'valoarea pasului cu semn: ' + wb[1].tip);
+  const dWn = C.chartData(t, recs, { type: 'waterfall', cat, values: [{ fn: 'avg', fid: 's' }] });
+  ok(dWn.cats[dWn.cats.length - 1].total && C.normChart({ values: [{ fn: 'sum', fid: 's', minus: { fid: 'p', value: 'Nu' } }] }).values[0].minus.value === 'Nu', 'media nu se adună pas cu pas: cascada folosește suma; „scade din total” se păstrează în model');
+  const cvW = document.createElement('canvas'); let wErr = null;
+  try { D.drawCanvas(scP, cvW, 2); D.drawCanvas(scW, cvW, 2); } catch (e) { wErr = e; }
+  ok(!wErr, 'pe canvas, Pareto și cascada se desenează fără erori' + (wErr ? ': ' + wErr : ''));
+  document.getElementById('vis').innerHTML += '<br>' + [dP, dW, dWm, dWr].map(x => D.toSVG(D.buildScene(x, { w: 420, h: 280 }))).join('<br>');
   document.getElementById('vis').innerHTML += '<br>' + [dSc, dScC, dScT, dScB, dScD, dH, dH2, dHs].map(x => D.toSVG(D.buildScene(x, { w: 420, h: 280 }))).join('<br>');
   document.getElementById('vis').innerHTML += '<br>' + [dCb, dTr, dTm].map(x => D.toSVG(D.buildScene(x, { w: 420, h: 260 }))).join('<br>');
 } catch (e) { ok(false, 'eroare: ' + (e.stack || e)); }

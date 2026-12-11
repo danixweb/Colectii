@@ -3,7 +3,7 @@
 // (ecran, raport, formular). Desenul îl face chartdraw.js.
 //
 // Grafic: {
-//   id, name, type: 'column' | 'bar' | 'line' | 'area' | 'combo' | 'pie' | 'donut' | 'kpi' | 'scatter' | 'histogram',
+//   id, name, type: 'column' | 'bar' | 'line' | 'area' | 'combo' | 'pie' | 'donut' | 'kpi' | 'scatter' | 'histogram' | 'pareto' | 'waterfall',
 //   source: { kind: 'table' | 'selection' | 'view', sid },   – tot tabelul, o selecție salvată (R0.1), lista afișată
 //   cat:    { fid, by, n } | null,                           – categoria (grupare ca în aggregate.js)
 //   split:  { fid, by, n } | null,                           – câte o serie pentru fiecare valoare a acestui câmp
@@ -14,6 +14,7 @@
 //   style:  { title, subtitle, labels: 'auto' | 'on' | 'off', legend: 'auto' | 'off', dec, prefix, suffix,
 //             axis: { zero, min, max, log }, upGood, empty,
 //             trend: 'none' | 'linear' | 'ma3' | 'ma6' | 'ma12' },  – linia de tendință (R11 G1)
+//   values[0].minus: { fid, value } – Cascadă: înregistrările cu această valoare a câmpului scad din total (R11 G3)
 //   size:   fid | ''                                         – Dispersie: mărimea punctului (bule) după un câmp numeric
 //   created }
 // Dispersie (R11 G2): fiecare înregistrare e un punct; cat.fid = axa X (număr sau dată), values[0].fid = axa Y,
@@ -24,8 +25,10 @@ import { ftype, getVal, show } from './fields.js';
 import { aggregate, topN, FN_LABELS, BY_LABELS } from './aggregate.js';
 import { selectionRows } from './selections.js';
 
-export const CHART_TYPES = ['column', 'bar', 'line', 'area', 'combo', 'scatter', 'histogram', 'pie', 'donut', 'kpi'];
-export const TYPE_LABELS = { column: 'Coloane', bar: 'Bare', line: 'Linie', area: 'Arie', combo: 'Combinat', scatter: 'Dispersie', histogram: 'Histogramă', pie: 'Plăcintă', donut: 'Inel', kpi: 'Cifră-cheie' };
+export const CHART_TYPES = ['column', 'bar', 'line', 'area', 'combo', 'scatter', 'histogram', 'pareto', 'waterfall', 'pie', 'donut', 'kpi'];
+export const TYPE_LABELS = { column: 'Coloane', bar: 'Bare', line: 'Linie', area: 'Arie', combo: 'Combinat', scatter: 'Dispersie', histogram: 'Histogramă', pareto: 'Pareto', waterfall: 'Cascadă', pie: 'Plăcintă', donut: 'Inel', kpi: 'Cifră-cheie' };
+export const PARETO_CUT = 80; // pragul liniei Pareto (%)
+export const WATERFALL_FNS = ['sum', 'count']; // la cascadă, valorile se adună pas cu pas
 export const TRENDS = ['none', 'linear', 'ma3', 'ma6', 'ma12'];
 export const TREND_LABELS = { none: 'Fără', linear: 'Liniară', ma3: 'Medie mobilă (3)', ma6: 'Medie mobilă (6)', ma12: 'Medie mobilă (12)' };
 // tipurile care pot avea linie de tendință (categoriile pe axa orizontală, în ordinea lor)
@@ -49,7 +52,8 @@ export function normChart(c) {
   const values = (Array.isArray(c?.values) ? c.values : [])
     .filter(v => CHART_FNS.includes(v?.fn))
     .map(v => ({ fn: v.fn, fid: v.fid ? String(v.fid) : '', ...(str(v.name) ? { name: v.name } : {}),
-      ...(['column', 'line'].includes(v.as) ? { as: v.as } : {}), ...(v.axis === 'y2' ? { axis: 'y2' } : {}) }))
+      ...(['column', 'line'].includes(v.as) ? { as: v.as } : {}), ...(v.axis === 'y2' ? { axis: 'y2' } : {}),
+      ...(v.minus?.fid ? { minus: { fid: String(v.minus.fid), value: String(v.minus.value ?? '') } } : {}) }))
     .slice(0, MAX_SERIES);
   const st = c?.style || {}, ax = st.axis || {};
   const dec = numOr(st.dec);
@@ -286,7 +290,7 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
   rows = rows || [];
   const unit = unitOf(c, findField);
   const base = {
-    type: c.type, stack: ['line', 'combo', 'scatter', 'histogram'].includes(c.type) ? 'none' : c.stack, title: c.style.title || c.name,
+    type: c.type, stack: ['line', 'combo', 'scatter', 'histogram', 'pareto', 'waterfall'].includes(c.type) ? 'none' : c.stack, title: c.style.title || c.name,
     unit, fmt: v => fmtUnit(unit, v), axis: c.style.axis, labels: c.style.labels, legend: c.style.legend,
     upGood: c.style.upGood, n: rows.length, note: '', cats: [], series: [],
   };
@@ -310,8 +314,12 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
       base.fmt = v => fmtUnit(base.unit, v);
     }
   }
-  const split = !round && !combo && catF && splitF ? c.split : null;
-  const measures = hist ? [{ fn: 'count', fid: '' }] : split || round ? [c.values[0]] : c.values;
+  // Pareto și cascadă: o singură valoare, fără serii pe un câmp; Pareto e mereu ordonat descrescător
+  const pareto = c.type === 'pareto', wf = c.type === 'waterfall';
+  if (pareto) c.sort = { by: 'value', dir: -1 };
+  if (wf && !WATERFALL_FNS.includes(c.values[0].fn)) c.values = [{ ...c.values[0], fn: 'sum' }];
+  const split = !round && !combo && !pareto && !wf && catF && splitF ? c.split : null;
+  const measures = pareto || wf ? [c.values[0]] : hist ? [{ fn: 'count', fid: '' }] : split || round ? [c.values[0]] : c.values;
   const opt = { measures, findField };
 
   // subtitlul implicit spune ce arată graficul
@@ -340,7 +348,7 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
   if (split) groups.push({ ...split, dir: 1, sortBy: 'key' });
   const tree = aggregate(t, rows, { groups, measures, findField });
   let nodes = catF ? tree.children : [{ key: 'total', label: 'Total', rows, values: tree.values, children: [] }];
-  const dropEmpty = !c.style.empty || c.type === 'line' || c.type === 'area' || c.type === 'combo' || hist;
+  const dropEmpty = !c.style.empty || c.type === 'line' || c.type === 'area' || c.type === 'combo' || hist || wf;
   if (dropEmpty) nodes = nodes.filter(x => !x.empty);
   if (hist && !catF) nodes = [];
   if (hist && nodes.length) {
@@ -399,6 +407,37 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
       }), ids: nodes.map(n => ids([...new Set(n.children.filter(ch => !keys.has(ch.key) && (!dropEmpty || !ch.empty)).flatMap(x => x.rows))])) });
       base.note = [base.note, `${OTHER_LABEL}: ${all.length - keep.length} valori ale câmpului ${splitF.name}`].filter(Boolean).join(' · ');
     }
+  }
+  // Pareto: a doua serie e procentul cumulat (linie, a doua axă 0–100 %); categoriile care fac 80 % sunt evidențiate
+  if (pareto && series.length) {
+    const vs = series[0].values.map(v => (v > 0 ? v : 0));
+    const tot = vs.reduce((a, b) => a + b, 0);
+    let acc = 0;
+    const cum = vs.map(v => (tot ? ((acc += v) / tot) * 100 : null));
+    series[0].as = 'column'; series[0].axis = 'y';
+    series.push({ key: '\u0000cum', label: '% cumulat', values: cum, ids: series[0].ids, as: 'line', axis: 'y2' });
+    base.unit2 = { dec: 1, prefix: '', suffix: ' %', pct: true };
+    base.fmt2 = v => (v == null ? '' : fmtNum(v, 1) + ' %');
+    const k = tot ? cum.findIndex(v => v >= PARETO_CUT - 1e-9) + 1 : 0;
+    base.pareto = { cut: PARETO_CUT, k, n: cats.length };
+    if (tot) base.note = [base.note, `${k} din ${cats.length} ${cats.length === 1 ? 'categorie' : 'categorii'} fac ${PARETO_CUT} % din total`].filter(Boolean).join(' · ');
+    if (series[0].values.some(v => v < 0)) base.note = [base.note, 'valorile negative nu intră în Pareto'].join(' · ');
+  }
+  // Cascadă: fiecare categorie urcă sau coboară de la totalul de până atunci; la sfârșit, bara Total.
+  // Cu „scade din total”, înregistrările cu valoarea aleasă a câmpului intră cu minus.
+  if (wf && series.length) {
+    const mi = c.values[0].minus, mf = mi ? findField(mi.fid) : null;
+    if (mf) {
+      const signed = rs => aggregate(t, rs, { groups: [{ fid: mf.id, by: 'value' }], measures, findField }).children
+        .reduce((a, ch) => a + (plain(ch.values[0]) || 0) * (ch.label === mi.value ? -1 : 1), 0);
+      series[0].values = nodes.map(n => signed(n.rows));
+      base.subtitle = c.style.subtitle || `${base.subtitle}; ${mf.name} = ${mi.value} scade`;
+    }
+    const tot = series[0].values.reduce((a, v) => a + (v || 0), 0);
+    cats.push({ key: '\u0000total', label: 'Total', total: true });
+    series[0].values.push(tot);
+    series[0].ids.push(ids([...new Set(nodes.flatMap(n => n.rows))]));
+    base.upGood = c.style.upGood;
   }
   // linia de tendință: pe fiecare serie, doar cu categoriile în ordinea lor și fără stivuire
   if (c.style.trend !== 'none' && TREND_TYPES.includes(c.type)) {
