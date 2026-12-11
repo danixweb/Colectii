@@ -1,0 +1,86 @@
+// Ghid scurt de utilizare (plan 10.5): ecranul #/ghid, cu secțiuni care se deschid la atingere.
+import { h, icon } from './ui.js';
+
+// [titlu, iconiță, paragrafe]; un paragraf care e listă (array) devine listă cu puncte
+const SECTIONS = [
+  ['Pe scurt', 'info', [
+    'O colecție este o bază de date cu unul sau mai multe tabele. Fiecare tabel are câmpuri (coloane) și înregistrări (rânduri).',
+    'Datele stau doar pe acest telefon. Pentru copii de siguranță folosește Google Drive sau „Salvează datele (fișier)” din meniul colecției.',
+    'Butonul rotund + adaugă ce se vede pe ecran: o colecție, un tabel, un câmp sau o înregistrare. Meniul ⋮ are restul opțiunilor.',
+  ]],
+  ['Colecții și tabele', 'db', [
+    'În ecranul Colecții, + creează o colecție nouă. Meniul ⋮ al unui card are: Setările colecției (nume, culoare, parola principală, amprenta), salvare și încărcare din fișier, Google Drive, import CSV, duplicare și ștergere.',
+    'În colecție, + creează un tabel: gol (alegi tu câmpurile) sau dintr-un șablon (Cheltuieli, Inventar, Contacte, Jurnal ore, Facturi cu linii, Parole, Cărți).',
+    'Meniul ⋮ al unui tabel: Design, Setările tabelului (totaluri pe card), duplicare, „Duplică în altă colecție…”, „Mută în altă colecție…”, „Salvează ca șablon…”, ștergere.',
+    'Un tabel salvat ca șablon apare la + (Tabel nou) în orice colecție, cu mențiunea „Șablonul meu”.',
+  ]],
+  ['Câmpuri (Design)', 'design', [
+    'În Design, + adaugă un câmp, iar atingerea unui câmp îl deschide. Ordinea se schimbă trăgând de mânerul din stânga.',
+    'Tipuri de câmpuri: text, numere, monedă, dată și oră, Da / Nu, email, telefon, link, imagini, locație GPS, semnătură, cod de bare / QR, parolă criptată, auto-număr, formulă, Alegere și Subtabel.',
+    'Setările câmpului sunt pe grupe (General, Afișare, Validare, Evidențiere cu culori, Totaluri…). Atingi titlul unei grupe ca s-o deschizi sau s-o strângi.',
+    'Alegere: valori dintr-o listă proprie (cu categorii) sau din alt tabel, din orice colecție. Poate fi o singură valoare sau mai multe, ca listă, căutare, butoane radio, bife sau etichete.',
+    'Formulă: calcule cu alte câmpuri, cu numere, date, texte și condiții. Editorul de formule arată câmpurile și funcțiile disponibile.',
+  ]],
+  ['Lista înregistrărilor', 'table', [
+    'Sus ai Caută, Filtru și Sortare. Meniul ⋮ are partajarea pe WhatsApp, exportul Excel / CSV / PDF, tipărirea, fișele PDF și importul CSV.',
+    'Exporturile și partajarea folosesc doar înregistrările afișate: după căutare, filtre și tabul activ.',
+    'Gruparea și culorile se aleg în Design, la grupa Afișare, respectiv Evidențiere cu culori, a fiecărui câmp. Bara unui grup are + (înregistrare nouă în grup) și coșul de gunoi (șterge grupul).',
+    '„Selectează înregistrări” din meniul ⋮ permite partajarea, tipărirea sau ștergerea doar a celor bifate.',
+  ]],
+  ['Taburi', 'grid', [
+    'Taburile împart lista după valorile unui câmp, de exemplu după categorie sau după stare. Fiecare tab arată câte înregistrări are, iar „Toate” le arată pe toate.',
+    'Le pornești în Design → câmpul dorit → grupa Afișare → „Afișare ca taburi”. Un tabel poate avea un singur câmp cu taburi.',
+    'O înregistrare nouă adăugată dintr-un tab primește automat valoarea tabului.',
+  ]],
+  ['Subtabele', 'table', [
+    'Un subtabel ține mai multe rânduri legate de o singură înregistrare, de exemplu liniile unei facturi.',
+    'În Design, + → tipul Subtabel. După salvare se deschide designul subtabelului, unde îi adaugi câmpurile.',
+    'Rândurile subtabelului se adaugă din formularul înregistrării master, cu + din dreptul subtabelului.',
+    'La „Legături (master → subtabel)” alegi câmpurile copiate automat din master. Când se schimbă în master, se actualizează și în subtabel.',
+    'În formule: [Linii] este numărul rândurilor, iar SUM([Linii.Total]) adună un câmp din subtabel. La fel merg AVERAGE, MIN și MAX.',
+  ]],
+  ['Formulare pentru ecran', 'form', [
+    'Fără nicio setare, formularul înregistrării arată câmpurile unul sub altul (Automat).',
+    'În Design → grupa Formulare poți crea formulare proprii: câmpurile pe o coloană, pe două coloane, cu etichete în stânga sau cu poza sus.',
+    'Editorul de formular este o grilă: tragi un element ca să-l muți, tragi de colț ca să-l mărești, iar panoul de jos schimbă numele, stilul, culorile și chenarul. Ai Anulează și Refă.',
+    'În listă, ⋮ → „Deschide cu…” alege formularul folosit, iar „Folosește-l implicit” îl face pe cel standard al tabelului.',
+  ]],
+  ['Machete A4 și PDF', 'save', [
+    'O machetă de tipărire este o fișă A4 (portret sau vedere) pentru o înregistrare. O creezi în Design → „Machete de tipărire (fișa PDF)” → „Machetă de tipărire nouă”, de la zero sau ca o copie a unui formular de ecran.',
+    'Din formularul înregistrării: ⋮ → „Fișă PDF (A4)”. Din listă: ⋮ → „Fișe PDF (o fișă pe înregistrare)” pentru toate înregistrările afișate.',
+    'Imaginile intră în PDF la mărimea aleasă în Design → câmpul imagine → grupa Imagini.',
+    'PDF-ul se poate tipări, trimite (WhatsApp, e-mail…) sau salva pe telefon.',
+  ]],
+  ['Parole și amprentă', 'lock', [
+    'Câmpul Parolă (criptată) păstrează valorile criptate cu parola principală a colecției, cerută la prima parolă salvată. Fără parola principală, valorile nu se mai pot citi: păstreaz-o în siguranță.',
+    'Parolele se blochează singure după câteva minute fără activitate. Pe telefoanele care permit, deblocarea se poate face cu amprenta sau Face ID (Setările colecției).',
+    'La partajare și export, parolele apar „•••••”, cu excepția cazului în care alegi să le incluzi.',
+  ]],
+  ['Google Drive', 'cloud', [
+    'Meniul ⋮ din ecranul Colecții → Google Drive: salvezi toate colecțiile, restaurezi o copie sau deschizi setările.',
+    'În Setări Google Drive poți porni copia automată (la 6 ore, 12 ore, o zi, 3 zile sau o săptămână). Se face doar dacă ceva s-a schimbat și doar când telefonul e online.',
+    'Pe cardul colecției apare data ultimei copii. O copie se restaurează ca o colecție nouă sau înlocuiește colecția existentă.',
+    'Aplicația vede în Drive doar fișierele create de ea.',
+  ]],
+  ['Instalare și lucru fără internet', 'download', [
+    'Din Chrome (Android): meniul ⋮ → „Adaugă pe ecranul de pornire” sau „Instalează aplicația”. Din Safari (iPhone): Partajează → „Adaugă pe ecranul principal”.',
+    'După prima deschidere, aplicația funcționează și fără internet. Ai nevoie de internet doar pentru Google Drive și hărți.',
+    '„Spațiu ocupat…” din meniul ⋮ arată cât ocupă datele și imaginile pe telefon.',
+  ]],
+];
+
+export function screenGhid(ctx, el) {
+  ctx.setTitle('Ghid de utilizare');
+  ctx.back = '#/';
+  ctx.setActions([]);
+  el.append(h('p', { class: 'muted small guide-intro' }, 'Atinge un titlu ca să deschizi secțiunea.'));
+  SECTIONS.forEach(([title, ic, paras], i) => {
+    el.append(h('details', { class: 'sec guide', open: i === 0 },
+      h('summary', { class: 'sec-h' }, icon(ic), h('h3', {}, title)),
+      h('div', { class: 'sec-b' }, paras.map(p => Array.isArray(p)
+        ? h('ul', {}, p.map(x => h('li', {}, x)))
+        : h('p', {}, p)))));
+  });
+}
+
+export const GUIDE_SECTIONS = SECTIONS; // pentru teste

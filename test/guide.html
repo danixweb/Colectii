@@ -1,0 +1,53 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test ghid</title><pre id="out">rulează…</pre><div id="overlays"></div>
+<script type="module">
+// Test 10.5: ghidul de utilizare (#/ghid) – butonul din ecranul gol, meniul ⋮, secțiunile, înapoi; fișierele din sw.js există.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 40) => { for (let i = 0; i < n && !f(); i++) await wait(150); return f(); };
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const G = await import('../js/guide.js');
+  const titles = G.GUIDE_SECTIONS.map(s => s[0]);
+  for (const need of ['Taburi', 'Subtabele', 'Formulare pentru ecran', 'Machete A4 și PDF', 'Google Drive']) ok(titles.includes(need), `secțiunea „${need}” există`);
+
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/';
+  await until(() => fr.contentDocument?.querySelector('#view .empty'));
+  await wait(300);
+  let d = fr.contentDocument;
+  const btn = [...d.querySelectorAll('.empty-act button')].find(b => b.textContent.includes('Ghid de utilizare'));
+  ok(!!btn, 'ecranul gol are butonul „Ghid de utilizare”');
+  btn?.click();
+  await until(() => d.querySelectorAll('#view details.guide').length);
+  const secs = [...d.querySelectorAll('#view details.guide')];
+  ok(fr.contentWindow.location.hash === '#/ghid' && d.getElementById('title').textContent === 'Ghid de utilizare', 'ghidul se deschide la #/ghid');
+  ok(secs.length === titles.length, `${secs.length} secțiuni afișate`);
+  ok(secs[0].open && secs.slice(1).every(s => !s.open), 'doar prima secțiune e deschisă');
+  const tab = secs.find(s => s.querySelector('h3').textContent === 'Taburi');
+  tab.querySelector('summary').click(); await wait(100);
+  ok(tab.open && tab.querySelector('.sec-b p')?.offsetHeight > 0, 'atingerea titlului deschide secțiunea');
+  ok(!d.getElementById('btnBack').hidden, 'butonul Înapoi e vizibil');
+  d.getElementById('btnBack').click();
+  await until(() => d.querySelector('#view .empty'));
+  ok(fr.contentWindow.location.hash === '#/' || fr.contentWindow.location.hash === '', 'Înapoi duce la Colecții');
+  // meniul ⋮ din ecranul Colecții
+  d.querySelector('#topActions button').click(); await wait(300);
+  const item = [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Ghid de utilizare');
+  ok(!!item, 'meniul ⋮ are „Ghid de utilizare”');
+  item?.click();
+  await until(() => d.querySelectorAll('#view details.guide').length);
+  ok(d.querySelectorAll('#view details.guide').length === titles.length, 'din meniu se deschide ghidul');
+
+  // fiecare fișier din lista service worker-ului există (lucrul fără internet)
+  const sw = await (await fetch('../sw.js?' + Math.random())).text();
+  const list = [...sw.matchAll(/'((?:js|css|icons)\/[^']+|index\.html|manifest\.json)'/g)].map(m => m[1]);
+  const miss = [];
+  for (const f of list) if (!(await fetch('../' + f, { cache: 'no-store' })).ok) miss.push(f);
+  ok(list.includes('js/guide.js') && !miss.length, `sw.js: ${list.length} fișiere, toate există` + (miss.length ? ' – lipsesc: ' + miss.join(', ') : ''));
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

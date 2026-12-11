@@ -17,6 +17,7 @@ import { isUnlocked, lock } from './crypto.js';
 import { bioDisable } from './biometric.js';
 import * as backup from './backup.js';
 import { storageScreen } from './storage.js';
+import { screenGhid } from './guide.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -29,6 +30,7 @@ async function screenColectii(ctx, el) {
       { label: 'Deschide date…', icon: 'upload', run: () => files.openData() },
       { label: 'Google Drive…', icon: 'cloud', run: () => backup.driveMenu() },
       { label: 'Spațiu ocupat…', icon: 'db', run: storageScreen },
+      { label: 'Ghid de utilizare', icon: 'form', run: () => go('#/ghid') },
       { label: 'Despre aplicație', icon: 'info', run: about },
     ]),
   }]);
@@ -38,6 +40,7 @@ async function screenColectii(ctx, el) {
   if (!cols.length) {
     el.append(emptyState('Nicio colecție încă',
       'O colecție este o bază de date cu unul sau mai multe tabele. Apasă + pentru a crea una sau deschide o structură salvată din meniul ⋮.'));
+    el.append(h('div', { class: 'empty-act' }, h('button', { type: 'button', class: 'btn ghost', onclick: () => go('#/ghid') }, icon('form'), 'Ghid de utilizare')));
   }
   // cardurile colecțiilor: câte 2 pe rând, fiecare cu culoarea aleasă în Setările colecției
   const grid = h('div', { class: 'colgrid' });
@@ -237,7 +240,8 @@ async function deleteTabel(t, n) {
 
 function about() {
   return alertBox('Colecții – baze de date simple, direct pe telefon. Datele sunt păstrate pe acest dispozitiv; '
-    + 'pentru copii de siguranță folosește Google Drive (meniul ⋮ → Google Drive) sau „Salvează datele” din meniul colecției.', 'Despre');
+    + 'pentru copii de siguranță folosește Google Drive (meniul ⋮ → Google Drive) sau „Salvează datele” din meniul colecției. '
+    + 'Explicațiile pe scurt sunt în meniul ⋮ → Ghid de utilizare.', 'Despre');
 }
 
 // ================= Pornire =================
@@ -265,6 +269,7 @@ await migrateImages().then(n => { if (n) toast(`${n} ${n === 1 ? 'imagine a fost
 
 start([
   [/^#?\/?$/, screenColectii],
+  [/^#\/ghid$/, screenGhid],
   [/^#\/c\/([^/]+)$/, screenTabele],
   [/^#\/c\/([^/]+)\/import$/, screenImport],
   [/^#\/t\/([^/]+)$/, screenLista],

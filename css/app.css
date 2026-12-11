@@ -657,3 +657,15 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .sheet-item .sheet-l { display: block; }
 .sheet-item .sheet-sub { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; margin-top: 1px; }
 .gtitle .vdot { display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: 0; }
+
+/* ---- Ghid de utilizare (#/ghid) */
+.guide-intro { margin: 12px 16px 4px; }
+.sec.guide { margin: 8px 12px; }
+.sec.guide summary { list-style: none; }
+.sec.guide summary::-webkit-details-marker { display: none; }
+.sec.guide summary .i { transform: none; }
+.sec.guide summary::after { content: '▾'; margin-left: auto; font-size: 20px; line-height: 1; color: var(--accent); transition: transform .15s; }
+.sec.guide:not([open]) summary::after { transform: rotate(-90deg); }
+.sec.guide:not([open]) { padding-top: 8px; padding-bottom: 8px; }
+.sec.guide .sec-b p { margin: 6px 0; line-height: 1.45; }
+.empty-act { display: flex; justify-content: center; margin-top: -24px; }
