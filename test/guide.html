@@ -10,7 +10,7 @@ try {
   localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
   const G = await import('../js/guide.js');
   const titles = G.GUIDE_SECTIONS.map(s => s[0]);
-  for (const need of ['Taburi', 'Subtabele', 'Formulare pentru ecran', 'Machete A4 și PDF', 'Google Drive']) ok(titles.includes(need), `secțiunea „${need}” există`);
+  for (const need of ['Taburi', 'Subtabele', 'Formulare pentru ecran', 'Machete A4 și PDF', 'Rapoarte', 'Sortare și grupare', 'Etichete', 'Google Drive']) ok(titles.includes(need), `secțiunea „${need}” există`);
 
   const fr = document.createElement('iframe');
   fr.style.cssText = 'width:420px;height:900px';

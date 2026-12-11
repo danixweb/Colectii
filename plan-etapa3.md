@@ -353,14 +353,15 @@
 
 ### Faza R9 – Previzualizarea rapoartelor în aplicație
 
-- [ ] R9.1 Ecran de previzualizare: paginile ca imagini, glisare între pagini, apropiere cu două degete, „Potrivește”, „Pagina x din y” cu salt la o pagină.
-- [ ] R9.2 Generarea pe rând:
+- [x] R9.1 Ecran de previzualizare: paginile ca imagini, glisare între pagini, apropiere cu două degete, „Potrivește”, „Pagina x din y” cu salt la o pagină.
+- [x] R9.2 Generarea pe rând:
   - prima pagină se vede imediat, celelalte apar pe măsură ce sunt gata;
   - bara de progres are butonul „Oprește”;
   - în memorie stă câte o pagină desenată (ca acum).
-- [ ] R9.3 Din previzualizare: PDF, Tipărește, Trimite. Rapoartele se pot și „fixa” în meniul tabelului, pentru acces rapid.
-- [ ] R9.4 Ghidul de utilizare primește secțiunile „Rapoarte”, „Sortare și grupare” și „Etichete”.
-- [ ] **Teste:** `test/report-preview.html`.
+- [x] R9.3 Din previzualizare: PDF, Tipărește, Trimite. Rapoartele se pot și „fixa” în meniul tabelului, pentru acces rapid.
+- [x] R9.4 Ghidul de utilizare primește secțiunile „Rapoarte”, „Sortare și grupare” și „Etichete”.
+- [x] **Teste:** `test/report-preview.html`.
+- Făcut (11.12.2026): modulul nou `reportview.js`. Motorul anunță numărul paginilor după așezare (`onLayout`), fiecare pagină gata (`onPage`) și se poate opri între pagini (`stop`). Dialogul de deschidere are acum „Deschide”, iar raportul apare pe ecran, cu paginile pe măsură ce sunt gata. Sus: Tipărește, Trimite / salvează PDF și ⋮ cu „Fixează în meniul listei” (raportul fixat apare direct în ⋮ al listei). Jos: ‹ „1 din n” ›, −, „Potrivește”, +. Când pagina e apropiată, glisarea între pagini se oprește, iar pagina se mută cu degetul. După „Oprește”, paginile gata rămân și se pot tipări sau trimite. Editorul are „Previzualizare” (la etichete, cu contururile). Ghidul are secțiunile „Rapoarte”, „Sortare și grupare” și „Etichete”. Corectură: la sursele „Tot tabelul” și „O selecție salvată”, rândurile vin în ordinea adăugării.
 
 ### Faza R10 – Grafice în rapoarte și formulare (cu codul din R1)
 

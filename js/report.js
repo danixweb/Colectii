@@ -53,11 +53,13 @@ export function sourceLabel(t, fm) {
   return { record: 'o fișă pe înregistrare', table: 'tot tabelul', view: 'lista afișată' }[s.kind] || 'tot tabelul';
 }
 // Înregistrările sursei. recs = toate înregistrările tabelului; viewRows = lista afișată acum (dacă e cazul).
+// Tot tabelul și selecțiile: în ordinea adăugării (ca în tabel), dacă raportul nu are sortări proprii.
+const bySeq = rs => rs.slice().sort((a, b) => (a.seq || 0) - (b.seq || 0));
 export function sourceRows(t, fm, recs, viewRows = null) {
   const s = fm.source || {};
   if (s.kind === 'view' || s.kind === 'record') return viewRows || recs;
-  if (s.kind === 'selection') { const x = (t.selections || []).find(v => v.id === s.sid); return x ? selectionRows(t, recs, x) : []; }
-  return recs;
+  if (s.kind === 'selection') { const x = (t.selections || []).find(v => v.id === s.sid); return x ? selectionRows(t, bySeq(recs), x) : []; }
+  return bySeq(recs);
 }
 
 // ---- Parametrii la deschidere: [{ id, fid, kind: 'range' | 'value', prompt }]; valorile: { id: { from, to } | { value } }
@@ -179,8 +181,10 @@ async function prepSubs(fm, mt, map = new Map(), depth = 1) {
 // ---- Motorul. runs: [[înregistrări]] – fiecare rulare de la pagină nouă, cu numerotarea ei.
 // opts: { title, px (calitatea), params: { prompt: text }, rowColors (banda colorată a fișei), now,
 //         trace: [] (teste: textele desenate { p, x, y (mm), text, label, kind }),
-//         confirmMany(n) -> Promise<bool> (peste MANY_PAGES pagini), onProgress(i, n) }
-// -> { pages: [{ bytes, w, h, images }], landscape } sau null (oprit)
+//         confirmMany(n) -> Promise<bool> (peste MANY_PAGES pagini), onProgress(i, n),
+//         onLayout(n) (numărul paginilor, după așezare), onPage(i, pagina, n) (fiecare pagină gata, pe rând),
+//         stop() -> true (oprește desenarea între pagini: se întorc paginile gata, cu stopped: true) }
+// -> { pages: [{ bytes, w, h, images }], landscape, total, stopped } sau null (renunțat la confirmare)
 export async function renderReport(t, fm0, runs, opts = {}) {
   const fm = fm0.sections && fm0.items ? fm0 : normReport(fm0);
   const px = opts.px || QUALITY.normal[0];
@@ -674,10 +678,13 @@ export async function renderReport(t, fm0, runs, opts = {}) {
     const rows = sortBy(t, runs.flat(), fm.sorts);
     const sheets = labelSlots(L, rows, { startAt: opts.startAt, copies: opts.copies ?? L.copies });
     if (sheets.length > MANY_PAGES && opts.confirmMany && !(await opts.confirmMany(sheets.length))) return null;
+    opts.onLayout?.(sheets.length);
     run = { rows, first: 0, count: sheets.length, rc: reportControls(rows) };
+    let stopped = false;
     const lw = mm(L.w), lh = mm(L.h), lp = mm(L.pad);
     const out = [];
     for (const [i, slots] of sheets.entries()) {
+      if (opts.stop?.()) { stopped = true; break; }
       drawPage = i + 1;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
@@ -702,9 +709,10 @@ export async function renderReport(t, fm0, runs, opts = {}) {
       const images = [];
       for (const q of imgs) images.push(await pdfImage(q.im, q.box, q.fit));
       out.push({ bytes: new Uint8Array(await jpg.arrayBuffer()), w: W, h: H, images });
+      opts.onPage?.(i, out[i], sheets.length);
       opts.onProgress?.(i + 1, sheets.length);
     }
-    return { pages: out, landscape: false, sheets: sheets.length };
+    return { pages: out, landscape: false, sheets: sheets.length, total: sheets.length, stopped };
   }
 
   if (pfOn) pfH = await measure(fm, S.pageFooter, { t, rows: runs[0] || [], rec: runs[0]?.[0] || null });
@@ -733,8 +741,11 @@ export async function renderReport(t, fm0, runs, opts = {}) {
 
   // ---- a doua trecere: desenarea
   if (pages.length > MANY_PAGES && opts.confirmMany && !(await opts.confirmMany(pages.length))) return null;
+  opts.onLayout?.(pages.length);
   const out = [];
+  let stopped = false;
   for (const [i, p] of pages.entries()) {
+    if (opts.stop?.()) { stopped = true; break; }
     drawPage = i + 1;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
@@ -761,9 +772,10 @@ export async function renderReport(t, fm0, runs, opts = {}) {
     const images = [];
     for (const q of imgs) images.push(await pdfImage(q.im, q.box, q.fit));
     out.push({ bytes: new Uint8Array(await jpg.arrayBuffer()), w: W, h: H, images });
+    opts.onPage?.(i, out[i], pages.length);
     opts.onProgress?.(i + 1, pages.length);
   }
-  return { pages: out, landscape: fm.page === 'A4L' };
+  return { pages: out, landscape: fm.page === 'A4L', total: pages.length, stopped };
 }
 
 // Raportul pentru înregistrările date: „o fișă pe înregistrare” = o rulare pe înregistrare; altfel una singură.

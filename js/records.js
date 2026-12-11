@@ -279,6 +279,8 @@ export async function screenLista(ctx, el, tid) {
           { label: 'Grafice…' + ((t.charts || []).length ? ` (${t.charts.length})` : ''), icon: 'chart', run: () => go(`#/t/${tid}/grafice`) },
           { label: 'Grafic din lista afișată…' + filtered(), icon: 'chart', run: async () => (await import('./chartscreen.js')).quickChart(t) },
           { label: 'Rapoarte…' + (reportCount(t) ? ` (${reportCount(t)})` : ''), icon: 'report', run: async () => (await import('./reportui.js')).reportsMenu(t, { recs: cache.records, viewRows: current() }) },
+          // rapoartele fixate în meniu (din previzualizare: ⋮ → „Fixează în meniul listei”)
+          ...(t.forms || []).filter(f => isReport(f) && f.pinned).map(f => ({ label: f.name, sub: 'Raport fixat', icon: 'pin', run: async () => (await import('./reportui.js')).runReport(t, f, { recs: cache.records, viewRows: current() }) })),
           { label: 'Partajează ca text (WhatsApp)' + filtered(), icon: 'share', run: needRows(rows => ex.shareList(t, rows, desc())) },
           { label: 'Export Excel (.xlsx)' + filtered(), icon: 'download', run: needRows(rows => ex.exportXlsx(t, rows)) },
           { label: 'Export CSV' + filtered(), icon: 'download', run: needRows(rows => ex.exportCsv(t, rows)) },

@@ -123,19 +123,17 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       tbtn('form', 'Generează', regenerate),
       tbtn('minus', 'Micșorează', () => { zoom = Math.max(0.6, +(zoom - 0.2).toFixed(1)); draw(); }),
       tbtn('plus', 'Mărește', () => { zoom = Math.min(2, +(zoom + 0.2).toFixed(1)); draw(); }),
-      isPrint ? tbtn('save', 'Previzualizare PDF', preview) : null,
+      isPrint ? tbtn('eye', 'Previzualizare', preview) : null,
     ].filter(Boolean));
   }
   async function preview() {
-    if (!sample) return toast('Tabelul nu are înregistrări de arătat', 'err');
-    toast('Se creează PDF-ul…');
-    // fișa: înregistrarea cea mai nouă; raportul: sursa lui (lista afișată = lista tabelului), fără parametri
+    if (!sample && !isLabels()) return toast('Tabelul nu are înregistrări de arătat', 'err');
+    // fișa: înregistrarea cea mai nouă; raportul: sursa lui (lista afișată = lista tabelului), fără parametri;
+    // etichetele: cu contururile, ca pe coală
     const { reportPages } = await import('./reportui.js');
-    const { buildPdf } = await import('./pdf.js');
-    const r = await reportPages(t, fm, { recs: fm.source?.kind === 'record' ? [sample] : cache.records });
-    if (!r) return;
-    const { deliverFile } = await import('./export.js');
-    deliverFile(buildPdf(r.pages, r.landscape, fm.name), `${fm.name}.pdf`, fm.name, r.pages);
+    const { previewReport } = await import('./reportview.js');
+    const snapFm = structuredClone(migrateForm(fm));
+    await previewReport({ t, fm: snapFm, render: o => reportPages(t, snapFm, { recs: fm.source?.kind === 'record' ? [sample] : cache.records, outline: isLabels(), ...o }) });
   }
 
   // ---- geometria: ecran (px pe lățimea de referință) sau pagina A4 la scară (mm -> px)

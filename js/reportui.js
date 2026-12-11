@@ -6,7 +6,6 @@ import { h, sheet, modal, toast, fieldRow, confirmBox, switchEl } from './ui.js'
 import { go } from './nav.js';
 import { isReport, migrateForm } from './sections.js';
 import { normTable, ftype } from './fields.js';
-import { safeFileName } from './format.js';
 import { computeView } from './records.js'; // cu sortarea pe câmpurile din alt tabel, ca lista
 import { viewState } from './state.js';
 import { normReport, renderReport, sourceRows, sourceLabel, applyParams, paramTexts, runsFor, QUALITY, PAGES, MANY_PAGES } from './report.js';
@@ -80,7 +79,7 @@ async function askOptions(t, fm) {
       ...inputs,
       fieldRow('Calitatea', h('select', { 'aria-label': 'Calitatea', onchange: e => { q = e.target.value; } },
         Object.entries(QUALITY).map(([k, [, l]]) => h('option', { value: k, selected: k === q }, l))))),
-    buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Creează PDF', value: true, cls: 'primary' }],
+    buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Deschide', value: true, cls: 'primary' }],
   });
   if (!ok) return null;
   try { localStorage.setItem(QKEY, q); } catch { /* nu contează */ }
@@ -88,29 +87,29 @@ async function askOptions(t, fm) {
 }
 
 // Paginile raportului (fără dialog): pentru previzualizarea din editor și pentru teste.
-export async function reportPages(t, fm0, { recs, viewRows = null, vals = {}, q = 'normal', title, startAt, copies, outline } = {}) {
+export async function reportPages(t, fm0, { recs, viewRows = null, vals = {}, q = 'normal', title, startAt, copies, outline, onLayout, onPage, stop } = {}) {
   const fm = normReport(structuredClone(fm0));
   const rows = applyParams(t, fm, sourceRows(t, fm, recs, viewRows), vals);
   return renderReport(t, fm, runsFor(fm, rows), {
     title: title || `${t.name} · ${fm.name}`, px: QUALITY[q]?.[0], params: paramTexts(t, fm, vals), rowColors: fm.source?.kind === 'record' && fm.page !== 'labels',
-    startAt, copies, outline,
+    startAt, copies, outline, onLayout, onPage, stop,
     confirmMany: n => confirmBox(`Raportul are ${n} de pagini (peste ${MANY_PAGES}). Crearea poate dura și fișierul va fi mare. Continui?`, 'Continuă'),
   });
 }
 
-// Raportul, cu dialogul de deschidere; fișierul gata: Tipărește / Trimite / Salvează.
+// Raportul, cu dialogul de deschidere, apoi previzualizarea (Tipărește / Trimite / PDF).
 export async function runReport(t, fm0, { recs, viewRows = null } = {}) {
   const fm = migrateForm(fm0);
   const opt = await askOptions(t, fm);
   if (!opt) return;
   const rows = applyParams(t, normReport(structuredClone(fm)), sourceRows(t, fm, recs, viewRows), opt.vals);
   if ((fm.source?.kind === 'record' || fm.page === 'labels') && !rows.length && !opt.outline) return toast('Nicio înregistrare pentru raport', 'err');
-  toast(fm.page === 'labels' ? 'Se creează etichetele…' : fm.source?.kind === 'record' ? `Se creează ${rows.length === 1 ? 'fișa' : rows.length + ' fișe'}…` : 'Se creează raportul…');
-  const r = await reportPages(t, fm, { recs, viewRows, vals: opt.vals, q: opt.q, startAt: opt.startAt, copies: opt.copies, outline: opt.outline });
-  if (!r) return;
-  const { buildPdf } = await import('./pdf.js');
-  const { deliverFile } = await import('./export.js');
-  return deliverFile(buildPdf(r.pages, r.landscape, fm.name), safeFileName(`${t.name} - ${fm.name}`) + '.pdf', fm.name, r.pages);
+  // previzualizarea pe ecran (R9): paginile apar pe măsură ce sunt gata; de acolo Tipărește / Trimite / PDF
+  const { previewReport } = await import('./reportview.js');
+  return previewReport({
+    t, fm,
+    render: o => reportPages(t, fm, { recs, viewRows, vals: opt.vals, q: opt.q, startAt: opt.startAt, copies: opt.copies, outline: opt.outline, ...o }),
+  });
 }
 
 // Din cardul raportului (ecranul colecției): tabelul și înregistrările se citesc acum; sursa „lista afișată”

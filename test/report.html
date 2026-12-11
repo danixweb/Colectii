@@ -210,7 +210,9 @@ try {
   const ins = [...d.querySelectorAll('.modal input')];
   ok(ins.length === 3 && ins[0].type === 'date' && [...d.querySelectorAll('.modal')].pop().textContent.includes('Între datele'), 'dialogul de deschidere: „Între datele” (de la / până la), „Categoria”, calitatea: ' + ins.map(x => x.type).join());
   ins[0].value = '2026-02-01'; ins[0].dispatchEvent(new Event('input'));
-  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Creează PDF').click();
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Deschide').click();
+  ok(await until(() => d.querySelector('.rv-page img') && d.querySelector('.rv-prog')?.hidden), 'raportul se deschide în previzualizare');
+  d.querySelector('.rv button[aria-label="Trimite / salvează PDF"]').click();
   ok(await until(() => sheetItems().some(b => b.textContent === 'Tipărește')), 'PDF-ul gata: Tipărește / Salvează pe telefon');
   d = await go('#/c/C1', '.tsub');
   [...d.querySelectorAll('.tsub')].find(b => b.textContent === 'Pe categorii').click();

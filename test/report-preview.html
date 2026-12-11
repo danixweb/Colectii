@@ -1,0 +1,125 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test previzualizarea rapoartelor</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R9: previzualizarea rapoartelor (reportview.js) – motorul anunță numărul paginilor, fiecare pagină gata și se
+// poate opri; ecranul: paginile pe rând, „Pagina x din y” și saltul, ‹ ›, apropierea (butoane, două degete),
+// „Potrivește”, „Oprește”, Trimite / salvează PDF, „Fixează în meniul listei”, închiderea; editorul → Previzualizare.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const RP = await import('../js/report.js');
+  const RB = await import('../js/reportbuild.js');
+  const F = o => Fm.normField(o);
+  const fields = [F({ id: 'x', name: 'Descriere', type: 'text' }), F({ id: 'c', name: 'Categorie', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' })];
+  const t = Fm.normTable({ id: 'T', colectieId: 'C', name: 'Cheltuieli', fields, forms: [] });
+  const recs = Array.from({ length: 150 }, (_, i) => ({ id: 'r' + i, tabelId: 'T', seq: i, data: { x: 'Rând ' + (i + 1), c: ['Casă', 'Mâncare'][i % 2], s: i + 1 } }));
+
+  // ---- motorul: onLayout, onPage, stop
+  const lista = RB.buildReport(t, { name: 'Lista', fids: ['x', 'c', 's'], groups: [{ fid: 'c' }], totals: [{ fn: 'sum', fid: 's' }], layout: 'tabular' });
+  const ev = [];
+  let r = await RP.renderReport(t, RP.normReport(structuredClone(lista)), [recs], { onLayout: n => ev.push('L' + n), onPage: (i, pg, n) => ev.push(i + '/' + n + (pg.bytes.length > 1000 ? '' : '!')) });
+  const N = r.total;
+  ok(N >= 3 && ev[0] === 'L' + N && ev.slice(1).join() === Array.from({ length: N }, (_, i) => i + '/' + N).join() && !r.stopped, `motorul: numărul paginilor (${N}) întâi, apoi fiecare pagină, în ordine`);
+  let k = 0;
+  r = await RP.renderReport(t, RP.normReport(structuredClone(lista)), [recs], { onPage: () => k++, stop: () => k >= 2 });
+  ok(r.stopped && r.pages.length === 2 && r.total === N, 'stop(): se opresc după 2 pagini, cu numărul total păstrat');
+  const lab = RB.labelsReport(t, { name: 'E', preset: '3x7', fids: ['x'] });
+  k = 0;
+  r = await RP.renderReport(t, RP.normReport(lab), [recs], { onLayout: n => { k = -n; }, stop: () => true });
+  ok(k === -8 && r.stopped && r.pages.length === 0, 'etichetele: 8 coli anunțate, oprire imediată');
+
+  // ---- în aplicație
+  const fisa = RB.buildReport(t, { name: 'Câte o fișă', fids: ['x', 'c', 's'], source: { kind: 'record' }, layout: 'columnar' });
+  await db.saveColectie({ id: 'C', name: 'Casa', created: 1 });
+  await db.saveTabel({ ...t, order: 0, forms: [lista, fisa] });
+  await db.saveInregMany(recs);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  let d = await go('#/t/T', '.card.rec');
+  fr.contentWindow.navigator.canShare = () => false;
+  const W = fr.contentWindow;
+  const sheetItems = () => [...d.querySelectorAll('.sheet-item')];
+  const menu = async () => {
+    await until(() => !d.querySelector('.modal-back'));
+    [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Meniu').click();
+    if (!(await until(() => sheetItems().some(x => x.textContent.startsWith('Rapoarte…')), 30))) ok(false, 'meniu: ' + [...d.querySelectorAll('.modal-back')].map(m => m.className + ':' + m.textContent.slice(0, 80)).join(' | ') + ' hash=' + W.location.hash);
+  };
+  const rv = () => d.querySelector('.rv');
+  const b = label => d.querySelector(`.rv button[aria-label="${label}"]`);
+  const open = async name => {
+    await menu();
+    sheetItems().find(x => x.textContent.startsWith('Rapoarte…')).click();
+    await until(() => sheetItems().some(x => x.textContent.includes(name)));
+    sheetItems().find(x => x.textContent.includes(name)).click();
+    await until(() => [...d.querySelectorAll('.modal-btns button')].some(x => x.textContent === 'Deschide'));
+    [...d.querySelectorAll('.modal-btns button')].find(x => x.textContent === 'Deschide').click();
+    return until(() => rv());
+  };
+
+  ok(await open('Lista'), 'raportul se deschide în previzualizare, pe tot ecranul');
+  ok(await until(() => d.querySelector('.rv-prog')?.hidden), 'generarea se termină; bara de progres dispare');
+  const slides = () => [...d.querySelectorAll('.rv-slide')];
+  ok(slides().length === N && slides().every(s => s.querySelector('.rv-page img')) && d.querySelector('.rv-nav').textContent.includes(`din ${N}`), `${N} pagini, toate cu imaginea; „din ${N}”`);
+  const pageEl = () => slides()[0].querySelector('.rv-page');
+  const tr = d.querySelector('.rv-track');
+  const pr = pageEl().getBoundingClientRect(), trr = tr.getBoundingClientRect();
+  ok(pr.width <= trr.width && pr.height <= trr.height + 1 && pr.width > trr.width * 0.6, `„Potrivește”: pagina întreagă în ecran (${Math.round(pr.width)} × ${Math.round(pr.height)} în ${Math.round(trr.width)} × ${Math.round(trr.height)})`);
+  const pin = d.querySelector('.rv-pin');
+  pin.value = '3'; pin.dispatchEvent(new Event('change')); await wait(200);
+  ok(Math.round(tr.scrollLeft / tr.clientWidth) === 2, 'saltul la pagina 3');
+  b('Pagina următoare').click(); await wait(200);
+  ok(pin.value === String(Math.min(4, N)) && Math.round(tr.scrollLeft / tr.clientWidth) === Math.min(3, N - 1), 'butonul › trece la pagina următoare');
+  tr.scrollLeft = 0; tr.dispatchEvent(new Event('scroll')); await wait(200);
+  ok(pin.value === '1', 'glisarea (derularea laterală) actualizează „Pagina x”');
+  const w0 = pageEl().getBoundingClientRect().width;
+  b('Mărește').click(); await wait(100);
+  ok(rv().classList.contains('zoomed') && Math.abs(pageEl().getBoundingClientRect().width - w0 * 1.5) < 3 && d.querySelector('.rv-z').textContent === '150%', 'Mărește: 150%, glisarea între pagini se oprește (pagina se mută cu degetul)');
+  [...d.querySelectorAll('.rv button')].find(x => x.textContent === 'Potrivește').click(); await wait(100);
+  ok(!rv().classList.contains('zoomed') && Math.abs(pageEl().getBoundingClientRect().width - w0) < 2, 'Potrivește: înapoi la pagina întreagă');
+  const pe = (type, id, x, y) => tr.dispatchEvent(new W.PointerEvent(type, { bubbles: true, pointerId: id, clientX: x, clientY: y, pointerType: 'touch' }));
+  pe('pointerdown', 11, 150, 300); pe('pointerdown', 12, 250, 300);
+  pe('pointermove', 11, 100, 300); pe('pointermove', 12, 300, 300);
+  pe('pointerup', 11, 100, 300); pe('pointerup', 12, 300, 300); await wait(100);
+  ok(d.querySelector('.rv-z').textContent === '200%', 'două degete depărtate: 200%');
+  [...d.querySelectorAll('.rv button')].find(x => x.textContent === 'Potrivește').click(); await wait(100);
+
+  b('Trimite / salvează PDF').click();
+  ok(await until(() => sheetItems().some(x => x.textContent === 'Tipărește') && sheetItems().some(x => x.textContent === 'Salvează pe telefon')), 'Trimite / salvează PDF: PDF-ul cu Tipărește / Salvează');
+  W.history.back(); await wait(400);
+  b('Mai multe').click(); await wait(300);
+  sheetItems().find(x => x.textContent.includes('Fixează în meniul listei')).click(); await wait(400);
+  ok((await db.getTabel('T')).forms.find(f => f.name === 'Lista')?.pinned === true, '„Fixează în meniul listei”: salvat');
+  b('Închide').click();
+  ok(await until(() => !rv()), 'Închide: previzualizarea se închide');
+  await menu();
+  ok(sheetItems().some(x => x.textContent.includes('Lista') && x.textContent.includes('Raport fixat')), 'meniul listei are raportul fixat');
+  W.history.back(); await wait(400);
+
+  // ---- „Oprește”: 150 de fișe
+  ok(await open('Câte o fișă'), 'fișele (150 de pagini) se deschid');
+  await until(() => d.querySelector('.rv-slide .rv-page img'));
+  d.querySelector('.rv-prog button').click();
+  ok(await until(() => /Oprit: \d+ din 150/.test(d.querySelector('.rv-prog')?.textContent || '')), 'Oprește: ' + d.querySelector('.rv-prog')?.textContent);
+  const gata = d.querySelectorAll('.rv-slide .rv-page img').length;
+  ok(gata >= 1 && gata < 150 && slides().length === 150, `paginile gata rămân (${gata}), celelalte sunt marcate „oprit”`);
+  b('Închide').click(); await until(() => !rv());
+
+  // ---- editorul: Previzualizare
+  d = await go('#/t/T/form/' + lista.id, '.fe-page');
+  [...d.querySelectorAll('.fe-tools button')].find(x => x.getAttribute('aria-label') === 'Previzualizare').click();
+  ok(await until(() => d.querySelector('.rv-page img') && d.querySelector('.rv-prog')?.hidden), 'editorul: Previzualizare deschide raportul pe ecran');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
