@@ -8,16 +8,28 @@
 //   stil: { size (px, '' = implicit), b, i, color, bg, align: '' | left | center | right, valign: '' | top | middle | bottom }
 import { h } from './ui.js';
 import { uid } from './format.js';
-import { isChoice } from './fields.js';
-import { pdfSize } from './media.js';
+import { isChoice, show, getVal, isEmpty } from './fields.js';
+import { pdfSize, imageRefs, urlOf } from './media.js';
+import { exprText } from './expr.js';
 import { migrateForm, sectionList, isReport } from './sections.js';
 
 export const FINE = 4; // un element se poate așeza pe sfert de celulă (fără „aliniere la grilă”)
 export const REF_W = 360;
 export const emptyStyle = () => ({ size: '', b: false, i: false, color: '', bg: '', align: '', valign: '' });
 
+// Formularul nou: Detaliul după șablon și, din start, un Antet cu numele tabelului (R5.4). Șablonul „rows”
+// (Formular continuu): un rând de casete pe înregistrare, cu numele câmpurilor o singură dată, în Antet.
 export function newForm(name, t, layout = 1) {
-  return { id: uid(), name, kind: 'screen', cols: 12, rowH: 24, snap: true, items: generate(t, layout, 12), known: t.fields.map(f => f.id) };
+  const items = generate(t, layout, 12);
+  const title = newItem('text', { text: t.name, x: 0, y: 0, w: 12, h: 2, vs: { ...emptyStyle(), size: '18', b: true } });
+  const head = [title];
+  if (layout === 'rows') {
+    for (const it of items) head.push(newItem('text', { text: t.fields.find(f => f.id === it.fid)?.name || '', x: it.x, y: 2, w: it.w, h: 1, vs: { ...emptyStyle(), size: '12', b: true } }));
+  }
+  return {
+    id: uid(), name, kind: 'screen', view: layout === 'rows' ? 'continuous' : 'single', cols: 12, rowH: 24, snap: true, items, known: t.fields.map(f => f.id),
+    sections: { header: { visible: true, items: head }, footer: { visible: false, items: [] } },
+  };
 }
 
 export function newItem(kind, o = {}) {
@@ -45,12 +57,19 @@ export function fieldH(f) {
 const WIDE = f => ['textarea', 'photo', 'signature', 'subtable', 'gps'].includes(f.type) || (isChoice(f) && ['radio', 'checkbox', 'chips'].includes(f.choice.style));
 
 // Șabloanele de machetă (Formular nou, Generează): [valoare, nume]
-export const LAYOUTS = [[1, 'Câmpurile pe o coloană'], [2, 'Câmpurile pe două coloane'], ['left', 'Etichete în stânga'], ['photo', 'Fișă cu poza sus']];
+export const LAYOUTS = [[1, 'Câmpurile pe o coloană'], [2, 'Câmpurile pe două coloane'], ['left', 'Etichete în stânga'], ['photo', 'Fișă cu poza sus'], ['rows', 'Formular continuu (rânduri)']];
+const ROW_SKIP = ['textarea', 'photo', 'signature', 'subtable', 'password', 'gps'];
 
 // Macheta automată: o coloană sau două (câmpurile lungi / mari pe toată lățimea). y de la `startY`.
 // 'left': o coloană, cu numele câmpului în stânga valorii; 'photo': prima imagine sus, centrată, apoi două coloane.
 // hOf: înălțimea unui câmp în rânduri (ecran: fieldH; tipărire: printH).
 export function generate(t, layout = 1, cols = 12, fields = t.fields, startY = 0, hOf = fieldH) {
+  if (layout === 'rows') {
+    // un rând: primele (cel mult 4) câmpuri scurte, fără nume (numele sunt în Antet)
+    const fs = fields.filter(f => !ROW_SKIP.includes(f.type)).slice(0, 4);
+    const w = Math.floor(cols / Math.max(1, fs.length));
+    return fs.map((f, i) => newItem('field', { fid: f.id, x: i * w, y: startY, w: i === fs.length - 1 ? cols - i * w : w, h: hOf === fieldH ? 2 : hOf(f), showLabel: false }));
+  }
   if (layout === 'left') {
     return generate(t, 1, cols, fields, startY, hOf).map(it => ({ ...it, labelPos: WIDE(t.fields.find(f => f.id === it.fid) || {}) ? 'top' : 'left', h: hOf === fieldH ? Math.max(2, it.h - 1) : it.h }));
   }
@@ -117,17 +136,14 @@ export function styleCell(cell, it, scale = 1) {
   if (it.kind === 'field' && it.labelPos === 'left') cell.classList.add('lleft');
 }
 
-// Formularul așezat pe grilă: rows = Map(idCâmp -> elementul câmpului din formular).
-// Rândurile grilei cresc dacă un câmp are nevoie de mai mult loc (nimic nu se taie).
-export function layoutForm(fm, t, rows) {
-  const items = effectiveItems(fm, t).slice().sort((a, b) => a.y - b.y || a.x - b.x);
+// Elementele unei secțiuni așezate pe grilă: cellFor(it) -> conținutul celulei (null = se sare).
+// Rândurile grilei cresc dacă un element are nevoie de mai mult loc (nimic nu se taie).
+export function itemsGrid(fm, items, cellFor) {
   const grid = h('div', { class: 'fgrid', style: `--cols: ${fm.cols * FINE}; --rowh: ${fm.rowH / FINE}px` });
-  for (const it of items) {
-    let el;
-    if (it.kind === 'field') { el = rows.get(it.fid); if (!el) continue; }
-    else if (it.kind === 'text') el = h('div', { class: 'ftext' }, it.text || '');
-    else if (it.kind === 'line') el = h('hr', { class: 'fline' });
-    else continue; // controalele noi (calculate, imagine, subformular…) se afișează din R5
+  for (const it of items.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
+    if (it.hidden || it.kind === 'pagebreak') continue;
+    const el = cellFor(it);
+    if (!el) continue;
     const cell = h('div', { class: 'fcell k-' + it.kind }, el);
     const q = v => Math.max(0, Math.round(v * FINE));
     cell.style.gridColumn = `${q(it.x) + 1} / span ${Math.max(1, q(it.w))}`;
@@ -136,6 +152,67 @@ export function layoutForm(fm, t, rows) {
     grid.append(cell);
   }
   return grid;
+}
+
+// Controalele fără date de completat: text, linie, imagine fixă, dreptunghi, casetă calculată (valoarea se pune
+// cu fillCalcs). null pentru celelalte.
+export function staticItem(it) {
+  switch (it.kind) {
+    case 'text': return h('div', { class: 'ftext' }, it.text || '');
+    case 'line': return h('hr', { class: 'fline' });
+    case 'image': return it.src ? h('img', { class: 'fimg', src: it.src, alt: '', style: `object-fit:${it.fit === 'cover' ? 'cover' : 'contain'}` }) : null;
+    case 'rect': return h('div', { class: 'frect' });
+    case 'calc': {
+      const el = h('div', { class: 'frow fcalc' }, it.showLabel && it.text ? h('div', { class: 'flabel' }, it.text) : null, h('div', { class: 'static fcv' }));
+      el._it = it;
+      return el;
+    }
+    default: return null;
+  }
+}
+// Valorile casetelor calculate din root: ctxFor(el) -> contextul expresiei (expr.js).
+export function fillCalcs(root, ctxFor) {
+  for (const el of root.querySelectorAll('.fcalc')) {
+    const r = exprText('=' + (el._it.expr || ''), ctxFor(el), el._it.fmt);
+    el.querySelector('.fcv').textContent = r.text;
+    el.classList.toggle('err', !!r.error);
+    el.title = r.error || '';
+  }
+}
+
+// O valoare de câmp doar de citit (formular continuu, subformular): numele și valoarea (cu formatul casetei).
+export function fieldDisplay(it, t, r) {
+  const f = t.fields.find(x => x.id === it.fid);
+  if (!f) return null;
+  const v = getVal(t, r, f);
+  const val = h('div', { class: 'static fdv' });
+  if (f.type === 'photo' || f.type === 'signature') {
+    const refs = imageRefs(v);
+    if (refs.length) { const img = h('img', { class: 'thumb sm', alt: '', loading: 'lazy' }); val.append(img); urlOf(refs[0]).then(u => { if (u) img.src = u; }); }
+  } else if (f.type === 'bool' || it.kind === 'check') val.textContent = (v ? '☑ ' : '☐ ') + (it.kind === 'check' ? f.name : v ? 'Da' : 'Nu');
+  else if (!isEmpty(v)) val.textContent = it.fmt ? exprText(`=[${f.name}]`, { t, rec: r }, it.fmt).text : show(f, v);
+  return h('div', { class: 'frow ro fdisp' }, it.kind === 'check' ? null : h('div', { class: 'flabel' }, f.name), val);
+}
+
+// Detaliul unei înregistrări, doar de citit (rândul unui formular continuu, o înregistrare din subformular).
+// ctxFor(el) completează contextul casetelor calculate (implicit: doar înregistrarea).
+export function recordGrid(fm, t, r, other = () => null) {
+  const g = itemsGrid(fm, effectiveItems(fm, t), it => (it.kind === 'field' || it.kind === 'check' ? fieldDisplay(it, t, r) : staticItem(it) || other(it)));
+  fillCalcs(g, () => ({ t, rec: r }));
+  return g;
+}
+
+// Formularul așezat pe grilă (Detaliul): rows = Map(idCâmp -> elementul câmpului din formular);
+// other(it) = conținutul controalelor care nu sunt câmpuri sau statice (subformular, grafic).
+export function layoutForm(fm, t, rows, other = () => null) {
+  return itemsGrid(fm, effectiveItems(fm, t), it => (it.kind === 'field' || it.kind === 'check' ? rows.get(it.fid) || null : staticItem(it) || other(it)));
+}
+// O secțiune (Antet / Subsol formular) așezată pe grilă, cu fondul ei.
+export function sectionEl(fm, key, cellFor, cls = '') {
+  const s = fm.sections?.[key];
+  if (!s || !s.visible || !s.items.length) return null;
+  const el = h('div', { class: `fsec fsec-${key}${s.fixed ? ' fixed' : ''} ${cls}`.trim(), style: s.bg ? `background:${s.bg}` : null }, itemsGrid(fm, s.items, cellFor));
+  return el;
 }
 
 // Formularul folosit la completare: alegerea din „Deschide cu…” (reținută pe telefon), altfel cel implicit.

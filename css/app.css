@@ -570,6 +570,36 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .two.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 
+/* formularele pe secțiuni la completare (R5): Antet / Subsol, controale, formular continuu, subformular legat */
+.fsec { border-radius: var(--radius); margin: 0 0 8px; }
+.fsec-footer { margin: 8px 0 0; }
+.fsec.fixed { position: sticky; z-index: 6; max-height: 35vh; overflow: auto; background: var(--bg); box-shadow: 0 1px 0 var(--border); }
+.fsec-header.fixed { top: calc(var(--top) + env(safe-area-inset-top)); }
+.fsec-footer.fixed { bottom: calc(66px + var(--sb)); box-shadow: 0 -1px 0 var(--border); }
+.fimg { width: 100%; height: 100%; min-height: 40px; display: block; }
+.frect { width: 100%; height: 100%; min-height: 12px; border: 2px solid var(--vs-color, var(--border)); background: var(--vs-bg, transparent); border-radius: 6px; box-sizing: border-box; }
+.fcell.k-rect, .fcell.k-image { padding: 2px; }
+.fcalc .fcv { padding: 4px 0; white-space: pre-wrap; font-size: var(--vs-size, inherit); font-weight: var(--vs-w, 600); font-style: var(--vs-i, normal); text-align: var(--vs-align, left); }
+.fcell.vscol .fcv { color: var(--vs-color); }
+.fcalc.err .fcv { color: var(--danger, #c0392b); }
+.fdisp .fdv { padding: 2px 0; min-height: 1.2em; overflow-wrap: anywhere; }
+.fdisp .flabel { font-size: 12px; color: var(--muted); }
+.fchart { min-height: 200px; }
+.rlist.cform .card.rec { padding: 4px 6px; }
+.rlist.cform .card.rec .fgrid { width: 100%; }
+.cf-head .fsec, .cf-foot .fsec { background: var(--surface); padding: 4px; }
+.lsub { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.lsub-h { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; background: var(--surface2); border-bottom: 1px solid var(--border); }
+.lsub-t { flex: 1; font-weight: 600; font-size: 14px; }
+.lsub-b { max-height: 45vh; overflow: auto; overscroll-behavior: contain; }
+.lsub-row { padding: 2px 6px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.lsub-row.alt { background: color-mix(in srgb, var(--surface2) 60%, transparent); }
+.lsub-row:active { background: var(--surface3); }
+.lsub-auto { display: flex; gap: 10px; flex-wrap: wrap; padding: 8px 4px; }
+.lsub-auto span:first-child { font-weight: 600; }
+.lsub-nav { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 2px; }
+.lsub-empty { padding: 10px; margin: 0; }
+
 /* editorul pe secțiuni (R4): benzile secțiunilor, controalele noi, foaia de proprietăți */
 .fe-bands { background-image: none; padding-bottom: 8px; }
 .fe-sband { position: relative; }

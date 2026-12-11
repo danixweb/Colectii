@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { h, icon, toast, confirmBox, promptBox, sheet, fab, emptyState, listItem, alertBox } from './ui.js';
 import { collectionSettings, tableSettings, cardStyle, cardTotalsEl } from './settings.js';
 import { start, go, render as rerender } from './nav.js';
-import { cache, invalidate, viewState } from './state.js';
+import { cache, invalidate, viewState, state } from './state.js';
 import { screenDesign, screenCamp, notFound } from './design.js';
 import { screenLista, screenForm, computeRows } from './records.js';
 import { chooseForm } from './formview.js';
@@ -164,6 +164,8 @@ function tableSubs(t) {
 }
 async function openWithForm(t, f) {
   chooseForm(t.id, f.id);
+  state.openForm = null;
+  if (f.view === 'continuous') { go('#/t/' + t.id); return; } // formularul continuu: lista arată rândurile lui
   const recs = await db.listInreg(t.id);
   const first = recs.length ? computeRows(t, recs, viewState(t.id))[0] : null;
   go(first ? `#/t/${t.id}/r/${first.id}` : `#/t/${t.id}/r/new`);

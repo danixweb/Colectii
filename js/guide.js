@@ -55,6 +55,10 @@ const SECTIONS = [
     'În Design → grupa Formulare poți crea formulare proprii: câmpurile pe o coloană, pe două coloane, cu etichete în stânga sau cu poza sus.',
     'Editorul de formular este o grilă: tragi un element ca să-l muți, tragi de colț ca să-l mărești, iar panoul de jos schimbă numele, stilul, culorile și chenarul. Ai Anulează și Refă.',
     'În listă, ⋮ → „Deschide cu…” alege formularul folosit, iar „Folosește-l implicit” îl face pe cel standard al tabelului.',
+    'Antetul și subsolul formularului apar deasupra și dedesubtul câmpurilor; cu „Fix pe ecran” (proprietățile secțiunii) rămân vizibile la derulare. Casetele calculate din ele pot arăta totaluri, de exemplu =SUM([Sumă]), sau „Înregistrarea [CurrentRecord] din [RecordCount]”.',
+    'Formularul continuu (Grilă → Vizualizarea, sau aspectul „Formular continuu (rânduri)”) arată toate înregistrările ca rânduri, cu antetul (numele coloanelor) și subsolul (totalurile) deasupra și dedesubtul listei; căutarea și filtrele schimbă și totalurile. Atingerea unui rând îl deschide.',
+    'Subformularul arată înregistrările legate de cea deschisă, chiar din alt tabel sau din altă colecție. + adaugă una nouă cu câmpul legat completat (nu se poate schimba); dacă înregistrarea master e nouă, se salvează mai întâi. Atingerea unui rând îl deschide în formularul lui, iar Înapoi te readuce la master. Cu ⤢ vezi toate rândurile pe tot ecranul.',
+    'Totalul din subsolul subformularului poate fi citit de master cu =[Subformular].[Control], de exemplu =[Linii].[Total]. Când schimbi valoarea legată (de exemplu numărul facturii), aplicația te întreabă dacă actualizează și înregistrările legate; la ștergere, cele legate nu se șterg.',
   ]],
   ['Secțiuni și controale (editorul de machete)', 'grid', [
     'Macheta are secțiuni, ca în Access: formularul are Antet, Detaliu și Subsol; raportul are Antet și Subsol raport, Antet și Subsol pagină, Detaliu și secțiunile grupelor. Săgeata din bara secțiunii o strânge sau, dacă e ascunsă, o pornește; ⋮ deschide proprietățile ei (înălțime, culori, poate crește / scădea, pagină nouă), iar marginea de jos îi schimbă înălțimea.',

@@ -1,0 +1,150 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test subformular legat</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R5.6: subformularul din alt formular (alt tabel, altă colecție), legat prin câmpuri, la completare:
+// rândurile copiilor, subsolul subformularului citit de master cu [Linii].[Total], + cu câmpul legat completat și
+// doar de citit, deschiderea unui copil în formularul lui (Înapoi la master), master nou salvat înaintea copilului,
+// schimbarea valorii legate (cu confirmare), ștergerea master-ului (copiii rămân), „Deschide pe tot ecranul”,
+// formularul simplu cu „‹ 1 din 3 ›”.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear();
+  localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const FV = await import('../js/formview.js');
+  const S = await import('../js/sections.js');
+  const F = o => Fm.normField(o);
+  // copilul: Linii (colecția Arhivă), formular continuu cu subsolul Total = SUM([Sumă])
+  const lt = { id: 'L', colectieId: 'C2', name: 'Linii', fields: [F({ id: 'lf', name: 'Factura', type: 'int' }), F({ id: 'lp', name: 'Produs', type: 'text', showInList: true }), F({ id: 'ls', name: 'Sumă', type: 'currency' })] };
+  const lfm = FV.newForm('Rânduri', lt, 'rows');
+  lfm.id = 'LR';
+  lfm.sections.footer = { visible: true, items: [FV.newItem('calc', { name: 'Total', expr: 'SUM([Sumă])', w: 12, h: 2, fmt: '#.##0,00' })] };
+  const lsingle = { ...FV.newForm('Fișa liniei', lt, 1), id: 'LS' };
+  // master-ul: Facturi, cu subformularul și subsolul =[Linii].[Total]
+  const mtF = [F({ id: 'nr', name: 'Nr', type: 'int', showInList: true }), F({ id: 'cl', name: 'Client', type: 'text' })];
+  const mt = { id: 'F', colectieId: 'C1', name: 'Facturi', fields: mtF };
+  const mfm = FV.newForm('Factura', mt, 1);
+  const sub = FV.newItem('subform', { text: 'Linii', y: 6, w: 12, h: 8, ref: { cid: 'C2', tid: 'L', formId: 'LR', names: { col: 'Arhivă', tab: 'Linii', form: 'Rânduri' } }, links: [{ m: 'nr', c: 'lf', mn: 'Nr', cn: 'Factura' }] });
+  mfm.items.push(sub);
+  mfm.sections.footer = { visible: true, items: [FV.newItem('calc', { expr: '"De plată: " & FORMAT([Linii].[Total]; "lei")', w: 12, h: 2 })] };
+  await db.saveColectie({ id: 'C1', name: 'Vânzări', created: 1 });
+  await db.saveColectie({ id: 'C2', name: 'Arhivă', created: 2 });
+  await db.saveTabel({ ...mt, order: 0, forms: [S.migrateForm(mfm)], defForm: mfm.id });
+  await db.saveTabel({ ...lt, order: 0, forms: [S.migrateForm(lfm), S.migrateForm(lsingle)] });
+  await db.saveInreg({ id: 'f1', tabelId: 'F', seq: 1, data: { nr: 1, cl: 'Ana' } });
+  await db.saveInreg({ id: 'f2', tabelId: 'F', seq: 2, data: { nr: 2, cl: 'Bogdan' } });
+  let k = 0;
+  for (const [f, p, s] of [[1, 'Pâine', 10], [1, 'Lapte', 20], [1, 'Ouă', 30], [2, 'Cafea', 50]]) await db.saveInreg({ id: 'l' + (++k), tabelId: 'L', seq: k, data: { lf: f, lp: p, ls: s } });
+
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(600);
+    return fr.contentDocument;
+  };
+  const until = async (f, n = 40) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+  let d = await go('#/t/F/r/f1', '.lsub-row');
+  const H = () => fr.contentWindow.location.hash;
+  const lrows = () => [...d.querySelectorAll('.lsub .lsub-row')];
+  const field = name => [...d.querySelectorAll('.form .frow, .fsec .frow')].find(r => r.querySelector('.flabel')?.textContent.startsWith(name));
+  const top = name => [...d.querySelectorAll('#topActions button')].find(x => x.getAttribute('aria-label') === name);
+  const modalBtn = text => [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === text);
+
+  ok(lrows().length === 3 && lrows()[0].textContent.includes('Pâine') && d.querySelector('.lsub-t')?.textContent === 'Linii (3)', 'subformularul: cele 3 linii ale facturii 1 (formularul continuu al copilului)');
+  ok(d.querySelector('.lsub .fsec-footer')?.textContent.includes('60,00'), 'subsolul subformularului: Total = 60,00');
+  await until(() => d.querySelector('.form ~ .fsec-footer')?.textContent.includes('De plată: 60,00 lei'));
+  ok(d.querySelector('.form ~ .fsec-footer')?.textContent.includes('De plată: 60,00 lei'), 'master-ul citește totalul: =[Linii].[Total] → ' + d.querySelector('.form ~ .fsec-footer')?.textContent);
+  ok(d.querySelector('.lsub .fsec-header')?.textContent.includes('ProdusSumă'), 'antetul subformularului (numele coloanelor)');
+
+  // ---- + : copil nou cu Factura completată și doar de citit
+  d.querySelector('.lsub button[aria-label="Adaugă în Linii"]').click();
+  await until(() => /#\/t\/L\/r\/new$/.test(H()) && field('Factura'));
+  const fIn = field('Factura');
+  ok(/#\/t\/L\/r\/new$/.test(H()) && fIn?.classList.contains('ro') && fIn.querySelector('input')?.value === '1', '+: copil nou, Factura = 1, doar de citit');
+  ok(d.querySelector('.fsec-header')?.textContent.includes('Linii') && !d.querySelector('.form .fgrid .fcell.k-field .flabel:not(:empty)')?.offsetHeight, 'copilul se deschide în formularul inserat (Rânduri)');
+  const pIn = field('Produs').querySelector('input'), sIn = field('Sumă').querySelector('input');
+  pIn.value = 'Unt'; pIn.dispatchEvent(new Event('input', { bubbles: true }));
+  sIn.value = '40'; sIn.dispatchEvent(new Event('input', { bubbles: true }));
+  top('Salvează').click(); await wait(700);
+  const kids = (await db.listInreg('L')).filter(r => r.data.lf === 1);
+  ok(kids.length === 4 && kids.some(r => r.data.lp === 'Unt' && r.data.ls === 40), 'copilul s-a salvat cu legătura');
+  // Înapoi revine la master
+  top('Renunță').click(); await until(() => /#\/t\/F\/r\/f1$/.test(H()) && d.querySelectorAll('.lsub-row').length);
+  ok(/#\/t\/F\/r\/f1$/.test(H()) && lrows().length === 4, 'Înapoi: la factura 1, cu 4 linii: ' + H());
+  await until(() => d.querySelector('.form ~ .fsec-footer')?.textContent.includes('100,00 lei'));
+  ok(d.querySelector('.form ~ .fsec-footer')?.textContent.includes('De plată: 100,00 lei'), 'totalul master-ului se actualizează: 100,00 lei');
+
+  // ---- atingerea unui rând: copilul în formularul lui
+  lrows()[1].click();
+  await until(() => /#\/t\/L\/r\/l2$/.test(H()) && field('Produs'));
+  ok(/#\/t\/L\/r\/l2$/.test(H()) && field('Produs').querySelector('input').value === 'Lapte', 'atingerea rândului deschide linia (Lapte)');
+  top('Renunță').click(); await until(() => /#\/t\/F\/r\/f1$/.test(H()) && d.querySelectorAll('.lsub-row').length);
+
+  // ---- schimbarea valorii legate: cu confirmare
+  let nrIn = field('Nr').querySelector('input');
+  nrIn.value = '5'; nrIn.dispatchEvent(new Event('input', { bubbles: true }));
+  top('Salvează').click();
+  await until(() => d.querySelector('.modal .msg'));
+  const msg = d.querySelector('.modal .msg')?.textContent || '';
+  ok(/4 înregistrări din „Linii” sunt legate de valoarea veche/.test(msg), 'Nr 1 → 5: se spune câte linii sunt legate: ' + msg);
+  modalBtn('Actualizează').click(); await wait(900);
+  let all = await db.listInreg('L');
+  ok(all.filter(r => r.data.lf === 5).length === 4 && !all.some(r => r.data.lf === 1), 'confirmat: liniile trec pe Factura 5');
+  d = await go('#/t/F/r/f1', '.lsub-row');
+  ok(lrows().length === 4, 'liniile rămân la factură');
+  nrIn = field('Nr').querySelector('input');
+  nrIn.value = '6'; nrIn.dispatchEvent(new Event('input', { bubbles: true }));
+  top('Salvează').click();
+  await until(() => d.querySelector('.modal .msg'));
+  modalBtn('Renunță').click(); await wait(900);
+  all = await db.listInreg('L');
+  ok((await db.getInreg('f1')).data.nr === 6 && all.filter(r => r.data.lf === 5).length === 4, 'refuzat: factura are Nr 6, liniile rămân pe 5 (nu mai sunt legate)');
+  d = await go('#/t/F/r/f1', '.lsub');
+  await until(() => d.querySelector('.lsub-empty'));
+  ok(d.querySelector('.lsub-empty') && d.querySelector('.lsub-t').textContent === 'Linii (0)', 'subformularul e gol');
+
+  // ---- ștergerea master-ului: copiii rămân
+  d = await go('#/t/F/r/f2', '.lsub-row');
+  top('Meniu').click(); await wait(400);
+  [...d.querySelectorAll('.sheet-item')].find(x => x.textContent.includes('Șterge înregistrarea')).click();
+  await until(() => d.querySelector('.modal .msg'));
+  const dm = d.querySelector('.modal .msg').textContent;
+  ok(/1 din „Linii”/.test(dm) && /nu se șterg/.test(dm), 'ștergerea facturii 2: se spune că 1 linie rămâne fără master: ' + dm);
+  modalBtn('Șterge').click(); await wait(900);
+  ok(!(await db.getInreg('f2')) && (await db.getInreg('l4'))?.data.lf === 2, 'factura s-a șters, linia ei a rămas');
+
+  // ---- master nou: se salvează înaintea primului copil
+  d = await go('#/t/F/r/new', '.lsub');
+  nrIn = field('Nr').querySelector('input');
+  nrIn.value = '9'; nrIn.dispatchEvent(new Event('input', { bubbles: true }));
+  await until(() => d.querySelector('.lsub button[aria-label="Adaugă în Linii"]'));
+  d.querySelector('.lsub button[aria-label="Adaugă în Linii"]').click();
+  await until(() => /#\/t\/L\/r\/new$/.test(H()) && field('Factura'));
+  ok((await db.listInreg('F')).some(r => r.data.nr === 9) && field('Factura')?.querySelector('input').value === '9', 'master nou: salvat automat, copilul primește Nr 9');
+
+  // ---- Deschide pe tot ecranul
+  d = await go('#/t/F/r/f1', '.lsub');
+  const f1 = await db.getInreg('f1'); f1.data.nr = 5; await db.saveInreg(f1); // din nou legată de liniile cu 5
+  d = await go('#/t/F/r/f1', '.lsub-row');
+  d.querySelector('.lsub button[aria-label="Deschide pe tot ecranul: Linii"]').click();
+  await until(() => H() === '#/t/L' && d.querySelector('.chips .chip'));
+  ok(H() === '#/t/L' && d.querySelector('.chips')?.textContent.includes('Selecția „Linii · 5”') && /4 din 5 înregistrări/.test(d.querySelector('.count')?.textContent || ''), 'Deschide pe tot ecranul: lista liniilor, ca selecție: ' + d.querySelector('.count')?.textContent);
+
+  // ---- formular simplu în subformular: ‹ 1 din 4 ›
+  const T = await db.getTabel('F');
+  const it = T.forms[0].sections.detail.items.find(i => i.kind === 'subform');
+  it.ref.formId = 'LS'; it.ref.names.form = 'Fișa liniei';
+  await db.saveTabel(T);
+  d = await go('#/t/F/r/f1', '.lsub-nav');
+  ok(d.querySelector('.lsub-nav span')?.textContent === '1 din 4' && lrows().length === 1, 'formular simplu: o linie, cu „1 din 4”');
+  d.querySelector('.lsub-nav button[aria-label="Înregistrarea următoare"]').click(); await wait(200);
+  ok(d.querySelector('.lsub-nav span')?.textContent === '2 din 4' && lrows()[0].textContent.includes('Lapte'), '› trece la a doua linie (Lapte)');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

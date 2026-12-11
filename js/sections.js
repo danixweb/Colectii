@@ -10,7 +10,7 @@
 //   pageHF: 'all' | 'notRH' | 'notRF' | 'notBoth',                     – antetul / subsolul de pagină și paginile cu antet / subsol raport
 //   sections: { reportHeader, pageHeader, detail, pageFooter, reportFooter } }
 // Secțiune: { visible, h (rânduri de grilă; null = după elemente), bg, altBg, canGrow, canShrink,
-//   forceNew: 'none' | 'before' | 'after' | 'both', keepTogether, repeat, items: [element] }
+//   forceNew: 'none' | 'before' | 'after' | 'both', keepTogether, repeat, fixed, items: [element] }
 //
 // Pe disc nu există `items` la nivelul machetei: elementele stau în secțiuni. În memorie, normForm (formview.js)
 // pune `fm.items` = elementele Detaliului (același tablou), ca editorul și tipărirea de acum să lucreze ca înainte;
@@ -42,6 +42,7 @@ export function normSection(s, visible = true) {
     forceNew: FORCE_NEW.includes(s.forceNew) ? s.forceNew : 'none',
     keepTogether: bool(s.keepTogether, false),
     repeat: bool(s.repeat, false),
+    fixed: bool(s.fixed, false), // formular: Antetul / Subsolul stă pe loc la derulare
     items: Array.isArray(s.items) ? s.items : [],
   };
 }

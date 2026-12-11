@@ -2,6 +2,7 @@
 // Limbajul e cel al câmpurilor calculate (formula.js), plus contextul:
 //   [Câmp]                     câmpul înregistrării curente (în antete: prima înregistrare a domeniului)
 //   [Page], [Pages]            pagina curentă și numărul de pagini (și [Pagina], [Pagini])
+//   [CurrentRecord], [RecordCount]  în formular: a câta înregistrare din lista din care s-a deschis și câte are lista
 //   [Control]                  valoarea altui control din aceeași machetă
 //   [Subformular].[Control]    o casetă din subsolul unui subformular / subraport (ex. =[Linii].[Total])
 //   SUM / COUNT / AVG / MIN / MAX([Câmp]) și COUNT(*)  pe domeniul secțiunii (grupă, raport, formular)
@@ -15,7 +16,7 @@ export const isExpr = s => typeof s === 'string' && /^\s*=/.test(s);
 const body = src => String(src ?? '').replace(/^\s*=/, '');
 export const parseExpr = src => parseFormula(body(src));
 
-const VARS = { page: 'page', pagina: 'page', pages: 'pages', pagini: 'pages' };
+const VARS = { page: 'page', pagina: 'page', pages: 'pages', pagini: 'pages', currentrecord: 'current', recordcount: 'count' };
 const findKey = (o, name) => {
   if (!o) return null;
   const n = norm(name).trim();
@@ -23,7 +24,7 @@ const findKey = (o, name) => {
   return null;
 };
 
-// ctx = { t, rec, rows, page, pages, now, controls: { nume: valoare }, subs: { Subformular: { Control: valoare } } }
+// ctx = { t, rec, rows, page, pages, current, count, now, controls: { nume: valoare }, subs: { Subformular: { Control: valoare } } }
 function refFor(ctx, rec) {
   return (name, parts) => {
     if (parts) { const sf = findKey(ctx.subs, parts[0]); if (sf) { const c = findKey(sf.v, parts[1]); if (c) return c.v ?? null; } }
@@ -105,6 +106,7 @@ export function runningSums() {
 export const EXPR_HELP = [
   { sig: '[Page]', desc: 'Numărul paginii curente', ex: '="Pagina " & [Page]', ins: '[Page]' },
   { sig: '[Pages]', desc: 'Numărul total de pagini', ex: '="Pagina " & [Page] & " din " & [Pages]', ins: '[Pages]' },
+  { sig: '[CurrentRecord] / [RecordCount]', desc: 'În formular: a câta înregistrare din listă și câte are lista', ex: '="Înregistrarea " & [CurrentRecord] & " din " & [RecordCount]', ins: '[CurrentRecord]' },
   { sig: 'DATE()', desc: 'Data tipăririi (aceeași pe toate paginile)', ex: '="Tipărit la " & FORMAT(DATE(); "dd.mm.yyyy")', ins: 'DATE()' },
   { sig: 'TIME()', desc: 'Ora tipăririi', ex: '=FORMAT(NOW(); "dd.mm.yyyy hh:nn")', ins: 'TIME()' },
   { sig: 'SUM([Câmp])', desc: 'În subsol sau în antetul grupei: suma pe toate înregistrările grupei / raportului', ex: '=SUM([Sumă])', ins: 'SUM([])', back: 2 },

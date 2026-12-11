@@ -20,7 +20,9 @@ import { computeView as view, tabField } from './rows.js';
 import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
 import { encryptPending, rowsForExport } from './crypto.js';
 import { loadSubs, subFields, subform, linkValues, syncLinks, recHash } from './subtable.js';
-import { chosenForm, chooseForm, layoutForm, screenForms } from './formview.js';
+import { chosenForm, chooseForm, layoutForm, screenForms, normForm, recordGrid, sectionEl, staticItem, fillCalcs, fieldDisplay } from './formview.js';
+import { linkedSubform, relinkChildren, orphanNote, subName } from './subformview.js';
+import { evalExpr } from './expr.js';
 import { fromView, fromIds, putSelection, dropSelection } from './selections.js';
 
 // Textul adăugat la confirmarea ștergerii: câte înregistrări din subtabele se șterg odată cu ele.
@@ -194,6 +196,7 @@ export async function screenLista(ctx, el, tid) {
   await loadSubs(t, cache); // valorile câmpurilor Subtabel (numărul înregistrărilor) și formulele cu ele
   // lista unui subtabel arată înregistrările tuturor master-elor; se adaugă din formularul master-ului
   const isSub = !!t.parentTid;
+  state.openForm = null; // formularul impus de un subformular nu mai contează după ieșirea în listă
   ctx.setTitle(t.name);
   ctx.back = isSub ? '#/t/' + t.parentTid : '#/c/' + t.colectieId;
   const design = () => go(`#/t/${tid}/design`);
@@ -217,6 +220,19 @@ export async function screenLista(ctx, el, tid) {
   const countEl = h('div', { class: 'count muted small' });
   const listEl = h('div', { class: 'rlist' });
   const foot = h('div', { class: 'totals', hidden: true });
+  // formularul continuu ales la „Deschide cu…”: Antetul o dată, Detaliul pentru fiecare înregistrare, Subsolul o dată
+  const cont = (() => { const f = chosenForm(t); return f?.view === 'continuous' ? f : null; })();
+  const contHead = h('div', { class: 'cf-head' }), contFoot = h('div', { class: 'cf-foot' });
+  if (cont) listEl.classList.add('cform');
+  function renderCont(rows) {
+    if (!cont) return;
+    const cellFor = it => (it.kind === 'field' || it.kind === 'check' ? (rows[0] ? fieldDisplay(it, t, rows[0]) : null) : staticItem(it));
+    const sh = sectionEl(cont, 'header', cellFor), sf = sectionEl(cont, 'footer', cellFor);
+    const ctxFor = () => ({ t, rec: rows[0] || null, rows, count: rows.length });
+    for (const x of [sh, sf]) if (x) fillCalcs(x, ctxFor);
+    contHead.replaceChildren(...(sh ? [sh] : []));
+    contFoot.replaceChildren(...(sf ? [sf] : []));
+  }
   const tf = tabField(t);
   // valoarea tabului activ se completează la înregistrarea nouă (ca + de pe bara unui grup)
   const tabPreset = () => {
@@ -227,7 +243,7 @@ export async function screenLista(ctx, el, tid) {
     if (isSub) return toast('Înregistrările subtabelului se adaugă din formularul înregistrării master', 'err');
     state.preset = tabPreset(); go(`#/t/${tid}/r/new`);
   }, 'plus', 'Înregistrare nouă');
-  el.append(searchBar, tabsEl, chips, countEl, listEl, foot, fabEl);
+  el.append(searchBar, tabsEl, chips, countEl, contHead, listEl, contFoot, foot, fabEl);
   let lastTabs = null;
 
   const addFilter = async () => { const r = await filterDialog(t); if (r) { vs.filters.push(r); refresh(); } };
@@ -434,9 +450,11 @@ export async function screenLista(ctx, el, tid) {
   const gf = groupField(t);
   const rowF = t.fields.find(f => f.rulesRow && f.rules?.length) || null;
 
+  // fondul Detaliului în formularul continuu (și culoarea alternativă a rândurilor pare)
+  const contBg = alt => { const s = cont?.sections.detail; const c = alt && s?.altBg ? s.altBg : s?.bg; return c ? `background:${c}` : null; };
   // alt = fond alternant (pentru urmărirea ușoară a rândurilor)
   function card(r, alt = false) {
-    const refs = photoF ? imageRefs(r.data[photoF.id]) : [];
+    const refs = photoF && !cont ? imageRefs(r.data[photoF.id]) : [];
     let img = null;
     if (refs.length) {
       img = h('div', { class: 'thumbwrap' }, h('img', { class: 'thumb sm', alt: '', loading: 'lazy' }), refs.length > 1 ? h('span', { class: 'imgn' }, String(refs.length)) : null);
@@ -454,8 +472,8 @@ export async function screenLista(ctx, el, tid) {
     const on = !!sel && sel.has(r.id);
     const rc = rowF ? recordColors(t, r, rowF) : null; // culoarea pe toată înregistrarea
     const el = h('div', {
-      class: 'card rec tap' + (on ? ' sel' : '') + (alt ? ' alt' : '') + (rc ? ' hlrow' : ''),
-      style: rc ? `--hl-bg: ${rc.bg}; --hl-fg: ${rc.fg}` : null,
+      class: 'card rec tap' + (cont ? ' cfrow' : '') + (on ? ' sel' : '') + (alt ? ' alt' : '') + (rc ? ' hlrow' : ''),
+      style: rc ? `--hl-bg: ${rc.bg}; --hl-fg: ${rc.fg}` : cont ? contBg(alt) : null,
       'aria-pressed': sel ? String(on) : null,
       onclick: () => {
         if (Date.now() - pressEnd < 500) return; // clicul de după apăsarea lungă
@@ -470,7 +488,7 @@ export async function screenLista(ctx, el, tid) {
     },
     sel ? checkMark(on) : null,
     h('div', { class: 'grow' },
-      renderCardRows(t, r, layout, { onEdit: sel ? null : onEdit, rel }),
+      cont ? recordGrid(cont, t, r) : renderCardRows(t, r, layout, { onEdit: sel ? null : onEdit, rel }),
       isIncomplete(t, r) ? h('span', { class: 'badge warn' }, 'incomplet') : null),
     img);
     el._rec = r;
@@ -659,6 +677,7 @@ export async function screenLista(ctx, el, tid) {
     const total = cache.records.length;
     countEl.textContent = rows.length === total ? `${total} înregistrări` : `${rows.length} din ${total} înregistrări`;
     renderRows(rows);
+    renderCont(rows);
     renderTotals();
     if (sel) selChanged();
   }
@@ -833,7 +852,9 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     if (!mt || (pid && !mrec)) { toast('Înregistrarea master nu mai există'); replace('#/t/' + tid); return; }
   }
   const base = pid ? `#/t/${tid}/p/${pid}` : `#/t/${tid}`; // adresa înregistrărilor (cu master-ul lor)
-  const listHash = mrec ? recHash(mt, mrec) : '#/t/' + tid; // Înapoi: formularul master-ului sau lista
+  // deschisă dintr-un subformular legat: formularul inserat și Înapoi la înregistrarea master
+  const from = state.openForm?.tid === tid ? state.openForm : null;
+  const listHash = from?.back || (mrec ? recHash(mt, mrec) : '#/t/' + tid); // Înapoi: formularul master-ului sau lista
   if (!t.fields.length) { replace(listHash); return; }
   await loadSubs(t, cache);
   const allRecs = cache.records;
@@ -844,6 +865,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   let order = state.order[okey] || (state.order[okey] = pid ? recs.map(r => r.id) : computeRows(t, recs, vs).map(r => r.id));
   let isNew = rid === 'new';
   let preset = null; // valoarea grupului (adăugare din bara unui grup)
+  let presetRO = null;
   let rec;
   let touched = false;
   if (isNew) {
@@ -854,6 +876,8 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     // adăugare din bara unui grup: valoarea grupului e deja completată (și rămâne pentru „Nou” următor)
     if (state.preset) { preset = state.preset; Object.assign(rec.data, structuredClone(preset)); }
     state.preset = null;
+    if (state.presetRO?.tid === tid) presetRO = state.presetRO; // câmpurile legate de master (subformular): doar de citit
+    state.presetRO = null;
   } else {
     rec = recs.find(r => r.id === rid);
     if (!rec) { toast('Înregistrarea nu mai există'); replace(listHash); return; }
@@ -864,12 +888,13 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   const dkey = `${tid}:${rid}`;
   if (state.formDraft?.key === dkey) { vals = state.formDraft.data; touched = state.formDraft.touched; }
   state.formDraft = null;
-  const fm = chosenForm(t); // formularul creat pentru tabel (null = automat)
+  // formularul creat pentru tabel (null = automat); din subformular: formularul inserat
+  const fm = from ? (from.formId ? (t.forms || []).filter(x => x.id === from.formId).map(normForm)[0] || null : null) : chosenForm(t);
   const rowsById = new Map();
   let skip = false;
 
   ctx.back = listHash;
-  const linked = new Set(mrec ? (t.link || []).map(L => L.cf) : []); // copiate din master: doar citire
+  const linked = new Set([...(mrec ? (t.link || []).map(L => L.cf) : []), ...(presetRO?.fids || [])]); // copiate din master: doar citire
   const updateTitle = () => {
     const i = order.indexOf(rec.id);
     ctx.setTitle(isNew ? `${t.name} · nou` : `${t.name} · ${i >= 0 ? `${i + 1}/${order.length}` : ''}`);
@@ -885,6 +910,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     const tmp = { data: collect().data };
     for (const c of ctrls) if (c.f.type === 'formula') c.c.set(getVal(t, tmp, c.f));
     paintRules(tmp);
+    updateCalcs();
   };
   // evidențiere cu culori după regulile câmpurilor (se actualizează la fiecare modificare)
   const paintRules = tmp => {
@@ -929,11 +955,67 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     rowsById.set(f.id, row);
     if (isNew && f.type === 'gps' && f.def?.mode === 'now' && c.locate) c.locate();
   }
-  // așezarea: macheta formularului ales sau câmpurile unul sub altul (formularul automat)
-  if (fm) { form.classList.add('laid'); form.append(layoutForm(fm, t, rowsById)); }
+  // așezarea: macheta formularului ales (Antet, Detaliu, Subsol) sau câmpurile unul sub altul (formularul automat)
+  const subBoxes = [];
+  const other = it => {
+    if (it.kind === 'subform') {
+      const b = linkedSubform(it, {
+        mt: t, getMaster: () => ({ ...rec, data: collect().data }),
+        ensureSaved: async () => { if (isNew) touched = true; return commit(); },
+        onTotals: () => updateCalcs(),
+      });
+      subBoxes.push([it, b]);
+      return b;
+    }
+    if (it.kind === 'chart') {
+      const c = (t.charts || []).find(x => x.id === it.chartId);
+      if (!c) return null;
+      const box = h('div', { class: 'fchart' });
+      import('./chartscreen.js').then(m => { const v = m.chartView(t, c, { drill: false }); box.append(v); requestAnimationFrame(() => v.redraw()); });
+      return box;
+    }
+    return null;
+  };
+  const cellFor = it => (it.kind === 'field' || it.kind === 'check' ? rowsById.get(it.fid) || null : staticItem(it) || other(it));
+  const headEl = fm ? sectionEl(fm, 'header', cellFor) : null;
+  if (fm) { form.classList.add('laid'); form.append(layoutForm(fm, t, rowsById, other)); }
   else form.append(...rowsById.values());
+  const footEl = fm ? sectionEl(fm, 'footer', cellFor) : null;
+  // casetele calculate: în Detaliu pe înregistrarea curentă; în Antet / Subsol și pe lista din care s-a deschis
+  // formularul (filtrele și tabul activ): =COUNT(*), =SUM([Sumă]), [CurrentRecord], [RecordCount]
+  let calcRoots = [headEl, form, footEl].filter(x => x?.querySelector('.fcalc'));
+  function listRows(tmp) {
+    const by = new Map(allRecs.map(r => [r.id, r]));
+    const rows = order.map(id => (id === rec.id ? tmp : by.get(id))).filter(Boolean);
+    if (isNew) rows.push(tmp);
+    return rows;
+  }
+  function updateCalcs() {
+    if (!calcRoots || !calcRoots.length) return;
+    const tmp = { ...rec, data: collect().data };
+    const i = order.indexOf(rec.id);
+    let rows = null;
+    const controls = {};
+    const base0 = {
+      t, rec: tmp, controls, current: isNew ? order.length + 1 : i + 1, count: order.length + (isNew ? 1 : 0),
+      subs: Object.fromEntries(subBoxes.map(([it, b]) => [subName(it), b.totals])),
+    };
+    const ctxFor = el => (el.closest('.fsec') ? { ...base0, rows: rows || (rows = listRows(tmp)) } : base0);
+    // numele controalelor: câmpurile numite și casetele calculate (două treceri, pentru dependențe)
+    for (const x of [fm.sections.header, fm.sections.detail, fm.sections.footer]) for (const it of x.items) {
+      if (it.name && it.kind === 'field') { const f = t.fields.find(g => g.id === it.fid); if (f) controls[it.name] = getVal(t, tmp, f); }
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (const root of calcRoots) for (const el of root.querySelectorAll('.fcalc')) {
+        if (!el._it.name) continue;
+        try { controls[el._it.name] = evalExpr('=' + el._it.expr, ctxFor(el)); } catch { controls[el._it.name] = null; }
+      }
+    }
+    for (const root of calcRoots) fillCalcs(root, ctxFor);
+  }
   paintRules({ data: vals });
   if (vals !== rec.data) refreshFormulas();
+  updateCalcs();
 
   function collect() {
     const data = { ...rec.data };
@@ -999,6 +1081,11 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     await cleanupImages(t, rec.id, rec.data);
     // câmpurile de legătură ale înregistrărilor din subtabele urmează valorile noi ale master-ului
     if (!wasNew && subFields(t).length) { const n = await syncLinks(t, rec); if (n && !silent) toast(`${n} înregistrări din subtabele actualizate`); }
+    // subformularele legate prin câmpuri: copiii legați de valoarea veche se actualizează doar cu confirmare
+    if (!wasNew && fm && !silent && subBoxes.some(([it]) => Array.isArray(it.links))) {
+      const n = await relinkChildren(t, fm, { ...rec, data: JSON.parse(saved) }, rec);
+      if (n) toast(`${n} înregistrări legate actualizate`);
+    }
     for (const c of ctrls) if (c.f.type === 'photo' || c.f.type === 'password') c.c.set(rec.data[c.f.id]);
     if (wasNew) {
       allRecs.push(rec);
@@ -1033,7 +1120,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   }
   const newRec = async () => {
     if (isNew && !touched) return toast('Ești deja pe o înregistrare nouă');
-    if (await commit()) { state.preset = preset; replace(`${base}/r/new`); }
+    if (await commit()) { state.preset = preset; state.presetRO = presetRO; replace(`${base}/r/new`); }
   };
   const saveNow = async () => {
     const wasNew = isNew;
@@ -1050,7 +1137,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   };
   const remove = async () => {
     if (isNew) { skip = true; goBack(listHash); return; }
-    const note = await subNote([rec.id]);
+    const note = await subNote([rec.id]) + (fm ? await orphanNote(t, fm, rec) : '');
     if (!(await confirmBox(`Ștergi această înregistrare?${note}`, 'Șterge', true))) return;
     const i = order.indexOf(rec.id);
     const snap = await db.deleteInreg(rec.id);
@@ -1116,7 +1203,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     h('button', { type: 'button', class: 'fbtn', onclick: cancel }, icon('x'), h('span', {}, 'Renunță')),
     h('button', { type: 'button', class: 'fbtn primary', onclick: saveNow }, icon('check'), h('span', {}, 'Salvează')),
     h('button', { type: 'button', class: 'fbtn', onclick: () => nav(1) }, icon('right'), h('span', {}, 'Următor')));
-  el.append(form, bar);
+  el.append(...[headEl, form, footEl, bar].filter(Boolean));
 
   // Swipe stânga/dreapta între înregistrări
   let sx = 0, sy = 0, st = 0, ok = false;

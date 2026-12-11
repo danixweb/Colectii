@@ -239,22 +239,22 @@
 
 ### Faza R5 – Formulare: Antet formular / Detaliu / Subsol formular
 
-- [ ] R5.1 Afișarea la completare:
+- [x] R5.1 Afișarea la completare:
   - Antetul sus și subsolul jos, fixe sau derulante (proprietatea „Fix pe ecran”), în limita a ~35% din ecran (§4.7).
   - Subsolul stă deasupra barei Salvează / Renunță.
-- [ ] R5.2 Conținut tipic:
+- [x] R5.2 Conținut tipic:
   - titlu și logo;
   - câmpuri ale înregistrării curente;
   - calcule: `=COUNT(*)` și `=SUM([Sumă])` pe înregistrările din lista din care s-a deschis formularul (filtrele și tabul activ);
   - poziția: `="Înregistrarea " & [CurrentRecord] & " din " & [RecordCount]`.
-- [ ] R5.3 Vizualizarea **„Formular continuu”**:
+- [x] R5.3 Vizualizarea **„Formular continuu”**:
   - Detaliul se repetă pentru fiecare înregistrare, cu Antetul și Subsolul o singură dată, ca în Access.
   - Se încarcă în bucăți de câte 60 la derulare, ca lista de acum.
   - În listă, „Deschide cu…” oferă și formularele continue, ca alternativă la carduri. Atingerea unui Detaliu deschide înregistrarea.
   - Fundalul alternativ al Detaliului face rândurile ușor de urmărit.
-- [ ] R5.4 Formularele automate („Câmpurile pe o coloană”…) primesc din start un Antet cu numele tabelului. Există și o machetă automată nouă, „Formular continuu (rânduri)”.
-- [ ] R5.5 Ghidul de utilizare: secțiunea „Formulare pentru ecran” se actualizează.
-- [ ] R5.6 **Subformularul din alt formular**, la completare:
+- [x] R5.4 Formularele automate („Câmpurile pe o coloană”…) primesc din start un Antet cu numele tabelului. Există și o machetă automată nouă, „Formular continuu (rânduri)”.
+- [x] R5.5 Ghidul de utilizare: secțiunea „Formulare pentru ecran” se actualizează.
+- [x] R5.6 **Subformularul din alt formular**, la completare:
   - **Afișarea:**
     - se arată formularul inserat, cu înregistrările copil legate de înregistrarea master;
     - formularul continuu (rândurile) e cel mai potrivit;
@@ -274,6 +274,7 @@
     - subformularul are o înălțime maximă, iar rândurile se derulează în interiorul lui;
     - „Deschide pe tot ecranul” arată toți copiii, ca listă filtrată.
 - [ ] **Teste:** `test/forms.html` (extins), `test/form-continuous.html` și `test/subform-link.html` (adăugare cu legătura completată, schimbarea valorii legate, ștergerea master-ului, cicluri).
+- Făcut (11.12.2026): modulul nou `subformview.js` (subformularul legat: rândurile copiilor cu antetul și subsolul formularului lor, „‹ 1 din n ›” la formularul simplu, +, „Deschide pe tot ecranul” ca selecție, actualizarea copiilor la schimbarea valorii legate, nota la ștergere). În `formview.js`: secțiunile pe ecran (`sectionEl`), casetele calculate, imaginea fixă, dreptunghiul, graficul inserat; formularul continuu înlocuiește cardurile listei când e ales în „Deschide cu…”. Proprietatea secțiunii „Fix pe ecran”, iar Grila are „Vizualizarea” (simplu / continuu). Teste: `test/form-continuous.html`, `test/subform-link.html`.
 
 ### Faza R6 – Rapoarte: secțiunile și motorul de paginare
 
@@ -408,3 +409,21 @@
 | `[Pages]` cere toată paginarea înaintea desenului | Două treceri (R6.2): măsurarea e rapidă (fără desen), iar desenul se face o pagină odată. |
 | Rapoarte foarte lungi (mii de pagini) pe telefon | Bara de progres cu „Oprește”, o pagină în memorie, avertisment peste ~300 de pagini. |
 | Trecerea machetelor existente | Testele compară fișa veche cu cea nouă. Machetele vechi se păstrează în fișierul de structură până la confirmarea noului format. |
+
+## 8. Corecturi și cerințe noi (după terminarea fazelor R0–R11, cerute pe 11.12.2026)
+
+- [ ] C1 **„nullnullnull” în lista valorilor din alt tabel.** Când textul scris în căsuță este exact una dintre valori (ex. „Coros Irina”), sub valoare apare „nullnullnull”.
+  - Cauza: în `inputs.js` (`attachLookup` → `open`), `box.replaceChildren(...)` primește trei `null` (mesajul „Nicio valoare găsită”, „Adaugă …” și „încă N valori”, care nu se aplică), iar DOM-ul le scrie ca text „null”.
+  - Corectura: elementele `null` se scot înainte (`.filter(Boolean)`). Se verifică și celelalte apeluri `replaceChildren` / `append` cu valori opționale. Test: valoarea exactă nu mai lasă text în plus.
+- [ ] C2 **Coșul de gunoi (înregistrări șterse, de restabilit):**
+  - ștergerea mută înregistrarea (cu fișierele ei și rândurile subtabelelor) în coș, nu o șterge definitiv;
+  - ecranul „Coș de gunoi” (din meniul colecției și din meniul principal): lista celor șterse, cu tabelul, data ștergerii și un rezumat; căutare; „Restabilește” și „Șterge definitiv”, pe una sau pe mai multe; „Golește coșul”;
+  - restabilirea pune înregistrarea înapoi cu același id (legăturile, subformularele și valorile din alt tabel funcționează din nou); dacă tabelul a fost șters între timp, se spune și se oferă alegerea altui tabel cu aceleași câmpuri sau renunțarea;
+  - ștergerea unui tabel întreg sau a unei colecții ajunge și ea în coș;
+  - golirea automată după 30 de zile (setare: 7 / 30 / 90 de zile / niciodată), cu spațiul ocupat afișat;
+  - „Anulează” din mesajul de după ștergere restabilește imediat;
+  - copia de siguranță și Drive-ul nu includ coșul (sau îl includ opțional).
+- [ ] C3 **Glisare laterală în formularul simplu (Single Form):** glisarea spre stânga trece la înregistrarea următoare, spre dreapta la cea anterioară, ca butoanele Următor / Anterior (cu salvarea modificărilor, ca acum).
+  - Pragul: o deplasare orizontală clară (ex. ≥ 60 px și mai mare decât cea verticală), ca derularea paginii să nu fie afectată.
+  - Nu pornește din căsuțele de text în timp ce selectezi text, din grafice, din subformulare (care au „‹ ›” proprii) sau din zonele care se derulează lateral.
+  - O animație scurtă de alunecare. La prima sau ultima înregistrare, o mică „opritoare” elastică.

@@ -18,7 +18,7 @@ try {
   const F = o => Fm.normField(o);
   const fields = [F({ id: 'a', name: 'Nume', type: 'text' }), F({ id: 'b', name: 'Oraș', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' }), F({ id: 'p', name: 'Plătit', type: 'bool' })];
   const t0 = { id: 'T', colectieId: 'C', name: 'Clienți', fields };
-  const fm = S.migrateForm(FV.newForm('Fișa clientului', t0, 1));
+  const fm = S.migrateForm({ ...FV.newForm('Fișa clientului', t0, 1), sections: {} }); // fără Antetul automat
   await db.saveColectie({ id: 'C', name: 'Firma', created: 1 });
   await db.saveColectie({ id: 'C2', name: 'Arhivă', created: 2 });
   await db.saveTabel({ ...t0, order: 0, forms: [fm] });
@@ -164,7 +164,8 @@ try {
   // ---- formularul se deschide în continuare (controalele noi apar din R5)
   await db.saveTabel({ ...T, defForm: sf.id });
   d = await go('#/t/T/r/r1', '.form .fgrid');
-  ok(d.querySelector('.form .fgrid') && ![...d.querySelectorAll('.fcell')].some(c => c.textContent.includes('Oraș')) && !d.querySelector('#view').textContent.includes('A apărut o eroare'), 'completarea: formularul se deschide fără erori: ' + (d.querySelector('#view')?.textContent || '').slice(0, 200));
+  ok(d.querySelector('.form .fgrid') && ![...d.querySelectorAll('.form .fcell')].some(c => c.textContent.includes('Oraș')) && d.querySelector('.fsec-footer')?.textContent.includes('Oraș')
+    && d.querySelector('.fsec-header')?.textContent.includes('3 clienți, total 60,00 lei') && d.querySelector('.form .lsub') && !d.querySelector('#view').textContent.includes('A apărut o eroare'), 'completarea: formularul se deschide fără erori: ' + (d.querySelector('#view')?.textContent || '').slice(0, 200));
 
   // ---- raport: salt de pagină, total cumulat, Antet / Subsol pagină
   const rp = S.migrateForm({ id: 'R1', name: 'Lista', kind: 'report', page: 'A4P', margins: 12, cols: 12, rowH: 6, snap: true, known: ['a', 'b', 's', 'p'], source: { kind: 'table' }, sections: { detail: { items: FV.generate(t0, 1, 12, t0.fields, 0, () => 2) } } });

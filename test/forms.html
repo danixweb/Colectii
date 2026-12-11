@@ -54,7 +54,7 @@ try {
   // ---- editor
   d = await go('#/t/T/form/' + fm.id, '.fe-item');
   const W = fr.contentWindow;
-  ok(d.querySelectorAll('.fe-item').length === 4, 'editor: un element pentru fiecare câmp');
+  ok(d.querySelectorAll('.fe-sec[data-sec="detail"] .fe-item').length === 4 && d.querySelector('.fe-sec[data-sec="header"] .fe-item')?.textContent.includes('Persoane'), 'editor: un element pentru fiecare câmp; Antetul are din start numele tabelului');
   const box = () => [...d.querySelectorAll('.fe-item')].find(b => b.textContent.includes('Oraș'));
   const pe = (el, type, x, y) => el.dispatchEvent(new W.PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
   const drag = async (el, dx, dy) => {
@@ -100,7 +100,7 @@ try {
   const ra = [...d.querySelectorAll('.fcell')].find(c => c.textContent.includes('Oraș')).getBoundingClientRect();
   const rb = [...d.querySelectorAll('.fcell')].find(c => c.textContent.startsWith('Nume')).getBoundingClientRect();
   ok(ra.left > rb.left + 100, 'Oraș este în dreapta numelui');
-  ok(d.querySelector('.ftext')?.textContent === 'Date personale', 'textul fix apare în formular');
+  ok(d.querySelector('.form .ftext')?.textContent === 'Date personale' && d.querySelector('.fsec-header .ftext')?.textContent === 'Persoane', 'textul fix apare în formular; Antetul cu numele tabelului, deasupra');
   // validare: Nume necesar
   const nameIn = [...d.querySelectorAll('.frow')].find(x => x.textContent.startsWith('Nume')).querySelector('input');
   nameIn.value = ''; nameIn.dispatchEvent(new Event('input', { bubbles: true }));

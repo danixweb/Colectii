@@ -1,0 +1,97 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test formular continuu</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R5.1–R5.4: Antetul și Subsolul formularului la completare (fixe sau derulante), casetele calculate
+// (=COUNT(*), =SUM([Sumă]) pe lista din care s-a deschis formularul, [CurrentRecord] / [RecordCount]),
+// formularul continuu în listă (Antet o dată, Detaliu pe fiecare rând, în bucăți de câte 60, fond alternativ),
+// șablonul „Formular continuu (rânduri)” și Antetul cu numele tabelului la formularele noi.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear();
+  localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const FV = await import('../js/formview.js');
+  const S = await import('../js/sections.js');
+  const F = o => Fm.normField(o);
+  const fields = [F({ id: 'a', name: 'Nume', type: 'text', showInList: true }), F({ id: 'o', name: 'Oraș', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' }), F({ id: 'n', name: 'Note', type: 'textarea' })];
+  const t0 = { id: 'T', colectieId: 'C', name: 'Cheltuieli', fields };
+
+  // ---- șablonul „Formular continuu (rânduri)”
+  ok(FV.LAYOUTS.some(([v, l]) => v === 'rows' && l.includes('continuu')), 'șablonul „Formular continuu (rânduri)”');
+  const cf = FV.newForm('Rânduri', t0, 'rows');
+  ok(cf.view === 'continuous' && cf.items.length === 3 && cf.items.every(i => i.y === 0 && i.h === 2 && i.showLabel === false) && !cf.items.some(i => i.fid === 'n'), 'Detaliul: un rând cu câmpurile scurte, fără nume (textul lung nu intră)');
+  const hd = cf.sections.header.items;
+  ok(cf.sections.header.visible && hd[0].text === 'Cheltuieli' && hd.slice(1).map(i => i.text).join() === 'Nume,Oraș,Sumă' && hd[2].x === cf.items[1].x, 'Antetul: numele tabelului și numele câmpurilor deasupra coloanelor');
+  const f1 = FV.newForm('Fișă', t0, 2);
+  ok(f1.view === 'single' && f1.sections.header.items.length === 1 && f1.sections.header.items[0].text === 'Cheltuieli', 'formularele noi au din start un Antet cu numele tabelului');
+
+  // calcule în Antet / Subsol, fond alternativ
+  cf.sections.header.items.push(FV.newItem('calc', { expr: 'COUNT(*) & " cheltuieli"', x: 0, y: 3, w: 12, h: 1, showLabel: false }));
+  cf.sections.footer = { visible: true, items: [FV.newItem('calc', { name: 'Total', expr: '"Total: " & FORMAT(SUM([Sumă]); "lei")', x: 0, y: 0, w: 12, h: 2, showLabel: false })] };
+  cf.sections.detail = { altBg: '#eef6ff', items: cf.items };
+  const cfm = S.migrateForm(cf);
+  // formular simplu cu poziția în listă, Antet fix
+  const sf = S.migrateForm(FV.newForm('Fișă', t0, 1));
+  sf.sections.header.fixed = true;
+  sf.sections.header.items.push(FV.newItem('calc', { expr: '"Înregistrarea " & [CurrentRecord] & " din " & [RecordCount]', x: 0, y: 2, w: 12, h: 1 }));
+  sf.sections.footer = S.normSection({ visible: true, items: [FV.newItem('calc', { expr: '"Suma listei: " & SUM([Sumă])', w: 12, h: 2 })] });
+  await db.saveColectie({ id: 'C', name: 'Casa', created: 1 });
+  await db.saveTabel({ ...t0, order: 0, forms: [cfm, sf] });
+  const N = 150;
+  for (let i = 1; i <= N; i++) await db.saveInreg({ id: 'r' + i, tabelId: 'T', seq: i, data: { a: 'Cheltuiala ' + i, o: i % 2 ? 'Iași' : 'Cluj', s: i } });
+  localStorage.setItem('colectii.form.T', cfm.id);
+
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const go = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(500);
+    return fr.contentDocument;
+  };
+  let d = await go('#/t/T', '.rlist.cform .card.rec');
+  const rows = () => [...d.querySelectorAll('.rlist.cform .card.rec.cfrow')];
+  ok(rows().length === 60 && rows()[0].querySelector('.fgrid') && !rows()[0].querySelector('.thumb'), 'lista: formularul continuu, primele 60 de rânduri (Detaliul pe grilă)');
+  const labs = [...rows()[0].querySelectorAll('.flabel')].filter(x => x.offsetHeight > 0).map(x => x.textContent);
+  ok(rows()[0].textContent.includes('Cheltuiala') && !labs.length, 'rândul arată valorile, fără numele câmpurilor' + (labs.length ? ': ' + labs.join() : ''));
+  ok(d.querySelector('.cf-head')?.textContent.includes('NumeOrașSumă') && d.querySelector('.cf-head').textContent.includes('150 cheltuieli'), 'Antetul o singură dată, deasupra rândurilor, cu =COUNT(*)');
+  ok(d.querySelector('.cf-foot')?.textContent.includes('Total: 11.325,00 lei'), 'Subsolul: =SUM([Sumă]) pe toată lista: ' + d.querySelector('.cf-foot')?.textContent);
+  ok(rows()[1].style.background.includes('238, 246, 255') && !rows()[0].style.background, 'fondul alternativ pe rândurile pare');
+  d.querySelector('.sentinel')?.scrollIntoView(); await wait(600);
+  ok(rows().length === 120, 'la derulare se mai încarcă 60: ' + rows().length);
+  // căutare: Antetul și Subsolul urmează lista afișată
+  const inp = d.querySelector('.searchbar input');
+  inp.value = 'Cheltuiala 1'; inp.dispatchEvent(new Event('input')); await wait(500);
+  const n1 = rows().length;
+  ok(n1 === 62 && d.querySelector('.cf-head').textContent.includes('62 cheltuieli'), `căutarea (1, 10–19, 100–150): ${n1} rânduri, Antetul numără lista afișată`);
+  ok(d.querySelector('.cf-foot').textContent.includes('Total: 6.521,00 lei'), 'Subsolul: suma listei afișate: ' + d.querySelector('.cf-foot').textContent);
+  const rid0 = rows()[0]._rec.id;
+  rows()[0].click(); await wait(900);
+  ok(fr.contentWindow.location.hash.endsWith('/r/' + rid0), 'atingerea unui rând deschide înregistrarea');
+  ok(d.querySelector('.fsec-header')?.textContent.includes('62 cheltuieli') && d.querySelector('.form .fgrid'), 'înregistrarea se deschide cu formularul continuu (Antetul calculat pe lista din care s-a deschis)');
+
+  // ---- formularul simplu: Antet fix, poziția în listă, Subsol cu suma listei (se actualizează la scriere)
+  localStorage.setItem('colectii.form.T', sf.id);
+  d = await go('#/t/T', '.card.rec');
+  ok(!d.querySelector('.rlist.cform') && d.querySelectorAll('.card.rec .fgrid').length === 0, 'cu formular simplu, lista are cardurile obișnuite');
+  [...d.querySelectorAll('.card.rec')][2].click(); await wait(900);
+  const head = d.querySelector('.fsec-header');
+  ok(head?.classList.contains('fixed') && getComputedStyle(head).position === 'sticky', 'Antetul „Fix pe ecran” stă sus (sticky)');
+  ok(head.textContent.includes('Înregistrarea 3 din 150'), '[CurrentRecord] din [RecordCount]: ' + head.textContent);
+  const fo = d.querySelector('.fsec-footer');
+  ok(fo && fo.textContent.includes('Suma listei: 11325') && fo.compareDocumentPosition(d.querySelector('.form')) & Node.DOCUMENT_POSITION_PRECEDING, 'Subsolul formularului, sub câmpuri: ' + fo?.textContent);
+  const rid3 = fr.contentWindow.location.hash.split('/').pop(), old3 = (await db.getInreg(rid3)).data.s;
+  const sIn = [...d.querySelectorAll('.form .frow')].find(r => r.querySelector('.flabel')?.textContent.startsWith('Sumă')).querySelector('input');
+  sIn.value = '103'; sIn.dispatchEvent(new Event('input', { bubbles: true })); await wait(200);
+  ok(d.querySelector('.fsec-footer').textContent.includes('Suma listei: ' + (11325 - old3 + 103)), 'suma se actualizează la scriere (valoarea nesalvată a înregistrării curente)');
+  const next = [...d.querySelectorAll('.formbar .fbtn')].find(b => b.textContent === 'Următor');
+  next.click(); await wait(900);
+  ok(d.querySelector('.fsec-header')?.textContent.includes('Înregistrarea 4 din 150'), 'Următor: poziția 4 din 150');
+  ok((await db.getInreg(rid3)).data.s === 103, 'modificarea s-a salvat la trecerea mai departe');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

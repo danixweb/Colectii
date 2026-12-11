@@ -67,7 +67,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const collapsed = new Set();
   const subNames = {};     // numele subformularelor -> numele controalelor lor (pentru verificarea expresiilor)
   const undo = [], redo = [];
-  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'groups'] : [])];
+  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'groups'] : ['view'])];
   const snap0 = () => JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, fm[k]])));
   let last = snap0();
   const changed = () => { const s = snap0(); if (s !== last) { undo.push(last); redo.length = 0; last = s; } draw(); };
@@ -151,7 +151,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
 
   // ---- previzualizarea casetelor calculate: înregistrarea cea mai nouă; în antete / subsoluri, totalurile pe toate
   const controlNames = () => allItems().filter(i => i.name).map(i => i.name);
-  const exprCtx = key => ({ t, rec: key === 'detail' ? sample : null, rows: key === 'detail' ? null : cache.records, page: 1, pages: 1, now: new Date(), controls: {} });
+  const exprCtx = key => ({ t, rec: key === 'detail' ? sample : null, rows: key === 'detail' ? null : cache.records, page: 1, pages: 1, current: 1, count: cache.records.length, now: new Date(), controls: {} });
   const checkCalc = src => checkExpr(t, src, { controls: controlNames(), subs: subNames });
 
   function itemLabel(it) {
@@ -384,6 +384,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         isPrint && !pageHF ? fieldRow('Pagină nouă', h('select', { onchange: e => { s.forceNew = e.target.value; } },
           [['none', 'Nu'], ['before', 'Înainte de secțiune'], ['after', 'După secțiune'], ['both', 'Înainte și după']].map(([k, l]) => h('option', { value: k, selected: s.forceNew === k }, l)))) : null,
         isPrint && !pageHF ? sw2('keepTogether', 'Păstrează secțiunea pe aceeași pagină') : null,
+        !isPrint && !isDetail ? sw2('fixed', 'Fix pe ecran (nu se derulează cu formularul)') : null,
         isPrint && isGroupH ? sw2('repeat', 'Repetă antetul grupei pe fiecare pagină') : null),
       buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }],
     });
@@ -809,10 +810,12 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   }
 
   async function gridDialog() {
-    let cols = fm.cols, rowH = fm.rowH, snap = fm.snap, page = fm.page, margins = fm.margins;
+    let cols = fm.cols, rowH = fm.rowH, snap = fm.snap, page = fm.page, margins = fm.margins, view = fm.view;
     const ok = await modal({
-      title: isPrint ? 'Pagina și grila' : 'Grila',
+      title: isPrint ? 'Pagina și grila' : 'Vizualizarea și grila',
       body: h('div', { class: 'stack' },
+        !isPrint ? fieldRow('Vizualizarea', h('select', { onchange: e => { view = e.target.value; } },
+          [['single', 'O înregistrare pe ecran'], ['continuous', 'Formular continuu (Detaliul se repetă în listă)']].map(([k, l]) => h('option', { value: k, selected: k === view }, l)))) : null,
         isPrint ? fieldRow('Pagina', h('select', { onchange: e => { page = e.target.value; } }, Object.entries(PAGES).map(([k, v]) => h('option', { value: k, selected: k === page }, v[2])))) : null,
         isPrint ? fieldRow('Marginile', h('select', { onchange: e => { margins = +e.target.value; } }, [8, 10, 12, 15, 20, 25].map(m => h('option', { value: m, selected: m === +margins }, m + ' mm')))) : null,
         fieldRow('Coloane', h('select', { onchange: e => { cols = +e.target.value; } }, [4, 6, 8, 12, 16, 24].map(c => h('option', { value: c, selected: c === cols }, String(c))))),
@@ -832,7 +835,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       for (const it of items) { it.y = q(it.y); it.h = Math.max(0.25, q(it.h)); }
       for (const x of secs()) if (x.s.h != null) x.s.h = q(x.s.h);
     }
-    Object.assign(fm, { cols, rowH, snap }, isPrint ? { page, margins } : {});
+    Object.assign(fm, { cols, rowH, snap }, isPrint ? { page, margins } : { view });
     if (snap) for (const it of items) { for (const k of ['x', 'y']) it[k] = Math.round(it[k]); for (const k of ['w', 'h']) it[k] = Math.max(1, Math.round(it[k])); it.w = Math.min(it.w, cols - it.x); }
     changed();
   }
