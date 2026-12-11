@@ -477,3 +477,22 @@
     - Generează: baghetă;
     - Micșorează / Mărește: lupă cu − / +.
   - Testele găsesc butoanele după nume (`aria-label`). `test/editor-touch.html` verifică iconițele diferite și că toate butoanele încap pe ecran.
+- [ ] C9 **Calculator lângă câmpurile numerice** (cerut pe 11.12.2026; se face după G1):
+  - **Proprietatea:** în Design, la câmpurile Număr întreg, Număr zecimal și Monedă, grupa „Afișare” primește comutatorul „Calculator lângă câmp” (implicit oprit). Se salvează în structură (`f.calc`), ca celelalte proprietăți.
+  - **Butonul:** în formular, lângă căsuța câmpului apare iconița unui calculator, cu ținta de cel puțin 44 × 44 px. Nu apare la câmpurile doar de citit și nici la cele calculate (formulă, numerotare automată).
+  - **Calculatorul** se deschide ca panou de jos, cu valoarea din câmp ca punct de pornire. Are:
+    - tastele 0–9, virgula zecimală, + − × ÷, %, paranteze, ⌫, C;
+    - rândul cu expresia scrisă și rezultatul parțial, actualizat pe loc (ex. „125,50 + 3 × 12 = 161,50”);
+    - pe calculator, tastatura (cifre, operatori, Enter = rezultat, Esc = închide).
+
+    Calculul folosește un analizor propriu, fără `eval`, cu ordinea operațiilor corectă.
+  - **„Pune în câmp”** scrie rezultatul în căsuță, rotunjit la zecimalele câmpului (întreg la Număr întreg). Respectă minimul / maximul câmpului și altfel arată mesajul de validare obișnuit. Modificarea se salvează ca orice schimbare din formular (Anulează / Salvează). „Renunță” nu schimbă nimic.
+  - **Unde:**
+    - în formularul simplu și în cel continuu;
+    - în căsuțele câmpurilor numerice din subformulare;
+    - la editarea direct în listă (dacă e pornită), lângă căsuța care se deschide.
+  - **Teste:** `test/calculator.html`:
+    - calculele (ordinea operațiilor, procentul, paranteze, împărțirea la zero ca eroare, virgula românească);
+    - rotunjirea la zecimalele câmpului;
+    - butonul apare doar când proprietatea e pornită;
+    - „Pune în câmp” schimbă valoarea, „Renunță” nu.
