@@ -158,7 +158,7 @@
 
 ### Faza R3 – Fundația formularelor și rapoartelor
 
-- [ ] **R3.1 Modelul pe secțiuni și trecerea machetelor existente** (`formview.js`, `sheetpdf.js`, `serialize.js`).
+- [x] **R3.1 Modelul pe secțiuni și trecerea machetelor existente** (`formview.js`, `sheetpdf.js`, `serialize.js`).
   - **Formular de ecran:** `{ kind: 'screen', view: 'single' | 'continuous', sections: { header, detail, footer } }`.
   - **Raport:** `{ kind: 'report', page: 'A4P' | 'A4L' | 'labels', margins, labels, source, groups, sorts, sections: [reportHeader, pageHeader, groupHeader[i], detail, groupFooter[i], pageFooter, reportFooter] }`.
   - **Proprietăți ale secțiunii:**
@@ -173,6 +173,9 @@
     - `kind: 'print'` → `kind: 'report'` (vezi §3), cu aceeași fișă PDF la ieșire.
   - **Ce se mai actualizează:** fișierele de structură (`version: 3`), copia Drive, duplicarea tabelului și șabloanele. Fișierele vechi se deschid în continuare.
   - **Teste:** `test/sections.html` (trecerea fără pierderi: aceeași fișă, octet cu octet unde se poate) și testele existente pentru formulare și tipărire.
+
+  > **Făcut (11.12.2026).** `sections.js`: pe disc, elementele stau în secțiuni (versiunea 3 a fișierelor); machetele vechi trec automat la citire (tabel, fișier, copie Drive, șablon). Fosta machetă de tipărire devine raport cu sursa „o fișă pe înregistrare” (pagină nouă înaintea fiecărei fișe). În memorie, `fm.items` rămâne tabloul Detaliului, ca editorul și tipărirea de acum să lucreze neschimbate până la R4. Fișa PDF iese identică, octet cu octet.
+  > **Adăugat la cerere:** în ecranul colecției, cardul tabelului are carduri mici pentru formularele, rapoartele și graficele lui, care se deschid dintr-o atingere.
 - [ ] **R3.2 Expresii pentru controalele calculate** (`formula.js`, modul nou `expr.js`).
   - Context: înregistrarea curentă, `[Page]`, `[Pages]`, data și ora tipăririi, domeniul (formular, grupă, raport).
   - Funcții noi sau extinse:

@@ -1,4 +1,5 @@
 // Definirea tipurilor de câmpuri, a proprietăților lor și a logicii de valori.
+import { migrateForm } from './sections.js';
 import { fmtNum, fmtDate, fmtDateTime, parseNum, uid, norm, pad } from './format.js';
 import { runRaw, castResult, parseFormula, formulaRefs, DateV, isoToDays } from './formula.js';
 
@@ -180,7 +181,7 @@ export function choiceStyles(f) {
 
 // Completează un tabel (din baza de date sau din fișier) cu proprietățile lipsă.
 // parentTid: tabelul master (subtabel intern); link: [{ pf, cf }] câmpurile de legătură master → copil
-// forms: formularele create pentru tabel [{ id, name, kind: 'screen' | 'print', ... }]; defForm: implicit ('' = automat)
+// forms: formularele și rapoartele tabelului [{ id, name, kind: 'screen' | 'report', sections, ... }] (sections.js); defForm: implicit ('' = automat)
 export function normTable(t) {
   if (!t) return t;
   return {
@@ -189,7 +190,7 @@ export function normTable(t) {
     autoNext: t.autoNext || {},
     parentTid: t.parentTid || '',
     link: Array.isArray(t.link) ? t.link : [],
-    forms: Array.isArray(t.forms) ? t.forms : [],
+    forms: Array.isArray(t.forms) ? t.forms.map(migrateForm) : [], // pe secțiuni (sections.js); machetele vechi trec automat
     defForm: t.defForm || '',
     selections: Array.isArray(t.selections) ? t.selections : [], // selecțiile salvate (selections.js)
     charts: Array.isArray(t.charts) ? t.charts : [], // graficele salvate (charts.js)

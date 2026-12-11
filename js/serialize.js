@@ -1,7 +1,7 @@
 // Transformarea colecțiilor în JSON și înapoi – un singur loc, folosit de: salvare / deschidere fișiere,
 // duplicare colecție, (mai târziu) duplicare / mutare tabel și Google Drive.
 // Formatul versiunea 2:
-//   { format, version: 2, saved, colectie: { id, name, crypto },
+//   { format, version: 3, saved, colectie: { id, name, crypto },
 //     tabele: [{ id, name, order, parentTid, link, forms, defForm, shareTpl, selections, charts, fields, autoNext?, records? }],
 //     fisiere?: [{ id, tabelId, recId, fid, mime, w, h, created, data (base64), thumb? (base64) }] }
 // format: 'colectii-structura' (doar structura), 'colectii-date' (doar datele), 'colectii-complet' (ambele),
@@ -14,12 +14,13 @@ import { recrypt, lock, unlockForeign } from './crypto.js';
 import { uid, norm, uniqueName } from './format.js';
 import { needMigration, migrateImages, copyImages } from './media.js';
 import { remapSelections } from './selections.js';
+import { migrateForm } from './sections.js';
 
 export const F_STRUCT = 'colectii-structura';
 export const F_DATA = 'colectii-date';
 export const F_FULL = 'colectii-complet';
 export const F_TABLE = 'colectii-tabel';
-export const VERSION = 2;
+export const VERSION = 3; // 3: formularele și rapoartele pe secțiuni (sections.js); fișierele 1–2 se deschid în continuare
 const MEDIA = ['photo', 'signature'];
 
 export const hasStructure = j => j?.format === F_STRUCT || j?.format === F_FULL;
@@ -47,7 +48,7 @@ function tableStructure(t) {
     id: t.id, name: t.name, order: t.order, fields: t.fields,
     ...(t.parentTid ? { parentTid: t.parentTid } : {}),
     ...(t.link?.length ? { link: t.link } : {}),
-    ...(t.forms?.length ? { forms: t.forms } : {}),
+    ...(t.forms?.length ? { forms: t.forms.map(migrateForm) } : {}),
     ...(t.defForm ? { defForm: t.defForm } : {}),
     ...(t.shareTpl?.length ? { shareTpl: t.shareTpl } : {}),
     ...(t.selections?.length ? { selections: t.selections } : {}),

@@ -9,6 +9,7 @@ import { notFound } from './design.js';
 import { LAYOUTS, newForm, newItem, normForm, generate, effectiveItems, bottom, styleCell, emptyStyle, chooseForm, screenForms, REF_W, fieldH } from './formview.js';
 import { PAGES, pageGeom, normPrint, newPrintForm, printFromScreen, printH, makeSheetPdf } from './sheetpdf.js';
 import { loadSubs } from './subtable.js';
+import { migrateForm, isReport, itemCount } from './sections.js';
 
 // ================= Lista formularelor (grupă în ecranul Design) =================
 export function formsSection(t, redraw) {
@@ -19,7 +20,7 @@ export function formsSection(t, redraw) {
     h('span', { class: 'fic' }, icon('form')),
     h('div', { class: 'grow tap', onclick: () => (fm ? go(`#/t/${t.id}/form/${fm.id}`) : null) },
       h('div', { class: 'ttl' }, fm ? fm.name : 'Automat', def ? h('span', { class: 'badge' }, 'implicit') : null),
-      h('div', { class: 'sub' }, fm ? `${fm.items.length} elemente · grilă ${fm.cols} coloane` : 'Câmpurile unul sub altul, în ordinea din design')),
+      h('div', { class: 'sub' }, fm ? `${itemCount(fm)} elemente · grilă ${fm.cols} coloane` : 'Câmpurile unul sub altul, în ordinea din design')),
     h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': 'Meniu formular',
       onclick: () => sheet(fm ? fm.name : 'Automat', fm ? [
@@ -43,17 +44,17 @@ export function formsSection(t, redraw) {
     const name = await promptBox('Numele formularului', uniqueName('Formular', forms.map(x => x.name)), { okLabel: 'Creează' });
     if (!name) return;
     const fm = newForm(name, t, it.value);
-    t.forms = [...(t.forms || []), fm];
+    t.forms = [...(t.forms || []), migrateForm(fm)];
     await db.saveTabel(t);
     go(`#/t/${t.id}/form/${fm.id}`);
   };
   // machetele de tipărire (fișa înregistrării ca PDF)
-  const prints = (t.forms || []).filter(x => x.kind === 'print');
+  const prints = (t.forms || []).filter(isReport);
   const pitem = fm => h('div', { class: 'card fitem' },
     h('span', { class: 'fic' }, icon('save')),
     h('div', { class: 'grow tap', onclick: () => go(`#/t/${t.id}/form/${fm.id}`) },
       h('div', { class: 'ttl' }, fm.name),
-      h('div', { class: 'sub' }, `${(PAGES[fm.page] || PAGES.A4P)[2]} · ${fm.items.length} elemente`)),
+      h('div', { class: 'sub' }, `${(PAGES[fm.page] || PAGES.A4P)[2]} · ${itemCount(fm)} elemente`)),
     h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': 'Meniu machetă',
       onclick: () => sheet(fm.name, [
@@ -72,7 +73,7 @@ export function formsSection(t, redraw) {
     const name = await promptBox('Numele machetei', uniqueName('Fișă', prints.map(x => x.name)), { okLabel: 'Creează' });
     if (!name) return;
     const fm = typeof it.value === 'object' ? printFromScreen(it.value, t, name) : newPrintForm(name, t, it.value);
-    t.forms = [...(t.forms || []), fm];
+    t.forms = [...(t.forms || []), migrateForm(fm)];
     await db.saveTabel(t);
     go(`#/t/${t.id}/form/${fm.id}`);
   };
@@ -99,7 +100,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   if (!t) return notFound(ctx, el);
   const orig = (t.forms || []).find(x => x.id === formId);
   if (!orig) return notFound(ctx, el);
-  const isPrint = orig.kind === 'print';
+  const isPrint = isReport(orig);
   const fm = isPrint ? normPrint(structuredClone(orig)) : normForm(structuredClone(orig));
   if (isPrint) await loadSubs(t, cache); // previzualizarea: subtabelele
   fm.items = effectiveItems(fm, t); // câmpurile adăugate între timp apar la final
@@ -357,7 +358,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     fm.known = t.fields.map(f => f.id);
     const i = t.forms.findIndex(x => x.id === fm.id);
     if (i < 0) return toast('Formularul a fost șters între timp', 'err');
-    t.forms[i] = fm;
+    t.forms[i] = migrateForm(fm); // pe disc: elementele în secțiuni
     await db.saveTabel(t);
     done = true;
     toast('Formular salvat');

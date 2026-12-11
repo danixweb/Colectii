@@ -697,3 +697,13 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .chart-table th, .chart-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
 .chart-table th:first-child { text-align: left; white-space: normal; }
 .chart-table thead th { color: var(--muted); font-weight: 600; }
+
+/* ---- Cardul tabelului: formularele, rapoartele și graficele lui, ca un rând de carduri mici */
+.tsubs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tsub {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 4px 10px 4px 8px;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+}
+.tsub:active { background: var(--surface3); }
+.tsub svg.i { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.tsub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

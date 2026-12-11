@@ -3,9 +3,11 @@ import * as db from './db.js';
 import { h, icon, toast, confirmBox, promptBox, sheet, fab, emptyState, listItem, alertBox } from './ui.js';
 import { collectionSettings, tableSettings, cardStyle, cardTotalsEl } from './settings.js';
 import { start, go, render as rerender } from './nav.js';
-import { cache, invalidate } from './state.js';
+import { cache, invalidate, viewState } from './state.js';
 import { screenDesign, screenCamp, notFound } from './design.js';
-import { screenLista, screenForm } from './records.js';
+import { screenLista, screenForm, computeRows } from './records.js';
+import { chooseForm } from './formview.js';
+import { migrateForm, isReport } from './sections.js';
 import { screenFormEdit } from './formeditor.js';
 import { screenImport, startCsvImport } from './csv.js';
 import * as files from './files.js';
@@ -138,8 +140,33 @@ async function screenTabele(ctx, el, cid) {
     // totalurile alese în Setările tabelului, sub numărul de înregistrări
     const tot = n ? await cardTotalsEl(t).catch(() => null) : null;
     if (tot) card.querySelector('.grow').append(tot);
+    // formularele, rapoartele și graficele tabelului: carduri mici, deschise dintr-o atingere
+    const subs = tableSubs(t);
+    if (subs) card.querySelector('.grow').append(subs);
   }
   el.append(fab(() => newTable(cid, all, tabs), 'plus', 'Tabel nou'));
+}
+
+// Cardurile mici din cardul unui tabel: formulare (deschid prima înregistrare din listă cu formularul ales),
+// rapoarte (macheta; previzualizarea vine odată cu rapoartele pe secțiuni) și grafice.
+function tableSubs(t) {
+  const forms = (t.forms || []).map(migrateForm);
+  const items = [
+    ...forms.filter(f => !isReport(f)).map(f => ({ ic: 'form', kind: 'Formular', name: f.name, run: () => openWithForm(t, f) })),
+    ...forms.filter(isReport).map(f => ({ ic: 'report', kind: 'Raport', name: f.name, run: () => go(`#/t/${t.id}/form/${f.id}`) })),
+    ...(t.charts || []).map(c => ({ ic: 'chart', kind: 'Grafic', name: c.name, run: () => go(`#/t/${t.id}/grafic/${c.id}`) })),
+  ];
+  if (!items.length) return null;
+  return h('div', { class: 'tsubs' }, items.map(x => h('button', {
+    type: 'button', class: 'tsub', title: `${x.kind}: ${x.name}`, 'aria-label': `${x.kind}: ${x.name}`,
+    onclick: e => { e.stopPropagation(); x.run(); },
+  }, icon(x.ic), h('span', {}, x.name))));
+}
+async function openWithForm(t, f) {
+  chooseForm(t.id, f.id);
+  const recs = await db.listInreg(t.id);
+  const first = recs.length ? computeRows(t, recs, viewState(t.id))[0] : null;
+  go(first ? `#/t/${t.id}/r/${first.id}` : `#/t/${t.id}/r/new`);
 }
 
 // Tabel nou: gol (se deschide designul) sau dintr-un șablon (predefinit ori din șabloanele mele).

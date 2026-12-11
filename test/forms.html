@@ -87,8 +87,9 @@ try {
   d.querySelector('.savebar button').click(); await wait(800);
   let T = await db.getTabel('T');
   const sf = T.forms[0];
-  const ob = sf.items.find(i => i.fid === 'b');
-  ok(ob.x === 6 && ob.labelPos === 'left' && sf.items.some(i => i.kind === 'text' && i.text === 'Date personale') && sf.known.length === 4, 'salvare: macheta păstrată în tabel');
+  const items = sf.sections?.detail?.items || [];
+  const ob = items.find(i => i.fid === 'b');
+  ok(!sf.items && ob.x === 6 && ob.labelPos === 'left' && items.some(i => i.kind === 'text' && i.text === 'Date personale') && sf.known.length === 4, 'salvare: macheta păstrată în tabel (elementele în secțiunea Detaliu)');
   // ---- completare: formularul implicit
   T.defForm = sf.id; await db.saveTabel(T);
   d = await go('#/t/T/r/r1', '.form');

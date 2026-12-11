@@ -1,4 +1,4 @@
-// Fișa unei înregistrări ca PDF, după o machetă de tipărire (formular kind: 'print').
+// Fișa unei înregistrări ca PDF, după o machetă de tipărire (raport cu sursa „o fișă pe înregistrare”; vechiul kind: 'print').
 // Macheta de tipărire: { page: 'A4P' | 'A4L', margins (mm), cols, rowH (mm), items } – elementele în unități de grilă,
 // ca la ecran: o coloană = lățimea utilă / cols, un rând = rowH mm. Mărimile textului sunt în puncte tipografice.
 // Subformularul (câmp Subtabel) devine un tabel cu înregistrările copil; dacă nu încape, crește în jos și împinge
@@ -29,7 +29,7 @@ export function newPrintForm(name, t, layout = 1) {
   return { id: uid(), name, kind: 'print', page: 'A4P', margins: 12, cols: 12, rowH: 6, snap: true, items: generate(t, layout, 12, t.fields, 0, printH), known: t.fields.map(f => f.id) };
 }
 export function normPrint(fm) {
-  return normForm({ page: 'A4P', margins: 12, rowH: 6, ...fm, kind: 'print' });
+  return normForm({ page: 'A4P', margins: 12, rowH: 6, ...fm, kind: 'report' });
 }
 
 // Macheta de tipărire copiată după o machetă de ecran (proporțiile păstrate; un rând de 24 px ≈ 3,6 mm).

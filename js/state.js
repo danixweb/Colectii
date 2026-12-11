@@ -1,5 +1,6 @@
 // Stare în memorie: tabelul curent cu înregistrările lui, starea listei (căutare, filtre, sortare).
 import * as db from './db.js';
+import { migrateForm } from './sections.js';
 
 export const state = {
   view: {},   // tid -> {q, filters, sort, searchOpen}
@@ -14,6 +15,7 @@ export async function loadTable(tid, force = false) {
     const t = await db.getTabel(tid);
     if (!t) return null;
     t.autoNext = t.autoNext || {};
+    if (Array.isArray(t.forms)) t.forms = t.forms.map(migrateForm); // machetele vechi trec pe secțiuni
     cache.tid = tid;
     cache.table = t;
     cache.records = await db.listInreg(tid);

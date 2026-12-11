@@ -6,6 +6,7 @@ import { cardLayout, totalRows, isCheckbox } from './layout.js';
 import { fmtDate, fmtDateTime, safeFileName, todayISO, nowTime } from './format.js';
 import * as db from './db.js';
 import { relId, relFields, relSources } from './related.js';
+import { isReport } from './sections.js';
 
 const MEDIA = ['photo', 'signature'];
 const dataFields = t => t.fields.filter(f => !MEDIA.includes(f.type));
@@ -451,7 +452,7 @@ export async function exportPdf(t, rows, desc) {
 
 // Fișele înregistrărilor (câte una, de la pagină nouă), după o machetă de tipărire sau așezate automat.
 export async function exportSheets(t, rows) {
-  const prints = (t.forms || []).filter(x => x.kind === 'print');
+  const prints = (t.forms || []).filter(isReport);
   let pf = prints[0] || null;
   if (prints.length > 1) {
     const it = await sheet('Fișe PDF – macheta', prints.map(x => ({ label: x.name, icon: 'save', value: x })));

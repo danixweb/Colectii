@@ -32,7 +32,7 @@ try {
 
   // --- complet
   const full = await S.exportCollection('C1');
-  ok(full.json.format === S.F_FULL && full.json.version === 2 && full.nRec === 4 && full.nFiles === 2, 'export complet: format, înregistrări, fișiere');
+  ok(full.json.format === S.F_FULL && full.json.version === 3 && full.nRec === 4 && full.nFiles === 2, 'export complet: format, înregistrări, fișiere');
   ok(full.json.tabele.find(t => t.id === 'TC').fields[1].lookup.names?.tab === 'Persoane', 'export: sursele primesc numele');
   const { c, idMap, nRec } = await S.createCollection(rt(full.json));
   ok(c.id !== 'C1' && c.name === 'Magazin (2)' || c.name.startsWith('Magazin'), 'colecție nouă cu nume unic: ' + c.name);

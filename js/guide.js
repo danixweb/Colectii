@@ -13,6 +13,7 @@ const SECTIONS = [
     'În colecție, + creează un tabel: gol (alegi tu câmpurile) sau dintr-un șablon (Cheltuieli, Inventar, Contacte, Jurnal ore, Facturi cu linii, Parole, Cărți).',
     'Meniul ⋮ al unui tabel: Design, Setările tabelului (totaluri pe card), duplicare, „Duplică în altă colecție…”, „Mută în altă colecție…”, „Salvează ca șablon…”, ștergere.',
     'Un tabel salvat ca șablon apare la + (Tabel nou) în orice colecție, cu mențiunea „Șablonul meu”.',
+    'În cardul unui tabel apar, ca butoane mici, formularele, rapoartele și graficele lui. Atingi unul ca să-l deschizi: formularul arată prima înregistrare din listă, graficul se deschide pe tot ecranul.',
   ]],
   ['Câmpuri (Design)', 'design', [
     'În Design, + adaugă un câmp, iar atingerea unui câmp îl deschide. Ordinea se schimbă trăgând de mânerul din stânga.',

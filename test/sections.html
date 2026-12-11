@@ -1,0 +1,98 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test secțiuni</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R3.1: formularele și rapoartele pe secțiuni (sections.js): trecerea machetelor vechi fără pierderi
+// (aceeași fișă PDF octet cu octet, același formular pe ecran), ordinea secțiunilor, fișierele vechi (versiunea 2)
+// și noi (versiunea 3). Plus: în ecranul colecției, cardul tabelului are carduri mici pentru formulare, rapoarte, grafice.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const S = await import('../js/sections.js');
+  const FV = await import('../js/formview.js');
+  const SP = await import('../js/sheetpdf.js');
+  const SR = await import('../js/serialize.js');
+  const F = o => Fm.normField(o);
+  const fields = [F({ id: 'n', name: 'Nume', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' }), F({ id: 'o', name: 'Note', type: 'textarea' })];
+  const t = Fm.normTable({ id: 'T', colectieId: 'C', name: 'Cheltuieli', fields });
+  // machetele de dinainte (versiunea 2): elementele direct în machetă, tipărirea cu kind 'print'
+  const oldScreen = { id: 'F1', name: 'Fișa mea', kind: 'screen', cols: 12, rowH: 24, snap: true, known: ['n', 's', 'o'], items: FV.generate(t, 2, 12) };
+  oldScreen.items.push(FV.newItem('text', { text: 'Note de subsol', y: 20, h: 2 }));
+  const oldPrint = { id: 'P1', name: 'Fișă PDF', kind: 'print', page: 'A4L', margins: 15, cols: 12, rowH: 6, snap: true, known: ['n', 's', 'o'], items: FV.generate(t, 1, 12, t.fields, 0, SP.printH) };
+
+  // ---- trecerea pe secțiuni
+  const ms = S.migrateForm(structuredClone(oldScreen));
+  ok(!('items' in ms) && ms.kind === 'screen' && ms.view === 'single' && same(ms.sections.detail.items, oldScreen.items), 'formularul vechi: elementele trec în Detaliu, fără pierderi');
+  ok(ms.sections.header.visible === false && ms.sections.footer.visible === false && !ms.sections.header.items.length, 'Antetul și Subsolul formularului: ascunse și goale (ca în Access, până le pornești)');
+  ok(ms.name === 'Fișa mea' && ms.cols === 12 && ms.rowH === 24 && same(ms.known, oldScreen.known), 'restul proprietăților rămân');
+  const mp = S.migrateForm(structuredClone(oldPrint));
+  ok(mp.kind === 'report' && mp.source.kind === 'record' && mp.sections.detail.forceNew === 'before' && mp.page === 'A4L' && mp.margins === 15 && same(mp.sections.detail.items, oldPrint.items), 'macheta de tipărire veche → raport „o fișă pe înregistrare”, cu pagină nouă înaintea fiecărei fișe');
+  ok(same(S.migrateForm(structuredClone(ms)), ms) && same(S.migrateForm(structuredClone(mp)), mp), 'trecerea e idempotentă (a doua oară nu schimbă nimic)');
+  const sec = ms.sections.detail;
+  ok(sec.visible && sec.h === null && sec.canGrow && !sec.canShrink && !sec.keepTogether && !sec.repeat && sec.bg === '' && sec.altBg === '', 'proprietățile implicite ale secțiunii');
+  // în memorie: items = Detaliul (același tablou); o modificare a editorului ajunge în Detaliu la salvare
+  const nf = FV.normForm(structuredClone(ms));
+  ok(nf.items === nf.sections.detail.items && nf.items.length === oldScreen.items.length, 'în memorie, items este chiar tabloul Detaliului');
+  nf.items = nf.items.slice(0, 2);
+  ok(S.migrateForm(nf).sections.detail.items.length === 2, 'elementele modificate în editor se scriu înapoi în Detaliu');
+  ok(S.itemCount(ms) === oldScreen.items.length && S.itemCount(oldPrint) === oldPrint.items.length, 'numărul elementelor (formă veche sau nouă)');
+  // ordinea secțiunilor unui raport, cu două niveluri de grupare
+  const rep = S.migrateForm({ kind: 'report', sections: {}, groups: [{ fid: 'n', header: {}, footer: {} }, { fid: 's', header: {} }] });
+  ok(S.sectionList(rep).map(x => x.key).join() === 'reportHeader,pageHeader,gh0,gh1,detail,gf0,pageFooter,reportFooter', 'ordinea secțiunilor raportului: ' + S.sectionList(rep).map(x => x.key).join());
+  ok(rep.source.kind === 'table' && rep.pageHF === 'all' && rep.groups[1].footer === null && rep.groups[0].keepTogether === 'none', 'raportul nou: sursa tot tabelul, antet / subsol pagină pe toate paginile');
+
+  // ---- aceeași fișă PDF, octet cu octet; același formular pe ecran
+  const rec = { id: 'r1', data: { n: 'Chirie', s: 1500, o: 'Plătită la 5 ale lunii.\nCu chitanță.' } };
+  const a = await SP.renderSheets(t, [rec], structuredClone(oldPrint));
+  const b = await SP.renderSheets(t, [rec], mp);
+  const eq = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
+  ok(a.pages.length === b.pages.length && a.pages.every((p, i) => eq(p.bytes, b.pages[i].bytes)) && a.landscape === b.landscape, `fișa PDF identică octet cu octet (${a.pages.length} pagină, ${a.pages[0].bytes.length} octeți)`);
+  const cells = () => new Map(fields.map(f => [f.id, Object.assign(document.createElement('div'), { textContent: f.name })]));
+  ok(FV.layoutForm(FV.normForm(structuredClone(oldScreen)), t, cells()).outerHTML === FV.layoutForm(FV.normForm(ms), t, cells()).outerHTML, 'formularul de ecran: aceeași așezare');
+
+  // ---- fișiere: versiunea 2 se deschide, se scrie versiunea 3
+  await db.saveColectie({ id: 'C', name: 'Bani', created: 1 });
+  await db.saveColectie({ id: 'C2', name: 'Din fișier', created: 2 });
+  const v2 = { format: SR.F_TABLE, version: 2, saved: '', withData: false, colectie: { name: 'X' }, tabele: [{ id: 'old', name: 'Cheltuieli', order: 0, fields, forms: [oldScreen, oldPrint], defForm: 'F1' }] };
+  const imp = await SR.importTable(structuredClone(v2), 'C2');
+  const it = await db.getTabel(imp.t.id);
+  ok(it.forms.length === 2 && it.forms.every(f => !f.items && f.sections) && it.forms[1].kind === 'report' && same(it.forms[0].sections.detail.items, oldScreen.items), 'fișierul vechi (versiunea 2) se deschide: machetele trec pe secțiuni');
+  const ex = await SR.exportTable(it, { data: false });
+  ok(ex.json.version === 3 && ex.json.tabele[0].forms.every(f => f.sections && !f.items), 'fișierul nou: versiunea 3, machetele pe secțiuni');
+  // tabelul vechi salvat pe telefon (fără normTable): formularul se deschide și se tipărește la fel
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Cheltuieli', order: 0, fields, forms: [oldScreen, oldPrint],
+    charts: [{ id: 'G1', name: 'Sume pe nume', type: 'column', cat: { fid: 'n', by: 'value' }, values: [{ fn: 'sum', fid: 's' }] }] });
+  await db.saveInregMany([{ id: 'r1', tabelId: 'T', created: 1, updated: 1, data: rec.data }, { id: 'r2', tabelId: 'T', created: 2, updated: 2, data: { n: 'Apă', s: 90 } }]);
+
+  // ---- ecranul colecției: cardurile mici ale tabelului
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;top:0;left:0;width:420px;height:800px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/c/C';
+  await until(() => fr.contentDocument?.querySelectorAll('.tsub').length);
+  const d = fr.contentDocument, win = fr.contentWindow;
+  const card = [...d.querySelectorAll('#view .card')].find(c => c.querySelector('.tsub'));
+  const subs = [...card.querySelectorAll('.tsub')].map(b => b.getAttribute('aria-label'));
+  ok(subs.join('|') === 'Formular: Fișa mea|Raport: Fișă PDF|Grafic: Sume pe nume', 'cardul tabelului: formular, raport și grafic: ' + subs.join(' | '));
+  card.querySelector('.tsub[aria-label^="Grafic"]').click();
+  await until(() => win.location.hash === '#/t/T/grafic/G1' && d.querySelector('.chart-box svg'));
+  ok(win.location.hash === '#/t/T/grafic/G1' && d.querySelectorAll('.chart-box svg [data-role="bar"]').length === 2, 'atingerea graficului îl deschide');
+  win.location.hash = '#/c/C';
+  await until(() => d.querySelector('.tsub[aria-label^="Formular"]'));
+  d.querySelector('.tsub[aria-label^="Formular"]').click();
+  await until(() => /#\/t\/T\/r\/r\d$/.test(win.location.hash) && d.querySelector('.form .fgrid'));
+  ok(/#\/t\/T\/r\/r\d$/.test(win.location.hash) && d.querySelector('.form .fgrid') && d.querySelector('#view').textContent.includes('Note de subsol'), 'atingerea formularului deschide prima înregistrare cu acel formular');
+  win.location.hash = '#/c/C';
+  await until(() => d.querySelector('.tsub[aria-label^="Raport"]'));
+  d.querySelector('.tsub[aria-label^="Raport"]').click();
+  await until(() => win.location.hash === '#/t/T/form/P1');
+  ok(win.location.hash === '#/t/T/form/P1', 'atingerea raportului deschide macheta lui');
+  await wait(800);
+  ok(!d.querySelector('#view').textContent.includes('A apărut o eroare'), 'macheta veche se deschide în editor fără erori');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

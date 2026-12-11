@@ -10,6 +10,7 @@ import { h } from './ui.js';
 import { uid } from './format.js';
 import { isChoice } from './fields.js';
 import { pdfSize } from './media.js';
+import { migrateForm, sectionList, isReport } from './sections.js';
 
 export const FINE = 4; // un element se poate așeza pe sfert de celulă (fără „aliniere la grilă”)
 export const REF_W = 360;
@@ -23,12 +24,14 @@ export function newItem(kind, o = {}) {
   return { id: uid(), kind, fid: '', text: '', x: 0, y: 0, w: 12, h: 2, showLabel: true, labelPos: 'top', ls: emptyStyle(), vs: emptyStyle(), border: false, ...o };
 }
 
-// Completează un formular citit (ex. din fișier) cu proprietățile lipsă.
+// Completează un formular citit (ex. din fișier) cu proprietățile lipsă. Machetele vechi trec pe secțiuni (sections.js);
+// `items` = elementele Detaliului (același tablou), pentru editorul și tipărirea de acum.
+const normItem = it => ({ ...newItem(it.kind || 'field'), ...it, ls: { ...emptyStyle(), ...(it.ls || {}) }, vs: { ...emptyStyle(), ...(it.vs || {}) } });
 export function normForm(fm) {
-  return {
-    cols: 12, rowH: 24, snap: true, known: [], kind: 'screen', ...fm,
-    items: (fm.items || []).map(it => ({ ...newItem(it.kind || 'field'), ...it, ls: { ...emptyStyle(), ...(it.ls || {}) }, vs: { ...emptyStyle(), ...(it.vs || {}) } })),
-  };
+  const m = migrateForm({ cols: 12, rowH: 24, snap: true, known: [], kind: 'screen', ...fm });
+  for (const x of sectionList(m)) x.s.items = x.s.items.map(normItem);
+  m.items = m.sections.detail.items;
+  return m;
 }
 
 // Înălțimea potrivită a unui câmp, în rânduri de 24 px.
@@ -85,7 +88,7 @@ export function effectiveItems(fm, t) {
   const placed = new Set(items.map(it => it.fid));
   const known = new Set(fm.known || []);
   const fresh = t.fields.filter(f => !placed.has(f.id) && !known.has(f.id));
-  if (fresh.length) items.push(...generate(t, 1, fm.cols, fresh, bottom(items), fm.kind === 'print' ? printHOf : fieldH));
+  if (fresh.length) items.push(...generate(t, 1, fm.cols, fresh, bottom(items), isReport(fm) ? printHOf : fieldH));
   return items;
 }
 // înălțimile pe hârtie (aceleași ca printH din sheetpdf.js; aici fără import, ca să nu se încarce modulul PDF)
@@ -140,10 +143,10 @@ export function chosenForm(t) {
   let id;
   try { id = localStorage.getItem(choiceKey(t.id)); } catch { id = null; }
   if (id == null) id = t.defForm || '';
-  const fm = id ? (t.forms || []).find(x => x.id === id && x.kind !== 'print') : null;
+  const fm = id ? (t.forms || []).find(x => x.id === id && !isReport(x)) : null;
   return fm ? normForm(fm) : null;
 }
 export function chooseForm(tid, id) {
   try { if (id == null) localStorage.removeItem(choiceKey(tid)); else localStorage.setItem(choiceKey(tid), id); } catch { /* nu contează */ }
 }
-export const screenForms = t => (t.forms || []).filter(x => x.kind !== 'print');
+export const screenForms = t => (t.forms || []).filter(x => !isReport(x));
