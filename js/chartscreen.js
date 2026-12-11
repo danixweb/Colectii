@@ -449,11 +449,11 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
       }
     }
     panel.replaceChildren(...[body].flat().filter(Boolean));
-    navEl.replaceChildren(
+    navEl.replaceChildren(...[
       step > 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { step--; drawPanel(); } }, icon('left'), 'Înapoi') : null,
       h('span', { class: 'grow' }),
       step < STEPS.length - 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { step++; drawPanel(); } }, 'Înainte', icon('right')) : null,
-      h('button', { type: 'button', class: 'btn primary', onclick: save }, icon('check'), 'Salvează'));
+      h('button', { type: 'button', class: 'btn primary', onclick: save }, icon('check'), 'Salvează')].filter(Boolean));
   }
   redraw();
   drawPanel();

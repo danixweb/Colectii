@@ -412,9 +412,10 @@
 
 ## 8. Corecturi și cerințe noi (după terminarea fazelor R0–R11, cerute pe 11.12.2026)
 
-- [ ] C1 **„nullnullnull” în lista valorilor din alt tabel.** Când textul scris în căsuță este exact una dintre valori (ex. „Coros Irina”), sub valoare apare „nullnullnull”.
+- [x] C1 **„nullnullnull” în lista valorilor din alt tabel.** Când textul scris în căsuță este exact una dintre valori (ex. „Coros Irina”), sub valoare apare „nullnullnull”.
   - Cauza: în `inputs.js` (`attachLookup` → `open`), `box.replaceChildren(...)` primește trei `null` (mesajul „Nicio valoare găsită”, „Adaugă …” și „încă N valori”, care nu se aplică), iar DOM-ul le scrie ca text „null”.
   - Corectura: elementele `null` se scot înainte (`.filter(Boolean)`). Se verifică și celelalte apeluri `replaceChildren` / `append` cu valori opționale. Test: valoarea exactă nu mai lasă text în plus.
+  - Făcut (11.12.2026, înainte de R6, la cerere): aceeași greșeală era în încă 4 locuri, corectate și ele: butoanele expertului de grafice (la primul și ultimul pas), un rând din Design (valori din alt tabel), alegerea doar de citit (afișa „Roșunull”) și lista perechilor de legături (la 3 perechi). Test: `test/lookup-list.html`.
 - [ ] C2 **Coșul de gunoi (înregistrări șterse, de restabilit):**
   - ștergerea mută înregistrarea (cu fișierele ei și rândurile subtabelelor) în coș, nu o șterge definitiv;
   - ecranul „Coș de gunoi” (din meniul colecției și din meniul principal): lista celor șterse, cu tabelul, data ștergerii și un rezumat; căutare; „Restabilește” și „Șterge definitiv”, pe una sau pe mai multe; „Golește coșul”;

@@ -107,7 +107,7 @@ function attachLookup(wrap, inp, lk, changed) {
     const more = found.length - LOOKUP_MAX;
     items = found.slice(0, LOOKUP_MAX);
     active = -1;
-    box.replaceChildren(
+    box.replaceChildren(...[
       ...items.map((v, i) => h('div', {
         class: 'ac-item' + (norm(v) === q ? ' on' : ''), role: 'option',
         onpointerdown: e => e.preventDefault(), // păstrează focusul în căsuță
@@ -121,7 +121,7 @@ function attachLookup(wrap, inp, lk, changed) {
         onclick: async () => { if (await lk.add(raw)) pick(raw); },
       }, icon('plus'), ` Adaugă „${raw}” în ${lk.source.split(' › ').slice(0, -1).join(' › ') || 'tabelul sursă'}`) : null,
       more > 0 ? h('div', { class: 'ac-empty' }, `încă ${more} valori – scrie mai mult pentru a restrânge`) : null,
-    );
+    ].filter(Boolean));
     box.hidden = false;
     inp.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -217,7 +217,7 @@ function listInput(f, value, o) {
   const btn = h('button', { type: 'button', class: 'picker' + (f.choice?.orient === 'v' ? ' vlist' : ''), disabled: !!o.readOnly });
   const draw = () => {
     const txt = isEmpty(val) ? '' : show(f, val);
-    btn.replaceChildren(h('span', { class: 'grow' + (txt ? '' : ' muted') }, (txt && valuePills(f, val)) || txt || 'Alege…'), o.readOnly ? null : icon('down'));
+    btn.replaceChildren(...[h('span', { class: 'grow' + (txt ? '' : ' muted') }, (txt && valuePills(f, val)) || txt || 'Alege…'), o.readOnly ? null : icon('down')].filter(Boolean));
   };
   btn.addEventListener('click', async () => {
     const r = await pickFromList(f, val, multi, o);

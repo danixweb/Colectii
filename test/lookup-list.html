@@ -1,0 +1,36 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test lista valorilor din alt tabel</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test C1: lista de sub căsuța cu valori din alt tabel nu mai arată „null” (ex. „nullnullnull” când textul scris
+// este exact o valoare), iar alegerea doar de citit nu are „null” în locul săgeții.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+try {
+  const { buildInput } = await import('../js/inputs.js');
+  const { normField } = await import('../js/fields.js');
+  const f = normField({ id: 'n', name: 'Nume', type: 'text' });
+  const lk = { values: ['Coros Irina', 'Coros Ion', 'Ana Pop'], combo: true, source: 'Persoane › Nume' };
+  const inp = buildInput(f, '', { lookup: lk });
+  document.body.append(inp.el);
+  const box = inp.el.querySelector('.ac');
+  const i = inp.el.querySelector('input');
+  const type = v => { i.value = v; i.dispatchEvent(new Event('input')); };
+  type('Coros Irina');
+  ok(!box.hidden && box.textContent === 'Coros Irina', 'valoarea exactă: doar „Coros Irina”, fără „null”: ' + JSON.stringify(box.textContent));
+  type('coros');
+  ok(box.querySelectorAll('.ac-item').length === 2 && !box.textContent.includes('null'), 'două potriviri, fără „null”');
+  type('zzz');
+  ok(box.textContent === 'Nicio valoare găsită', 'nicio potrivire: doar mesajul');
+  lk.add = async () => true;
+  type('Coros Irina');
+  ok(box.textContent === 'Coros Irina', 'cu „Adaugă” permis, valoarea exactă nu oferă adăugarea și nu are „null”');
+  type('Popescu');
+  ok(/^ Adaugă „Popescu” în Persoane$/.test(box.textContent), 'valoare nouă: doar „Adaugă …”: ' + JSON.stringify(box.textContent));
+  // alegerea doar de citit (fără săgeată)
+  const fc = normField({ id: 'c', name: 'Culoare', type: 'text', list: { on: true, values: ['Roșu', 'Verde'] } });
+  const ro = buildInput(fc, 'Roșu', { readOnly: true });
+  ok(ro.el.textContent && !ro.el.textContent.includes('null'), 'alegerea doar de citit nu arată „null”: ' + JSON.stringify(ro.el.textContent));
+  // niciun apel DOM cu argumente null rămase în cod: textul „null” nu apare nicăieri în căsuțe
+  ok(!document.body.innerText.includes('null'), 'pagina nu conține textul „null”');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

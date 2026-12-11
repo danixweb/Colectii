@@ -412,7 +412,7 @@ export async function screenCamp(ctx, el, tid, fid) {
         const srcFields = src ? src.fields.filter(x => !['photo', 'signature'].includes(x.type)) : [];
         if (src && !srcFields.some(x => x.id === L.fid)) L.fid = (srcFields.find(x => x.type === 'text') || srcFields[0])?.id || '';
         const srcField = srcFields.find(x => x.id === L.fid);
-        s.append(
+        s.append(...[
           fieldRow('Tabelul', tableSelect(all, src ? L.tid : '', t.colectieId, v => { L.tid = v; L.fid = ''; L.show = []; L.names = null; draw(); }, t.id)),
           src ? fieldRow('Câmpul', srcFields.length
             ? h('select', { onchange: e => { L.fid = e.target.value; draw(); } },
@@ -445,7 +445,7 @@ export async function screenCamp(ctx, el, tid, fid) {
                   swRow('Arată numele lângă valoare', pos, 'listLabel')) : null);
             }))) : null,
           src && srcField && srcFields.length > 1 ? h('p', { class: 'muted small' }, 'Valorile bifate se iau din înregistrarea din „' + src.name + '” cu aceeași valoare. Fără rând ales apar sub câmp, cu text mai mic; cu rând ales se așază în card ca orice câmp (tot mai discret). La partajare, tipărire și PDF le poți alege din „Alege câmpurile…”.') : null,
-          src && srcField ? h('p', { class: 'muted small' }, `Valorile se iau din „${tableLabel(src, t.colectieId, all)} › ${srcField.name}”. Valoarea aleasă se copiază în câmp.`) : null);
+          src && srcField ? h('p', { class: 'muted small' }, `Valorile se iau din „${tableLabel(src, t.colectieId, all)} › ${srcField.name}”. Valoarea aleasă se copiază în câmp.`) : null].filter(Boolean));
       }
       out.push(s);
     }

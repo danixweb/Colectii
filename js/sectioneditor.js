@@ -768,14 +768,14 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       msg.replaceChildren(icon(bad.length ? 'warn' : 'check'), h('span', {}, bad.length ? bad.join(' · ') : 'Legătura e bună'));
     };
     const redrawL = () => {
-      list.replaceChildren(...pairs.map((p, i) => h('div', { class: 'fe-row fe-pair' },
+      list.replaceChildren(...[...pairs.map((p, i) => h('div', { class: 'fe-row fe-pair' },
         h('select', { 'aria-label': `Câmpul din ${t.name}`, onchange: e => { p.m = e.target.value; p.mn = ''; check(); } },
           h('option', { value: '' }, `${t.name}…`), usable(t).map(f => h('option', { value: f.id, selected: f.id === p.m }, f.name))),
         h('span', {}, '='),
         h('select', { 'aria-label': `Câmpul din ${ct.name}`, onchange: e => { p.c = e.target.value; p.cn = ''; check(); } },
           h('option', { value: '' }, `${ct.name}…`), usable(ct).map(f => h('option', { value: f.id, selected: f.id === p.c }, f.name))),
         pairs.length > 1 ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Scoate perechea', onclick: () => { pairs.splice(i, 1); redrawL(); } }, icon('x')) : null)),
-      pairs.length < MAX_PAIRS ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { pairs.push({ m: '', c: '' }); redrawL(); } }, icon('plus'), 'Încă o pereche') : null);
+      pairs.length < MAX_PAIRS ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { pairs.push({ m: '', c: '' }); redrawL(); } }, icon('plus'), 'Încă o pereche') : null].filter(Boolean));
       check();
     };
     redrawL();
