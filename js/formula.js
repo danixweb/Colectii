@@ -29,7 +29,10 @@ export const isoToDays = iso => {
 const ymd = days => { const d = new Date(Math.floor(days) * 864e5); return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()]; };
 export const daysToIso = days => { const [y, m, d] = ymd(days); return `${y}-${pad(m)}-${pad(d)}`; };
 const fromYmd = (y, m, d) => Date.UTC(y, m - 1, d) / 864e5;
-const todayDays = () => { const n = new Date(); return fromYmd(n.getFullYear(), n.getMonth() + 1, n.getDate()); };
+// Momentul „acum”: de obicei ceasul; în rapoarte, ora tipăririi (aceeași pe toate paginile), dată prin context.
+let NOW_AT = null;
+const nowDate = () => NOW_AT || new Date();
+const todayDays = () => { const n = nowDate(); return fromYmd(n.getFullYear(), n.getMonth() + 1, n.getDate()); };
 
 const LUNI = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
 const ZILE = ['luni', 'marți', 'miercuri', 'joi', 'vineri', 'sâmbătă', 'duminică'];
@@ -102,13 +105,16 @@ def('SUM', 'Matematice', 'SUM(a; b; …)', 'Suma valorilor (cele goale contează
 def('AVERAGE', 'Matematice', 'AVERAGE(a; b; …)', 'Media valorilor completate', 'AVERAGE([Nota 1]; [Nota 2]; [Nota 3])', (...a) => { const n = nums(a); return n.length ? n.reduce((s, x) => s + x, 0) / n.length : null; }, { min: 1 });
 def('MIN', 'Matematice', 'MIN(a; b; …)', 'Cea mai mică valoare', 'MIN([Ofertă 1]; [Ofertă 2])', (...a) => { const n = nums(a); return n.length ? Math.min(...n) : null; }, { min: 1 });
 def('MAX', 'Matematice', 'MAX(a; b; …)', 'Cea mai mare valoare', 'MAX(0; [Sold])', (...a) => { const n = nums(a); return n.length ? Math.max(...n) : null; }, { min: 1 });
+def('COUNT', 'Matematice', 'COUNT(a; b; …)', 'Câte valori sunt completate. În subsolul unui raport / formular: COUNT([Câmp]) sau COUNT(*) numără înregistrările', 'COUNT([Telefon]; [Email])', (...a) => a.flat().filter(x => !isEmptyV(x)).length, { min: 1 });
+def('AVG', 'Matematice', 'AVG(a; b; …)', 'Media (la fel ca AVERAGE)', 'AVG([Nota 1]; [Nota 2])', (...a) => F.AVERAGE.fn(...a), { min: 1 });
 def('PERCENT', 'Matematice', 'PERCENT(număr; procent)', 'Procent dintr-o valoare: număr × procent / 100', 'PERCENT([Preț]; 19)', (x, p) => toNum(x) * toNum(p) / 100, { min: 2, max: 2 });
 def('PI', 'Matematice', 'PI()', 'Numărul π', 'PI() * [Raza] ^ 2', () => Math.PI, { min: 0, max: 0 });
 
 // Date calendaristice
 def('TODAY', 'Date', 'TODAY()', 'Data de azi', 'TODAY() - [Data]', () => new DateV(todayDays()), { min: 0, max: 0 });
-def('NOW', 'Date', 'NOW()', 'Data și ora de acum', 'NOW()', () => { const n = new Date(); return new DateV(todayDays() + (n.getHours() * 60 + n.getMinutes()) / 1440); }, { min: 0, max: 0 });
-def('DATE', 'Date', 'DATE(an; lună; zi)', 'Construiește o dată', 'DATE(YEAR(TODAY()); 12; 25)', (y, m, d) => new DateV(fromYmd(toNum(y), toNum(m), toNum(d))), { min: 3, max: 3 });
+def('NOW', 'Date', 'NOW()', 'Data și ora de acum', 'NOW()', () => { const n = nowDate(); return new DateV(todayDays() + (n.getHours() * 60 + n.getMinutes()) / 1440); }, { min: 0, max: 0 });
+def('DATE', 'Date', 'DATE(an; lună; zi)', 'Construiește o dată; DATE() fără argumente = data de azi (în raport: data tipăririi)', 'DATE(YEAR(TODAY()); 12; 25)', (y, m, d) => (y === undefined ? new DateV(todayDays()) : new DateV(fromYmd(toNum(y), toNum(m), toNum(d)))), { min: 0, max: 3, alt: [0, 3] });
+def('TIME', 'Date', 'TIME()', 'Ora de acum ca text (în raport: ora tipăririi)', '"Tipărit la " & TIME()', () => { const n = nowDate(); return `${pad(n.getHours())}:${pad(n.getMinutes())}`; }, { min: 0, max: 0 });
 def('YEAR', 'Date', 'YEAR(dată)', 'Anul', 'YEAR([Data])', d => { d = toDate(d); return d ? ymd(d.days)[0] : null; }, { min: 1, max: 1 });
 def('MONTH', 'Date', 'MONTH(dată)', 'Luna (1–12)', 'MONTH([Data])', d => { d = toDate(d); return d ? ymd(d.days)[1] : null; }, { min: 1, max: 1 });
 def('DAY', 'Date', 'DAY(dată)', 'Ziua din lună (1–31)', 'DAY([Data])', d => { d = toDate(d); return d ? ymd(d.days)[2] : null; }, { min: 1, max: 1 });
@@ -165,6 +171,62 @@ def('FORMATDATE', 'Date', 'FORMATDATE(dată; "model")', 'Dată ca text. Model: Z
   return toStr(f).replace(/AAAA|AA|LLLL|LL|ZZZZ|ZZ/g, k => map[k]);
 }, { min: 2, max: 2 });
 
+// FORMAT: modele de dată (d, dd, ddd, dddd, m, mm, mmm, mmmm, yy, yyyy, h, hh, nn, ss) sau de număr
+// (0, 0,00, #.##0,00, 0%, cu text înainte / după), plus nume: lei, Monedă, Standard, Fix, Procent, Da/Nu,
+// Dată scurtă, Dată lungă, Oră scurtă.
+const NAMED = {
+  'lei': '#.##0,00 lei', 'moneda': '#.##0,00 lei', 'currency': '#.##0,00 lei', 'standard': '#.##0,00', 'fix': '0,00', 'fixed': '0,00',
+  'procent': '0,00%', 'percent': '0,00%', 'data scurta': 'dd.mm.yyyy', 'short date': 'dd.mm.yyyy',
+  'data lunga': 'd mmmm yyyy', 'long date': 'd mmmm yyyy', 'ora scurta': 'hh:nn', 'short time': 'hh:nn',
+};
+const LUNI3 = LUNI.map(x => x.slice(0, 3)), ZILE3 = ZILE.map(x => x.slice(0, 3));
+function formatValue(v, f) {
+  if (isEmptyV(v)) return '';
+  const key = norm(f).trim();
+  if (key === 'da/nu' || key === 'yes/no') return toBool(v) ? 'Da' : 'Nu';
+  if (NAMED[key]) f = NAMED[key];
+  if (!/[#0]/.test(f.replace(/"[^"]*"/g, ''))) {
+    // model de dată / oră
+    let d = isDate(v) ? v : typeof v === 'number' ? new DateV(v) : toDate(v);
+    if (typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v.trim())) { const [hh, mm] = v.trim().split(':').map(Number); d = new DateV((hh * 60 + mm) / 1440); }
+    const [y, m, day] = ymd(d.days), wd = weekday(d.days);
+    const mins = Math.round((d.days - Math.floor(d.days)) * 1440), H = Math.floor(mins / 60) % 24, N = mins % 60;
+    let afterH = false;
+    return f.replace(/"([^"]*)"|yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|nn|ss/gi, (k, lit) => {
+      if (lit !== undefined) return lit;
+      const t = k.toLowerCase();
+      if (t === 'hh' || t === 'h') { afterH = true; return t === 'hh' ? pad(H) : String(H); }
+      if ((t === 'mm' || t === 'm') && afterH) { afterH = false; return t === 'mm' ? pad(N) : String(N); }
+      switch (t) {
+        case 'yyyy': return String(y);
+        case 'yy': return String(y).slice(-2);
+        case 'mmmm': return LUNI[m - 1];
+        case 'mmm': return LUNI3[m - 1];
+        case 'mm': return pad(m);
+        case 'm': return String(m);
+        case 'dddd': return ZILE[wd - 1];
+        case 'ddd': return ZILE3[wd - 1];
+        case 'dd': return pad(day);
+        case 'd': return String(day);
+        case 'nn': afterH = false; return pad(N);
+        case 'ss': return '00';
+      }
+      return k;
+    });
+  }
+  // model de număr: partea numerică [#0.,]+ cu text înainte / după
+  const n = toNum(v);
+  const m = /[#0][#0.,]*/.exec(f);
+  if (!m) return f.replace(/"/g, '');
+  const core = m[0], pre = f.slice(0, m.index).replace(/"/g, ''), post = f.slice(m.index + core.length).replace(/"/g, '');
+  const ci = core.lastIndexOf(','), dec = ci < 0 ? 0 : core.length - ci - 1;
+  const pct = post.trim().startsWith('%');
+  const x = pct ? n * 100 : n;
+  let txt = fmtNum(x, dec);
+  if (!core.includes('.')) txt = txt.replace(/\./g, '');
+  return pre + txt + post;
+}
+
 // Text
 def('CONCAT', 'Text', 'CONCAT(a; b; …)', 'Lipește texte (la fel ca &)', 'CONCAT([Prenume]; " "; [Nume])', (...a) => a.map(toStr).join(''), { min: 1 });
 def('LEN', 'Text', 'LEN(text)', 'Numărul de caractere', 'LEN([Cod])', s => toStr(s).length, { min: 1, max: 1 });
@@ -182,11 +244,13 @@ def('WORD', 'Text', 'WORD(text; n)', 'Cuvântul n (cu minus: numărat de la fina
 def('INITIALS', 'Text', 'INITIALS(text)', 'Inițialele cuvintelor', 'INITIALS([Nume])', s => toStr(s).trim().split(/[\s\-]+/).filter(Boolean).map(w => [...w][0].toLocaleUpperCase('ro') + '.').join(''), { min: 1, max: 1 });
 def('REPT', 'Text', 'REPT(text; n)', 'Repetă textul de n ori', 'REPT("★"; [Stele])', (s, n) => toStr(s).repeat(Math.max(0, Math.min(1000, Math.trunc(toNum(n))))), { min: 2, max: 2 });
 def('TEXT', 'Text', 'TEXT(număr; zecimale)', 'Număr ca text, cu separatori (1.234,50)', 'TEXT([Suma]; 2) & " lei"', (x, d) => fmtNum(toNum(x), d === undefined ? '' : toNum(d)), { min: 1, max: 2 });
+def('FORMAT', 'Text', 'FORMAT(valoare; "model")', 'Valoare ca text după model: "dd.mm.yyyy", "d mmmm yyyy", "hh:nn", "0", "0,00", "#.##0,00", "0%", "lei", "Da/Nu"', 'FORMAT([Suma]; "#.##0,00 lei")', (v, f) => formatValue(v, toStr(f)), { min: 2, max: 2 });
 def('PADLEFT', 'Text', 'PADLEFT(text; lungime; "0")', 'Completează la stânga până la lungimea dată', 'PADLEFT([Nr]; 5; "0")', (s, n, c) => toStr(s).padStart(toNum(n), c === undefined ? '0' : toStr(c) || ' '), { min: 2, max: 3 });
 def('VALUE', 'Text', 'VALUE(text)', 'Transformă textul în număr', 'VALUE(LEFT([Cod]; 3))', s => toNum(s), { min: 1, max: 1 });
 
 // Logice
 def('IF', 'Logice', 'IF(condiție; dacă_da; dacă_nu)', 'Alege o valoare după condiție', 'IF([Suma] > 1000; "mare"; "mică")', (c, a, b) => (toBool(c()) ? a() : b === undefined ? null : b()), { min: 2, max: 3, lazy: true });
+def('IIF', 'Logice', 'IIF(condiție; dacă_da; dacă_nu)', 'La fel ca IF (numele din Access)', 'IIF([Plătit]; "achitat"; "de plată")', (c, a, b) => F.IF.fn(c, a, b), { min: 2, max: 3, lazy: true });
 def('AND', 'Logice', 'AND(a; b; …)', 'Da dacă toate sunt adevărate', 'AND([Plătit]; [Livrat])', (...a) => a.every(toBool), { min: 1 });
 def('OR', 'Logice', 'OR(a; b; …)', 'Da dacă măcar una e adevărată', 'OR([Urgent]; [Suma] > 5000)', (...a) => a.some(toBool), { min: 1 });
 def('NOT', 'Logice', 'NOT(a)', 'Inversează Da/Nu', 'NOT([Plătit])', a => !toBool(a), { min: 1, max: 1 });
@@ -272,6 +336,15 @@ function parse(s) {
       const name = s.slice(i + 1, j).trim();
       if (!name) err('Nume de câmp gol: []');
       i = j + 1;
+      // [Subformular].[Control] (ca în Access): se citește ca „Subformular.Control”
+      if (s[i] === '.' && s[i + 1] === '[') {
+        const j2 = s.indexOf(']', i + 2);
+        if (j2 < 0) err('Lipsește „]” la numele câmpului');
+        const sub = s.slice(i + 2, j2).trim();
+        if (!sub) err('Nume de câmp gol: []');
+        i = j2 + 1;
+        return { k: 'ref', name: name + '.' + sub, p, parts: [name, sub] };
+      }
       return { k: 'ref', name, p };
     }
     if (c === '"' || c === '„' || c === '“' || c === '”') {
@@ -304,6 +377,7 @@ function parse(s) {
       const args = [];
       if (!peek(')')) {
         for (;;) {
+          if (up === 'COUNT' && peek('*')) { const q = i; i++; if (!peek(')')) err('După COUNT(* urmează „)”'); args.push({ k: 'star', p: q }); break; }
           args.push(cmp());
           if (peek(';')) { i++; continue; }
           if (peek(',')) err('Argumentele se despart cu „;”');
@@ -314,6 +388,7 @@ function parse(s) {
       i++;
       if (fn.min != null && args.length < fn.min) err(`${fn.name} are nevoie de cel puțin ${fn.min} ${fn.min === 1 ? 'valoare' : 'valori'}: ${fn.sig}`, p);
       if (fn.max != null && args.length > fn.max) err(`${fn.name} primește cel mult ${fn.max} ${fn.max === 1 ? 'valoare' : 'valori'}: ${fn.sig}`, p);
+      if (fn.alt && !fn.alt.includes(args.length)) err(`${fn.name} se scrie cu ${fn.alt.join(' sau ')} valori: ${fn.sig}`, p);
       return { k: 'fn', fn: up, args, p };
     }
     err(`Caracter neașteptat: „${c}”`);
@@ -354,18 +429,44 @@ function compare(a, b) {
   return Math.sign(toStr(a).localeCompare(toStr(b), 'ro', { sensitivity: 'base', numeric: true }));
 }
 
-function ev(n, ref) {
+// Totaluri pe domeniu (subsolul unui raport / formular, antetul unei grupe): SUM / COUNT / AVG / MIN / MAX
+// cu un singur argument care folosește câmpuri se calculează pe toate înregistrările domeniului.
+export const AGG = new Set(['SUM', 'COUNT', 'AVG', 'AVERAGE', 'MIN', 'MAX']);
+const hasRef = n => !!n && (n.k === 'ref' || n.k === 'star' || hasRef(n.a) || hasRef(n.b) || (n.args || []).some(hasRef));
+function aggregate(fnName, arg, env) {
+  if (arg.k === 'star') return env.rows.length;
+  const vals = [];
+  for (const r of env.rows) {
+    const v = ev(arg, env.rowRef(r), { ...env, rows: null });
+    if (Array.isArray(v)) vals.push(...v.filter(x => !isEmptyV(x))); else if (!isEmptyV(v)) vals.push(v);
+  }
+  if (fnName === 'COUNT') return vals.length;
+  if ((fnName === 'MIN' || fnName === 'MAX') && vals.length && vals.every(isDate)) {
+    const d = vals.map(x => x.days);
+    return new DateV(fnName === 'MIN' ? Math.min(...d) : Math.max(...d));
+  }
+  const ns = vals.map(toNum);
+  if (fnName === 'SUM') return ns.reduce((s, x) => s + x, 0);
+  if (!ns.length) return null;
+  if (fnName === 'MIN') return Math.min(...ns);
+  if (fnName === 'MAX') return Math.max(...ns);
+  return ns.reduce((s, x) => s + x, 0) / ns.length;
+}
+
+function ev(n, ref, env) {
   switch (n.k) {
     case 'lit': return n.v;
-    case 'ref': return ref(n.name);
-    case 'neg': { const v = ev(n.a, ref); return isEmptyV(v) ? null : -toNum(v); }
+    case 'ref': return ref(n.name, n.parts);
+    case 'star': return fail('„*” se folosește doar în COUNT(*), într-un subsol sau antet de grupă');
+    case 'neg': { const v = ev(n.a, ref, env); return isEmptyV(v) ? null : -toNum(v); }
     case 'fn': {
+      if (env?.rows && AGG.has(n.fn) && n.args.length === 1 && hasRef(n.args[0])) return aggregate(n.fn, n.args[0], env);
       const fn = F[n.fn];
-      const args = fn.lazy ? n.args.map(x => () => ev(x, ref)) : n.args.map(x => ev(x, ref));
+      const args = fn.lazy ? n.args.map(x => () => ev(x, ref, env)) : n.args.map(x => ev(x, ref, env));
       return fn.fn(...args);
     }
     case 'op': {
-      const a = ev(n.a, ref), b = ev(n.b, ref);
+      const a = ev(n.a, ref, env), b = ev(n.b, ref, env);
       switch (n.o) {
         case '&': return toStr(a) + toStr(b);
         case '+':
@@ -401,6 +502,15 @@ export const RESULT_TYPES = [['number', 'Număr'], ['text', 'Text'], ['date', 'D
 export function runRaw(src, ref) {
   return ev(parseFormula(src), ref);
 }
+
+// Calcul cu context (expresiile din formulare și rapoarte, expr.js):
+// env = { now: Date (ora tipăririi), rows: înregistrările domeniului, rowRef: r => (nume => valoare) }.
+export function runEnv(ast, ref, env = {}) {
+  const prev = NOW_AT;
+  NOW_AT = env.now || prev;
+  try { return ev(ast, ref, env); } finally { NOW_AT = prev; }
+}
+export { formatValue };
 
 // Rezultatul convertit la tipul ales, în forma păstrată de aplicație:
 // number -> număr, text -> șir, date -> „AAAA-LL-ZZ”, bool -> true/false; gol -> null.

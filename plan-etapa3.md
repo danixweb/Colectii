@@ -176,7 +176,8 @@
 
   > **Făcut (11.12.2026).** `sections.js`: pe disc, elementele stau în secțiuni (versiunea 3 a fișierelor); machetele vechi trec automat la citire (tabel, fișier, copie Drive, șablon). Fosta machetă de tipărire devine raport cu sursa „o fișă pe înregistrare” (pagină nouă înaintea fiecărei fișe). În memorie, `fm.items` rămâne tabloul Detaliului, ca editorul și tipărirea de acum să lucreze neschimbate până la R4. Fișa PDF iese identică, octet cu octet.
   > **Adăugat la cerere:** în ecranul colecției, cardul tabelului are carduri mici pentru formularele, rapoartele și graficele lui, care se deschid dintr-o atingere.
-- [ ] **R3.2 Expresii pentru controalele calculate** (`formula.js`, modul nou `expr.js`).
+- [x] **R3.2 Expresii pentru controalele calculate** (`formula.js`, modul nou `expr.js`).
+  - Făcut (11.12.2026): `evalExpr / exprText / checkExpr / runningSums / EXPR_HELP` în `expr.js`; în `formula.js`: `DATE()`, `TIME()`, `FORMAT`, `IIF`, `COUNT`, `AVG`, `COUNT(*)`, `[A].[B]`, ora tipăririi prin context, totalurile pe domeniu; la eroare caseta arată „#Eroare”. Căutarea câmpurilor după nume e păstrată în memorie (SUM pe 10.000 de înregistrări: ~20 ms). Editorul de formule are categoria „Raport / formular” (cu `opts.report`), folosită de editorul de controale din R4.
   - Context: înregistrarea curentă, `[Page]`, `[Pages]`, data și ora tipăririi, domeniul (formular, grupă, raport).
   - Funcții noi sau extinse:
     - `DATE()` fără argumente;

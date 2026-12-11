@@ -4,6 +4,7 @@
 import { h, icon } from './ui.js';
 import { TYPES, getVal, show, checkFormula, ftype, isEmpty, formulaRaw, subTable } from './fields.js';
 import { FUNCTIONS, CATEGORIES, RESULT_TYPES, EXAMPLES, guessType } from './formula.js';
+import { EXPR_HELP } from './expr.js';
 
 const MEDIA = ['photo', 'signature', 'password'];
 const KIND = {
@@ -15,7 +16,9 @@ const KIND = {
 
 // t: tabelul; fd: câmpul editat (ciornă); records: înregistrările (pentru previzualizare);
 // onType: apelat când se schimbă tipul rezultatului (Design își redesenează opțiunile de afișare).
-export function formulaEditor(t, fd, records, onType) {
+// opts.report: editorul unui control calculat din formular / raport (apare categoria „Raport / formular”).
+export const REPORT_CAT = 'Raport / formular';
+export function formulaEditor(t, fd, records, onType, opts = {}) {
   if (!fd.fres) fd.fres = 'number';
   const tt = () => ({ ...t, fields: t.fields.some(x => x.id === fd.id) ? t.fields.map(x => (x.id === fd.id ? fd : x)) : [...t.fields, fd] });
   const others = t.fields.filter(x => x.id !== fd.id && !MEDIA.includes(x.type));
@@ -90,7 +93,7 @@ export function formulaEditor(t, fd, records, onType) {
   }
 
   // ---- panouri: câmpuri, funcții pe categorii, operatori, exemple
-  const tabs = ['Câmpuri', ...CATEGORIES, 'Operatori', 'Exemple'];
+  const tabs = ['Câmpuri', ...(opts.report ? [REPORT_CAT] : []), ...CATEGORIES, 'Operatori', 'Exemple'];
   let cur = 'Câmpuri';
   const tabBar = h('div', { class: 'fx-tabs', role: 'tablist' });
   const panel = h('div', { class: 'fx-panel' });
@@ -146,6 +149,11 @@ export function formulaEditor(t, fd, records, onType) {
       return list.length
         ? [h('p', { class: 'muted small' }, 'Atinge un exemplu ca să înlocuiască formula. Sunt folosite câmpurile tale potrivite; le poți schimba apoi.'), ...list]
         : [h('p', { class: 'muted small' }, 'Adaugă întâi câmpuri (numere, date, text) ca să apară exemple potrivite.')];
+    }
+    if (cur === REPORT_CAT) {
+      return [h('p', { class: 'muted small' }, 'În formulare și rapoarte, o casetă calculată începe cu „=”. Totalurile din subsol se fac pe înregistrările grupei sau ale raportului.'),
+        ...EXPR_HELP.map(x => h('button', { type: 'button', class: 'fx-fn', onclick: () => insert(x.ins, x.back || 0) },
+          h('b', {}, x.sig), h('span', {}, x.desc), h('code', {}, x.ex)))];
     }
     const fns = Object.values(FUNCTIONS).filter(f => f.cat === cur);
     return fns.map(fn => h('button', {

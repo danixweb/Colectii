@@ -359,8 +359,25 @@ export function getVal(t, rec, f, depth = 0) {
 export const formulaRaw = (t, rec, f) => runRaw(f.formula, name => formulaRef(t, rec, f, name, 0));
 
 // Valoarea unui câmp folosit într-o formulă: numere, text, Da/Nu, date (DateV), ora ca număr de ore.
+// t.fields -> Map(nume din formulă -> câmp | null); se reface dacă s-a schimbat numărul câmpurilor,
+// iar un câmp găsit se verifică (poate fi redenumit pe loc în Design).
+const BYNAME = new WeakMap();
+const nameCache = (W, t) => {
+  let m = W.get(t.fields);
+  if (!m || m.len !== t.fields.length) { W.set(t.fields, m = new Map()); m.len = t.fields.length; }
+  return m;
+};
+const fieldByName = (t, name) => {
+  const m = nameCache(BYNAME, t);
+  let c = m.get(name);
+  if (!c || (c.g && c.g.name !== c.n)) {
+    const g = t.fields.find(x => norm(x.name) === norm(name)) || null;
+    m.set(name, c = { g, n: g?.name });
+  }
+  return c.g;
+};
 function formulaRef(t, rec, f, name, depth) {
-  const g = t.fields.find(x => norm(x.name) === norm(name));
+  const g = fieldByName(t, name);
   if (!g) {
     // [Subtabel.Câmp]: valorile câmpului din înregistrările subtabelului (ex. SUM([Linii.Total]))
     const sr = subRef(t, name);
@@ -384,6 +401,10 @@ function formulaRef(t, rec, f, name, depth) {
   if (T === 'time') { const [h, m] = String(v).split(':').map(Number); return h + m / 60; }
   return v;
 }
+
+// Pentru expresiile din formulare și rapoarte (expr.js): există câmpul (sau „Subtabel.Câmp”)? și valoarea lui.
+export const hasField = (t, name) => !!fieldByName(t, name) || !!subRef(t, name);
+export const exprFieldRef = (t, rec, name) => formulaRef(t, rec, { id: null }, name, 0);
 
 // Verifică o formulă: sintaxa și numele câmpurilor. Întoarce null sau { message, pos }.
 export function checkFormula(t, f, src) {

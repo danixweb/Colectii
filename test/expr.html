@@ -1,0 +1,135 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test expresii</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R3.2: expresiile controalelor calculate (expr.js) și funcțiile noi din formula.js:
+// [Page] / [Pages], data și ora tipăririi, FORMAT, IIF, totaluri pe domeniu (SUM / COUNT(*) / AVG / MIN / MAX),
+// [Subformular].[Control], alte controale, totalul cumulat, verificarea în editor; câmpurile calculate merg ca înainte.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const eq = (a, b, m) => ok(a === b, m + (a === b ? '' : ` (am primit ${JSON.stringify(a)}, așteptam ${JSON.stringify(b)})`));
+try {
+  const Fm = await import('../js/fields.js');
+  const X = await import('../js/expr.js');
+  const FX = await import('../js/formula.js');
+  const F = o => Fm.normField(o);
+  const t = Fm.normTable({ id: 'T', colectieId: 'C', name: 'Cheltuieli', fields: [
+    F({ id: 'n', name: 'Nume', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' }),
+    F({ id: 'd', name: 'Data', type: 'date' }), F({ id: 'p', name: 'Plătit', type: 'bool' }),
+    F({ id: 'f', name: 'Cu TVA', type: 'formula', formula: 'ROUND([Sumă] * 1,19; 2)', fres: 'number' }),
+  ] });
+  const R = (id, n, s, d, p) => ({ id, data: { n, s, d, p } });
+  const rows = [R('a', 'Pâine', 10, '2026-03-02', true), R('b', 'Lapte', 7.5, '2026-01-15', false), R('c', 'Ouă', null, '2026-05-20', true), R('d', 'Cafea', 32.5, '2026-02-01', false)];
+  const now = new Date(2026, 11, 11, 9, 5);
+  const ctx = { t, rec: rows[0], rows: null, page: 3, pages: 7, now };
+  const v = (src, c = ctx) => X.evalExpr(src, c);
+  const txt = (src, c = ctx, f) => X.exprText(src, c, f).text;
+
+  // ---- context
+  ok(X.isExpr('=1+1') && X.isExpr('  = [A]') && !X.isExpr('Text') && !X.isExpr(null), 'isExpr: „=” la început');
+  eq(txt('="Pagina " & [Page] & " din " & [Pages]'), 'Pagina 3 din 7', 'Pagina x din y');
+  eq(txt('=[Pagina] & "/" & [Pagini]'), '3/7', 'și în română: [Pagina], [Pagini]');
+  eq(txt('=[Nume]'), 'Pâine', 'câmpul înregistrării curente');
+  eq(v('=[Cu TVA]'), 11.9, 'câmp calculat din înregistrare');
+  eq(txt('=FORMAT(DATE(); "dd.mm.yyyy")'), '11.12.2026', 'DATE() fără argumente = data tipăririi');
+  eq(txt('=TIME()'), '09:05', 'TIME() = ora tipăririi');
+  eq(txt('=FORMAT(NOW(); "dd.mm.yyyy hh:nn")'), '11.12.2026 09:05', 'NOW() cu ora tipăririi');
+  eq(txt('=DATE(2026; 1; 2)'), '02.01.2026', 'DATE(an; lună; zi) merge ca înainte');
+  let bad = null; try { FX.parseFormula('DATE(2026; 1)'); } catch (e) { bad = e.message; }
+  ok(bad && bad.includes('0 sau 3'), 'DATE cu 2 valori: mesaj clar — ' + bad);
+
+  // ---- FORMAT
+  eq(FX.formatValue(1234.5, '#.##0,00'), '1.234,50', 'FORMAT #.##0,00');
+  eq(FX.formatValue(1234.5, '0,00'), '1234,50', 'FORMAT 0,00 (fără separator de mii)');
+  eq(FX.formatValue(1234.567, '0'), '1235', 'FORMAT 0');
+  eq(FX.formatValue(1234.5, 'lei'), '1.234,50 lei', 'FORMAT lei');
+  eq(FX.formatValue(0.256, '0,0%'), '25,6%', 'FORMAT procent');
+  eq(FX.formatValue(12, '"Nr. "0'), 'Nr. 12', 'FORMAT cu text înainte');
+  eq(txt('=FORMAT([Data]; "d mmmm yyyy")'), '2 martie 2026', 'FORMAT dată lungă');
+  eq(txt('=FORMAT([Data]; "dddd, dd.mm.yy")'), 'luni, 02.03.26', 'FORMAT cu ziua în litere');
+  eq(txt('=FORMAT([Plătit]; "Da/Nu")'), 'Da', 'FORMAT Da/Nu');
+  eq(txt('=FORMAT([Data]; "Dată scurtă")'), '02.03.2026', 'FORMAT „Dată scurtă”');
+
+  // ---- IIF, COUNT, AVG pe valori
+  eq(txt('=IIF([Plătit]; "achitat"; "de plată")'), 'achitat', 'IIF = IF');
+  eq(v('=COUNT([Nume]; ""; [Sumă])'), 2, 'COUNT pe valori (fără domeniu)');
+  eq(v('=AVG(2; 4)'), 3, 'AVG = AVERAGE');
+  eq(v('=SUM([Sumă]; 5)'), 15, 'SUM pe valori, ca înainte, când nu e domeniu');
+
+  // ---- totaluri pe domeniu (subsol)
+  const foot = { t, rows, page: 1, pages: 1, now };
+  eq(v('=SUM([Sumă])', foot), 50, 'SUM([Sumă]) pe domeniu (cele goale contează 0)');
+  eq(v('=COUNT(*)', foot), 4, 'COUNT(*) = numărul înregistrărilor');
+  eq(v('=COUNT([Sumă])', foot), 3, 'COUNT([Sumă]) = cele completate');
+  eq(Math.round(v('=AVG([Sumă])', foot) * 1000) / 1000, 16.667, 'AVG([Sumă]) pe cele completate');
+  eq(v('=MIN([Sumă])', foot), 7.5, 'MIN pe domeniu');
+  eq(v('=MAX([Sumă])', foot), 32.5, 'MAX pe domeniu');
+  eq(txt('=MIN([Data])', foot), '15.01.2026', 'MIN pe date rămâne dată');
+  eq(v('=SUM([Sumă] * 2)', foot), 100, 'SUM pe o expresie calculată pe fiecare înregistrare');
+  eq(v('=SUM(IIF([Plătit]; [Sumă]; 0))', foot), 10, 'SUM condiționat (doar cele plătite)');
+  eq(Math.round(v('=SUM([Cu TVA])', foot) * 100) / 100, 59.51, 'SUM pe câmp calculat');
+  eq(txt('=COUNT(*) & " înregistrări, total " & FORMAT(SUM([Sumă]); "lei")', foot), '4 înregistrări, total 50,00 lei', 'total în text');
+  eq(v('=ROUND(SUM([Sumă]) / COUNT(*); 2)', foot), 12.5, 'mai multe totaluri în aceeași expresie');
+  eq(txt('=[Nume]', foot), 'Pâine', 'în antet / subsol, [Câmp] = prima înregistrare a domeniului');
+  eq(v('=SUM([Sumă])', { t, rows: [], now }), 0, 'domeniu gol: SUM = 0');
+  eq(v('=AVG([Sumă])', { t, rows: [], now }), null, 'domeniu gol: AVG gol');
+  bad = X.exprText('=COUNT(*)', ctx).text; eq(bad, '#Eroare', 'COUNT(*) fără domeniu: #Eroare');
+
+  // ---- alte controale, subformulare
+  const c2 = { ...ctx, controls: { Total: 120 }, subs: { Linii: { Total: 45.5, Nr: 3 } } };
+  eq(v('=[Total] * 0,19', c2), 22.8, '[Control] = altă casetă din machetă');
+  eq(v('=[Linii].[Total]', c2), 45.5, '[Subformular].[Control]');
+  eq(txt('=[linii].[nr] & " linii"', c2), '3 linii', 'fără majuscule / diacritice la nume');
+  eq(X.exprText('=[Nimic]', ctx).text, '#Eroare', 'nume necunoscut: #Eroare');
+  ok(/Necunoscut/.test(X.exprText('=[Nimic]', ctx).error), 'cu mesajul erorii');
+
+  // ---- verificare în editor
+  ok(X.checkExpr(t, '="Pagina " & [Page] & " din " & [Pages]') === null, 'check: Page / Pages sunt cunoscute');
+  ok(X.checkExpr(t, '=SUM([Sumă])') === null, 'check: câmpuri');
+  const e1 = X.checkExpr(t, '=[Sumă] + [Necunoscut]');
+  ok(e1 && e1.message.includes('[Necunoscut]') && e1.pos === 10, 'check: nume necunoscut, cu poziția');
+  ok(X.checkExpr(t, '=[Total]', { controls: ['Total'] }) === null, 'check: alte controale');
+  ok(X.checkExpr(t, '=[Linii].[Total]', { subs: { Linii: ['Total'] } }) === null, 'check: [Subformular].[Control]');
+  const e2 = X.checkExpr(t, '=[Linii].[Nimic]', { subs: { Linii: ['Total'] } });
+  ok(e2 && e2.message === 'Necunoscut: [Linii].[Nimic]', 'check: control lipsă din subformular');
+  const e3 = X.checkExpr(t, '=ROUND([Sumă]; ');
+  ok(e3 && e3.pos != null && e3.pos >= 1, 'check: eroare de sintaxă cu poziția în textul cu „=”');
+  ok(X.checkExpr(t, '=COUNT(*)') === null && X.checkExpr(t, '=COUNT(* + 1)') !== null, 'check: COUNT(*)');
+
+  // ---- total cumulat
+  const run = X.runningSums();
+  const g = [['A', 10], ['A', 5], ['B', 7], ['B', null], ['C', 1]];
+  eq(g.map(([k, x]) => run('rs', x, 'group', k)).join(','), '10,15,7,7,1', 'total cumulat pe grupă');
+  const run2 = X.runningSums();
+  eq(g.map(([k, x]) => run2('rs', x, 'all', k)).join(','), '10,15,22,22,23', 'total cumulat pe tot raportul');
+  eq(X.runningSums()('x', 4, 'none'), 4, 'fără total cumulat: valoarea însăși');
+
+  // ---- câmpurile calculate merg ca înainte
+  eq(Fm.getVal(t, rows[3], t.fields[4]), 38.68, 'câmp calculat: neschimbat');
+  ok(Fm.checkFormula(t, t.fields[4], '[Page] + 1') !== null, 'în câmpurile calculate [Page] nu există (doar în rapoarte)');
+  ok(Fm.checkFormula(t, t.fields[4], 'IIF([Plătit]; 1; 0) + COUNT([Nume])') === null, 'IIF, COUNT merg și în câmpurile calculate');
+  eq(FX.runRaw('FORMAT(1234,5; "#.##0,00")', () => null), '1.234,50', 'FORMAT în câmpurile calculate');
+
+  // ---- editorul are categoria „Raport / formular” doar pentru controale
+  const FE = await import('../js/formulaeditor.js');
+  const fd = { id: 'x', name: 'x', type: 'formula', formula: '' };
+  const ed1 = FE.formulaEditor(t, fd, [], null);
+  const ed2 = FE.formulaEditor(t, fd, [], null, { report: true });
+  const tabs = el => [...el.querySelectorAll('.fx-tab')].map(b => b.textContent);
+  ok(!tabs(ed1).includes('Raport / formular') && tabs(ed2).includes('Raport / formular'), 'editor: categoria apare doar cu opts.report');
+  document.body.append(ed2);
+  [...ed2.querySelectorAll('.fx-tab')].find(b => b.textContent === 'Raport / formular').click();
+  const btn = [...ed2.querySelectorAll('.fx-fn')].find(b => b.textContent.includes('[Subformular].[Control]'));
+  ok(btn && ed2.textContent.includes('="Pagina " & [Page] & " din " & [Pages]'), 'editor: exemplele din categorie');
+  btn.click();
+  const ta = ed2.querySelector('textarea');
+  eq(ta.value + '|' + ta.selectionStart, '[].[]|1', 'editor: inserează [].[] cu cursorul în primul nume');
+  ed2.remove();
+
+  // ---- viteză: 10.000 de înregistrări
+  const many = Array.from({ length: 10000 }, (_, i) => R('m' + i, 'X' + i, i % 100, '2026-01-01', i % 2 === 0));
+  const t0 = performance.now();
+  const sum = v('=SUM(IIF([Plătit]; [Sumă]; 0))', { t, rows: many, now });
+  const ms = performance.now() - t0;
+  ok(sum === 245000 && ms < 400, `SUM pe 10.000 de înregistrări: ${Math.round(ms)} ms`);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
