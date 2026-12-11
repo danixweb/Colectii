@@ -7,6 +7,7 @@ import { valuePills } from './layout.js';
 import { norm } from './format.js';
 import { imageRefs, makeImage, addPending, dropPending, isPending, urlOf } from './media.js';
 import { isEncrypted, ensureUnlocked, decryptValue } from './crypto.js';
+import { openCalc } from './calc.js';
 
 let dlCounter = 0;
 
@@ -66,6 +67,19 @@ function textInput(f, value, o) {
         window.open(href, '_blank');
       },
     }, icon(action[0])));
+  }
+  // C9: calculatorul pornește de la valoarea din căsuță; „Pune în câmp” o înlocuiește cu rezultatul rotunjit
+  if (f.calc && can.calc(f.type) && !o.readOnly) {
+    wrap.append(h('button', {
+      type: 'button', class: 'icon-btn calc-btn', 'aria-label': 'Calculator', title: 'Calculator',
+      onclick: async () => {
+        const cur = parseValue(f, inp.value);
+        const r = await openCalc(f, cur.error ? null : cur.value);
+        if (!r) return;
+        inp.value = numStr(r.value);
+        o.onChange?.();
+      },
+    }, icon('calc')));
   }
   if (f.type === 'barcode' && !o.readOnly) {
     wrap.append(h('button', {

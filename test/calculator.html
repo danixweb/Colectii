@@ -1,0 +1,146 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test calculator</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test C9: calculatorul de lângă câmpurile numerice: calculele (ordinea operațiilor, procentul, parantezele,
+// împărțirea la zero, virgula), rotunjirea la zecimalele câmpului, butonul doar cu proprietatea pornită,
+// „Pune în câmp” / „Renunță” în formular și la editarea din listă, tastatura calculatorului.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  const K = await import('../js/calc.js');
+  const Fm = await import('../js/fields.js');
+  const ev = s => K.evalCalc(s);
+  const is = (s, v) => { const r = ev(s); ok(r.value === v, `${s} = ${r.value ?? r.error}`); };
+  is('2 + 3 × 4', 14);
+  is('(2 + 3) × 4', 20);
+  is('10 − 4 − 3', 3);
+  is('100 ÷ 8 ÷ 5', 2.5);
+  is('125,50 + 3 × 12', 161.5);
+  is('0,1 + 0,2', 0.3);
+  is('200 + 10%', 220);
+  is('200 − 10%', 180);
+  is('200 × 10%', 20);
+  is('10%', 0.1);
+  is('−5 + 2', -3);
+  is('2 × −3', -6);
+  is('((1 + 2) × (3 + 4))', 21);
+  is('7.5 * 2', 15);
+  is('9 / 3 - 1', 2);
+  ok(ev('5 ÷ 0').error === 'Împărțire la zero', 'împărțirea la zero: ' + ev('5 ÷ 0').error);
+  ok(ev('1,2,3').error && ev('2 +').incomplete && ev('(2 + 3').incomplete && ev('2 + 3)').error === 'Prea multe „)”' && ev('2 a').error, 'expresiile greșite sau neterminate dau eroare');
+  ok(ev('').value === null, 'expresia goală: fără valoare');
+  ok(K.liveCalc('125 + 3 × ').value === 128 && K.liveCalc('(2 + 3').value === 5 && K.liveCalc('2 × (3 + ').value === 6, 'rezultatul de până acum, pe o expresie începută');
+  ok(!/eval\s*\(|new Function/.test(await (await fetch('../js/calc.js')).text()), 'fără eval');
+  // rotunjirea
+  const F = o => Fm.normField(o);
+  const fi = F({ id: 'i', name: 'Bucăți', type: 'int' }), fd = F({ id: 'd', name: 'Greutate', type: 'decimal', decimals: '3' }),
+    fa = F({ id: 'a', name: 'Rată', type: 'decimal' }), fc = F({ id: 'c', name: 'Preț', type: 'currency' });
+  ok(K.roundFor(fi, 2.5) === 3 && K.roundFor(fi, -2.5) === -3 && K.roundFor(fi, 7 / 3) === 2, 'Număr întreg: rotunjit la unități');
+  ok(K.roundFor(fc, 1.005) === 1.01 && K.roundFor(fc, 10 / 3) === 3.33, 'Monedă: 2 zecimale (1,005 → 1,01)');
+  ok(K.roundFor(fd, 2 / 3) === 0.667 && K.roundFor(fa, 0.1 + 0.2) === 0.3, 'Număr zecimal: zecimalele alese, iar la „Automat” fără erori de rotunjire');
+  ok(Fm.normField({ type: 'int' }).calc === false && Fm.can.calc('currency') && !Fm.can.calc('text') && !Fm.can.calc('formula'), 'proprietatea: implicit oprită, doar la int / zecimal / monedă');
+
+  // ---- în aplicație
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  await db.saveColectie({ id: 'C', name: 'Magazin', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Produse', order: 0, fields: [
+    F({ id: 'n', name: 'Nume', type: 'text' }),
+    F({ id: 'p', name: 'Preț', type: 'currency', calc: true, listEdit: true, max: 1000 }),
+    F({ id: 'q', name: 'Cantitate', type: 'int', calc: true }),
+    F({ id: 'r', name: 'Reducere', type: 'decimal' }),
+    F({ id: 'k', name: 'Cod', type: 'int', calc: true, readOnly: true }),
+  ] });
+  await db.saveInregMany([{ id: 'a', tabelId: 'T', seq: 1, created: 1, updated: 1, data: { n: 'Cafea', p: 12.5, q: 4, r: 1, k: 7 } }]);
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:800px';
+  document.body.append(fr);
+  let d, w;
+  const open = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(400);
+    d = fr.contentDocument; w = fr.contentWindow;
+  };
+  await open('#/t/T/r/a', '.form .flabel');
+  const row = name => [...d.querySelectorAll('.frow')].find(r => r.querySelector('.flabel')?.textContent.startsWith(name));
+  const calcBtn = name => row(name)?.querySelector('.calc-btn');
+  ok(calcBtn('Preț') && calcBtn('Cantitate') && !calcBtn('Reducere') && !calcBtn('Nume'), 'butonul apare doar la câmpurile cu „Calculator lângă câmp”');
+  ok(!calcBtn('Cod'), 'nu apare la câmpul doar de citit');
+  const b = calcBtn('Preț').getBoundingClientRect();
+  ok(b.width >= 44 && b.height >= 44 && calcBtn('Preț').getAttribute('aria-label') === 'Calculator', `ținta butonului ${b.width} × ${b.height} px`);
+  const sheet = () => d.querySelector('.calc-sheet .modal');
+  const key = k => [...sheet().querySelectorAll('.calc-k')].find(x => (k === '⌫' ? x.getAttribute('aria-label') === 'Șterge ultimul' : x.textContent === k));
+  const btnS = lbl => [...sheet().querySelectorAll('.modal-btns .btn')].find(x => x.textContent === lbl);
+  const press = async (...ks) => { for (const k of ks) key(k).click(); await wait(30); };
+  const inpOf = name => row(name).querySelector('input');
+
+  // Renunță nu schimbă nimic
+  calcBtn('Preț').click(); await wait(400);
+  ok(sheet() && d.querySelector('.calc-sheet').classList.contains('sheet'), 'calculatorul se deschide ca panou de jos');
+  ok(sheet().querySelector('.calc-expr').textContent === '12,5', 'pornește de la valoarea din câmp: ' + sheet().querySelector('.calc-expr').textContent);
+  ok(d.querySelectorAll('.calc-k').length === 20, 'tastele: 0–9, virgula, + − × ÷, %, paranteze, ⌫, C');
+  await press('+', '3');
+  ok(sheet().querySelector('.calc-res').textContent === '= 15,50', 'rezultatul pe loc: ' + sheet().querySelector('.calc-res').textContent);
+  btnS('Renunță').click(); await wait(500);
+  ok(!sheet() && inpOf('Preț').value === '12,5', 'Renunță: câmpul rămâne 12,5');
+
+  // Pune în câmp: 12,5 × 3 + 1 = 38,5 (lei, 2 zecimale)
+  calcBtn('Preț').click(); await wait(400);
+  await press('×', '3', '+', '1');
+  ok(sheet().querySelector('.calc-expr').textContent === '12,5 × 3 + 1', 'expresia scrisă: ' + sheet().querySelector('.calc-expr').textContent);
+  btnS('Pune în câmp').click(); await wait(500);
+  ok(inpOf('Preț').value === '38,5', 'Pune în câmp: ' + inpOf('Preț').value);
+  // Număr întreg: rotunjit; tastele C, ⌫, paranteze, %
+  calcBtn('Cantitate').click(); await wait(400);
+  await press('C', '(', '7', '+', '8', ')', '÷', '2');
+  ok(sheet().querySelector('.calc-res').textContent === '= 8', 'la Număr întreg rezultatul se arată rotunjit: ' + sheet().querySelector('.calc-res').textContent);
+  await press('⌫', '4');
+  ok(sheet().querySelector('.calc-expr').textContent === '(7 + 8) ÷ 4', '⌫ șterge ultimul semn: ' + sheet().querySelector('.calc-expr').textContent);
+  await press('×', '÷');
+  ok(sheet().querySelector('.calc-expr').textContent === '(7 + 8) ÷ 4 ÷ ', 'un operator după altul îl înlocuiește');
+  await press('⌫', '⌫', '⌫', '⌫', '⌫', '⌫', '⌫', '⌫', '⌫', '⌫', '1', '0', '0', '+', '5', '%');
+  ok(sheet().querySelector('.calc-res').textContent === '= 105', '100 + 5% = 105: ' + sheet().querySelector('.calc-res').textContent);
+  btnS('Pune în câmp').click(); await wait(500);
+  ok(inpOf('Cantitate').value === '105', 'Cantitate: ' + inpOf('Cantitate').value);
+  // împărțirea la zero: mesaj, nu se pune nimic
+  calcBtn('Cantitate').click(); await wait(400);
+  await press('÷', '0');
+  btnS('Pune în câmp').click(); await wait(300);
+  ok(sheet() && sheet().querySelector('.calc-res').textContent === 'Împărțire la zero' && inpOf('Cantitate').value === '105', 'împărțirea la zero: mesaj, câmpul rămâne');
+  // tastatura: cifre, operatori, Esc
+  const kd = k => d.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  kd('Delete'); for (const k of '6*7') kd(k); await wait(50);
+  ok(sheet().querySelector('.calc-expr').textContent === '6 × 7' && sheet().querySelector('.calc-res').textContent === '= 42', 'tastatura: 6*7 → ' + sheet().querySelector('.calc-res').textContent);
+  kd('Escape'); await wait(500);
+  ok(!sheet() && inpOf('Cantitate').value === '105', 'Esc închide fără schimbare');
+  calcBtn('Cantitate').click(); await wait(400);
+  kd('Delete'); for (const k of '6*7') kd(k); kd('Enter'); await wait(500);
+  ok(!sheet() && inpOf('Cantitate').value === '42', 'Enter pune rezultatul în câmp');
+  // peste maxim: avertisment în calculator, iar la salvare mesajul de validare obișnuit
+  calcBtn('Preț').click(); await wait(400);
+  await press('C', '2', '0', '0', '0');
+  ok(/maximul/.test(sheet().querySelector('.calc-note').textContent), 'peste maxim: ' + sheet().querySelector('.calc-note').textContent);
+  btnS('Renunță').click(); await wait(500);
+  // salvarea
+  [...d.querySelectorAll('.formbar .fbtn')].find(x => x.textContent.includes('Salvează')).click(); await wait(800);
+  const rec = await db.getInreg('a');
+  ok(rec.data.p === 38.5 && rec.data.q === 42, 'salvat: Preț 38,5, Cantitate 42');
+
+  // ---- editarea din listă
+  await open('#/t/T', '.editable');
+  const cell = [...d.querySelectorAll('.editable')].find(x => /38,50/.test(x.textContent));
+  cell.click(); await wait(500);
+  const qb = d.querySelector('.qedit .calc-btn');
+  ok(qb, 'editarea din listă: butonul calculatorului lângă căsuță');
+  qb.click(); await wait(400);
+  await press('−', '8', ',', '5');
+  btnS('Pune în câmp').click(); await wait(500);
+  ok(d.querySelector('.qedit input').value === '30', 'în căsuța din listă: ' + d.querySelector('.qedit input').value);
+  [...d.querySelectorAll('.modal-btns .btn')].find(x => x.textContent === 'Salvează').click(); await wait(700);
+  ok((await db.getInreg('a')).data.p === 30, 'salvat din listă: 30');
+} catch (e) { ok(false, 'eroare: ' + (e.stack || e)); }
+document.getElementById('out').textContent = out.join('\n');
+document.title = 'gata';
+</script>

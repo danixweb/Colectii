@@ -19,6 +19,7 @@ const SECTIONS = [
     'În Design, + adaugă un câmp, iar atingerea unui câmp îl deschide. Ordinea se schimbă trăgând de mânerul din stânga.',
     'Tipuri de câmpuri: text, numere, monedă, dată și oră, Da / Nu, email, telefon, link, imagini, locație GPS, semnătură, cod de bare / QR, parolă criptată, auto-număr, formulă, Alegere și Subtabel.',
     'Setările câmpului sunt pe grupe (General, Afișare, Validare, Evidențiere cu culori, Totaluri…). Atingi titlul unei grupe ca s-o deschizi sau s-o strângi.',
+    'La Număr întreg, Număr zecimal și Monedă, grupa Afișare are „Calculator lângă câmp”. În formular apare lângă căsuță iconița unui calculator: pornește de la valoarea din câmp, face + − × ÷, procente („200 + 10%” = 220) și paranteze, iar „Pune în câmp” scrie rezultatul rotunjit la zecimalele câmpului. Pe calculator merge și tastatura (Enter pune rezultatul, Esc închide).',
     'Alegere: valori dintr-o listă proprie (cu categorii) sau din alt tabel, din orice colecție. Poate fi o singură valoare sau mai multe, ca listă, căutare, butoane radio, bife sau etichete.',
     'Formulă: calcule cu alte câmpuri, cu numere, date, texte și condiții. Editorul de formule arată câmpurile și funcțiile disponibile.',
   ]],

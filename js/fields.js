@@ -45,6 +45,7 @@ export const can = {
   minmax: has(['int', 'decimal', 'currency', 'date', 'time', 'datetime']),
   maxLength: has(['text', 'textarea']),
   decimals: has(['decimal', 'currency', 'formula']),
+  calc: has(['int', 'decimal', 'currency']),
   affix: has(['int', 'decimal', 'formula']),
   sumavg: has(['int', 'decimal', 'currency', 'formula']),
   minmaxTotal: has([...NUM, ...DATES]),
@@ -90,6 +91,8 @@ export function newField(type = 'text') {
     listRow: '', listAlign: 'left', listLabel: false, totAlign: 'left', totNewRow: false,
     // Da/Nu: 'switch' (comutator) sau 'checkbox' (casetă de bifare); listEdit: valoarea se poate edita direct din listă
     boolStyle: 'switch', listEdit: false,
+    // calc: butonul calculatorului lângă căsuță (Număr întreg, Număr zecimal, Monedă) – C9
+    calc: false,
     // group: subtitluri în listă după valoarea câmpului (un singur câmp pe tabel)
     // rules: evidențiere cu culori [{ op, a, b, bg, fg }] – prima regulă îndeplinită se aplică
     group: false, rules: [],

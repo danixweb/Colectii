@@ -477,7 +477,7 @@
     - Generează: baghetă;
     - Micșorează / Mărește: lupă cu − / +.
   - Testele găsesc butoanele după nume (`aria-label`). `test/editor-touch.html` verifică iconițele diferite și că toate butoanele încap pe ecran.
-- [ ] C9 **Calculator lângă câmpurile numerice** (cerut pe 11.12.2026; se face după G1):
+- [x] C9 **Calculator lângă câmpurile numerice** (cerut pe 11.12.2026; se face după G1):
   - **Proprietatea:** în Design, la câmpurile Număr întreg, Număr zecimal și Monedă, grupa „Afișare” primește comutatorul „Calculator lângă câmp” (implicit oprit). Se salvează în structură (`f.calc`), ca celelalte proprietăți.
   - **Butonul:** în formular, lângă căsuța câmpului apare iconița unui calculator, cu ținta de cel puțin 44 × 44 px. Nu apare la câmpurile doar de citit și nici la cele calculate (formulă, numerotare automată).
   - **Calculatorul** se deschide ca panou de jos, cu valoarea din câmp ca punct de pornire. Are:
@@ -496,3 +496,9 @@
     - rotunjirea la zecimalele câmpului;
     - butonul apare doar când proprietatea e pornită;
     - „Pune în câmp” schimbă valoarea, „Renunță” nu.
+  - **Făcut (11.12.2026):**
+    - `js/calc.js` (analizorul și panoul); butonul e în `inputs.js`, deci apare oriunde se completează câmpul: formularul, înregistrările din subformulare (se deschid tot ca formular) și editarea din listă;
+    - formularul continuu deschide înregistrarea în formular, așa că folosește același buton;
+    - procentul: „a + b%” = a + a × b / 100, „a × b%” = a × b / 100;
+    - peste minim / maxim, calculatorul avertizează; la salvare apare mesajul de validare obișnuit;
+    - `test/calculator.html`: 48 de verificări.

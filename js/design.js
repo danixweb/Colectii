@@ -198,7 +198,7 @@ export async function screenCamp(ctx, el, tid, fid) {
     'Valori existente': () => (fd.suggest ? 'sugerează' : ''),
     'Valoare implicită (la înregistrare nouă)': () => (fd.def.mode !== 'none' ? (DEF_LABELS[fd.def.mode] || '').toLowerCase() : ''),
     'Validare': () => yes(fd.min !== '' && `min ${fd.min}`, fd.max !== '' && `max ${fd.max}`, fd.maxLength !== '' && `max. ${fd.maxLength} caractere`),
-    'Afișare': () => yes(fd.showInList ? 'în listă' : 'ascuns în listă', +fd.listRow >= 1 && `rândul ${fd.listRow}`, fd.group && 'grupat', fd.tab && 'taburi', fd.listEdit && 'editabil în listă'),
+    'Afișare': () => yes(fd.showInList ? 'în listă' : 'ascuns în listă', +fd.listRow >= 1 && `rândul ${fd.listRow}`, fd.group && 'grupat', fd.tab && 'taburi', fd.listEdit && 'editabil în listă', fd.calc && 'calculator'),
     'Evidențiere cu culori': () => (fd.rules?.length ? `${fd.rules.length} ${fd.rules.length === 1 ? 'regulă' : 'reguli'}` + (fd.rulesRow ? ', pe înregistrare' : '') : ''),
     'Imagini': () => yes(+fd.images.max > 0 ? `max. ${fd.images.max}` : 'oricâte', (PDF_PRESETS.find(p => p[0] === fd.images.pdf.preset)?.[1] || '').split(' (')[0].replace(/ \d.*$/, '') + (fd.images.pdf.preset === 'custom' ? ` ${pdfSize(fd).w} × ${pdfSize(fd).h} mm` : '')),
     'Subtabel': () => (ctab ? yes(`${ctab.fields.length} câmpuri`, links.length && `${links.length} ${links.length === 1 ? 'legătură' : 'legături'}`) : ''),
@@ -626,6 +626,7 @@ export async function screenCamp(ctx, el, tid, fid) {
       disp.push(fieldRow('Zecimale', h('select', { onchange: e => { fd.decimals = e.target.value; } },
         ['', '0', '1', '2', '3', '4'].map(d => h('option', { value: d, selected: String(fd.decimals) === d }, d === '' ? 'Automat' : d)))));
     }
+    if (can.calc(T)) disp.push(swRow('Calculator lângă câmp (iconița deschide un calculator, iar rezultatul se pune în câmp)', fd, 'calc'));
     if (can.affix(ET)) disp.push(h('div', { class: 'two' }, fieldRow('Prefix', txt(fd, 'prefix')), fieldRow('Sufix', txt(fd, 'suffix', { placeholder: 'ex. kg' }))));
     if (T === 'currency') disp.push(fieldRow('Monedă', txt(fd, 'currency', { placeholder: 'lei' })));
     if (!['photo', 'signature', 'password', 'subtable'].includes(T)) {
