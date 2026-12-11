@@ -20,6 +20,7 @@ import * as backup from './backup.js';
 import { storageScreen } from './storage.js';
 import { screenGhid } from './guide.js';
 import { screenGrafice, screenGrafic, screenGraficEdit } from './chartscreen.js';
+import { screenPanouri, screenPanou, dashChips } from './dashboard.js';
 import { screenCos, trashCollection, trashTable, undoTrash, autoPurge, trashCount, trashLabel } from './trash.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -59,6 +60,7 @@ async function screenColectii(ctx, el) {
       h('button', { type: 'button', class: 'icon-btn cc-menu', 'aria-label': 'Opțiuni', onclick: e => { e.stopPropagation(); colMenu(c); } }, icon('more'))),
     h('div', { class: 'cc-ttl' }, c.name),
     h('div', { class: 'cc-sub' }, plural(n, 'tabel', 'tabele')),
+    c.dashPin ? dashChips(c, c.dashPin) : null,
     lb ? h('div', { class: 'cc-sub cc-drive', title: 'Ultima copie în Google Drive: ' + backup.fmtWhen(lb) }, icon('cloud'), 'salvată ' + backup.fmtShort(lb)) : null));
   }
   if (cols.length) el.append(grid);
@@ -75,6 +77,7 @@ async function colMenu(c) {
   const nt = await trashCount(c.id);
   return sheet(c.name, [
     { label: 'Setările colecției…', icon: 'settings', run: async () => { if (await collectionSettings(c)) rerender(); } },
+    { label: 'Panouri de bord…', sub: 'grafice din mai multe tabele, pe un ecran', icon: 'dashboard', run: () => go(`#/c/${c.id}/panouri`) },
     { label: 'Salvează structura (fișier)', icon: 'save', run: () => files.saveStructure(c) },
     { label: 'Salvează datele (fișier)', icon: 'download', run: () => files.saveData(c) },
     { label: 'Încarcă date în colecție…', icon: 'upload', run: () => files.openData(c.id) },
@@ -116,6 +119,9 @@ async function screenTabele(ctx, el, cid) {
   ctx.setActions([{ icon: 'more', label: 'Meniu', run: () => colMenu(c) }]);
   const all = await db.listTabele(cid);
   const tabs = all.filter(t => !t.parentTid); // subtabelele se deschid din tabelul lor
+  // panourile de bord ale colecției, ca butoane mici, deasupra tabelelor
+  const dc = dashChips(c);
+  if (dc) el.append(h('div', { class: 'dash-row' }, h('span', { class: 'muted small' }, 'Panouri:'), dc));
   if (!tabs.length) {
     el.append(emptyState('Niciun tabel', 'Apasă + pentru a crea un tabel sau importă unul din CSV (meniul ⋮).'));
   }
@@ -306,6 +312,8 @@ start([
   [/^#\/cos\/([^/]+)$/, screenCos],
   [/^#\/c\/([^/]+)$/, screenTabele],
   [/^#\/c\/([^/]+)\/import$/, screenImport],
+  [/^#\/c\/([^/]+)\/panouri$/, screenPanouri],
+  [/^#\/c\/([^/]+)\/panou\/([^/]+)$/, screenPanou],
   [/^#\/t\/([^/]+)$/, screenLista],
   [/^#\/t\/([^/]+)\/design$/, screenDesign],
   [/^#\/t\/([^/]+)\/grafice$/, screenGrafice],

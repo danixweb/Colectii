@@ -14,6 +14,7 @@ import { recrypt, lock, unlockForeign } from './crypto.js';
 import { uid, norm, uniqueName } from './format.js';
 import { needMigration, migrateImages, copyImages } from './media.js';
 import { remapSelections } from './selections.js';
+import { remapDashboards } from './dashmodel.js';
 import { migrateForm } from './sections.js';
 
 export const F_STRUCT = 'colectii-structura';
@@ -60,6 +61,10 @@ function tableStructure(t) {
 // Colecția ca obiect JSON. opts: { structure, data } (implicit ambele); { files: false } – fără imagini
 // (le adaugă exportCollectionBlob, una câte una).
 // Fără structură, câmpurile apar doar cu { id, name, type } (pentru potrivirea datelor la încărcare).
+// panourile de bord (R11 G5) călătoresc cu structura colecției; id-urile tabelelor se refac la deschidere
+const dashPart = c => (structureDash(c) ? { dashboards: c.dashboards, ...(c.dashPin ? { dashPin: c.dashPin } : {}) } : {});
+const structureDash = c => Array.isArray(c.dashboards) && c.dashboards.length;
+
 export async function exportCollection(cid, { structure = true, data = true, files = true } = {}) {
   const c = await db.getColectie(cid);
   if (!c) throw new Error('Colecția nu există');
@@ -72,7 +77,7 @@ export async function exportCollection(cid, { structure = true, data = true, fil
   const out = {
     format: structure && data ? F_FULL : structure ? F_STRUCT : F_DATA,
     version: VERSION, saved: new Date().toISOString(),
-    colectie: { id: c.id, name: c.name, ...(c.crypto ? { crypto: c.crypto } : {}) },
+    colectie: { id: c.id, name: c.name, ...(c.crypto ? { crypto: c.crypto } : {}), ...dashPart(c) },
     tabele: [],
   };
   let nRec = 0;
@@ -282,6 +287,11 @@ export async function createCollection(j, { name = null, withData = hasData(j) }
     needMigration(); // fișierele vechi pot conține imagini ca text: se mută în „fisiere”
     await migrateImages();
   }
+  if (Array.isArray(j.colectie?.dashboards) && j.colectie.dashboards.length) {
+    c.dashboards = remapDashboards(j.colectie.dashboards, idMap);
+    if (j.colectie.dashPin && c.dashboards.some(d => d.id === j.colectie.dashPin)) c.dashPin = j.colectie.dashPin;
+    await db.saveColectie(c);
+  }
   return { c, idMap, nRec };
 }
 
@@ -303,6 +313,8 @@ export async function replaceCollection(j, cid) {
   await db.deleteColectie(tmp.id); // nu mai are tabele: se șterge doar înregistrarea colecției
   const c = { ...old, id: cid, name: old.name };
   if (tmp.crypto) c.crypto = tmp.crypto; else delete c.crypto;
+  // panourile din copie, pe tabelele restaurate
+  if (tmp.dashboards) { c.dashboards = tmp.dashboards; c.dashPin = tmp.dashPin || ''; } else { delete c.dashboards; delete c.dashPin; }
   await db.saveColectie(c);
   lock(cid); // cheia veche (dacă era deblocată) nu mai e valabilă pentru parolele restaurate
   // legăturile din celelalte colecții (id-urile din fișier sunt cele vechi, dacă e o copie a acestei colecții)

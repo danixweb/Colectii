@@ -199,7 +199,17 @@ export async function screenGrafic(ctx, el, tid, cid) {
   if (!c) return notFound(ctx, el);
   ctx.setTitle(c.name);
   ctx.back = `#/t/${tid}/grafice`;
-  const view = chartView(t, c);
+  // deschis dintr-un panou de bord: perioada panoului se aplică și aici (o singură dată, la deschidere)
+  const df = state.dashFilter?.tid === tid && state.dashFilter?.chartId === cid ? state.dashFilter : null;
+  state.dashFilter = null;
+  if (df?.back) ctx.back = df.back;
+  const filtered = () => {
+    const recs = cache.records;
+    const viewRows = c.source?.kind === 'view' ? computeRows(t, recs, viewState(t.id)) : null;
+    const rows = C.chartRows(t, recs, c, { viewRows }) || [];
+    return C.filterByDate(t, rows, df.fid, df.from, df.to);
+  };
+  const view = chartView(t, c, df?.fid ? { rows: filtered } : {});
   ctx.setActions([
     { icon: 'edit', label: 'Modifică', run: () => go(`#/t/${tid}/grafic/${c.id}/edit`) },
     { icon: 'share', label: 'Trimite imaginea', run: () => sharePng(t, c, view.data()) },
@@ -214,7 +224,7 @@ export async function screenGrafic(ctx, el, tid, cid) {
   const info = h('div', { class: 'hint' });
   el.append(view, info);
   view.redraw();
-  info.textContent = `Sursa: ${sourceLabel(t, c)} (${plural(n(view), 'înregistrare', 'înregistrări')}). `
+  info.textContent = `Sursa: ${sourceLabel(t, c)}${df?.fid ? `, filtrul panoului: ${df.label}` : ''} (${plural(n(view), 'înregistrare', 'înregistrări')}). `
     + (ONE.includes(c.type) ? '' : c.type === 'calendar' ? 'Atinge o zi pentru valoare și înregistrări.' : 'Atinge o bară, un punct sau o felie pentru valoare și înregistrări; atinge legenda ca să ascunzi o serie.');
   let rt;
   const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { if (view.isConnected) view.redraw(false); }, 200); };
@@ -358,6 +368,13 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     await db.saveTabel(t);
     dirty = false;
     toast('Graficul a fost salvat');
+    // creat din „Adaugă un grafic” al unui panou: se pune pe panou și ne întoarcem acolo
+    const da = state.dashAdd;
+    state.dashAdd = null;
+    if (isNew && da?.tid === tid) {
+      const { addTile } = await import('./dashboard.js');
+      if (await addTile(da.cid, da.did, tid, c.id)) return replace(`#/c/${da.cid}/panou/${da.did}`);
+    }
     replace(`#/t/${tid}/grafic/${c.id}`);
   };
   ctx.setActions([

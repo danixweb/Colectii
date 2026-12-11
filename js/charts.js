@@ -511,6 +511,19 @@ export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.i
   return { ...base, cats, series };
 }
 
+// Filtrul pe perioadă al panoului de bord (G5): înregistrările cu data câmpului fid între from și to (ISO, inclusiv).
+// Înregistrările fără dată nu intră.
+export function filterByDate(t, rows, fid, from, to) {
+  const f = t.fields.find(x => x.id === fid);
+  if (!f) return rows;
+  return rows.filter(r => {
+    const v = getVal(t, r, f);
+    if (v == null || v === '') return false;
+    const d = String(v).slice(0, 10);
+    return (!from || d >= from) && (!to || d <= to);
+  });
+}
+
 // Graficul complet pentru afișare: înregistrările sursei + datele. Selecția lipsă dă o notă, nu o eroare.
 export function chartFor(t, recs, c, opts = {}) {
   const rows = chartRows(t, recs, c, opts);

@@ -1,0 +1,163 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test panouri de bord</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R11 G5: panourile de bord: modelul, perioadele, plăcile din două tabele, filtrul comun (aceleași valori
+// ca graficul deschis singur), ordinea și mărimea plăcilor, păstrarea în fișierul de structură / copie / duplicare,
+// PDF-ul (numărul paginilor), ecranul (fără filtru, editarea, deschiderea plăcii, panoul fixat).
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const C = await import('../js/charts.js');
+  const M = await import('../js/dashmodel.js');
+  const DB = await import('../js/dashboard.js');
+  const SR = await import('../js/serialize.js');
+  const F = o => Fm.normField(o);
+  // ---- modelul și perioadele
+  const n0 = M.normDash({});
+  ok(n0.tiles.length === 0 && n0.filter.period === 'all' && n0.name === 'Panou', 'panoul implicit: gol, fără filtru');
+  ok(M.normDash({ tiles: [{ tid: 'T', chartId: 'x', size: 'xx' }, { tid: 'T' }], filter: { period: 'nu', from: '1.2.2026' } }).tiles.length === 1
+    && M.normDash({ tiles: [{ tid: 'T', chartId: 'x', size: 'xx' }] }).tiles[0].size === 'full' && M.normDash({ filter: { period: 'nu', from: '1.2.2026' } }).filter.from === '', 'valorile greșite se corectează');
+  const R = p => M.periodRange({ period: p }, '2026-03-15');
+  const rs = p => { const r = R(p); return r ? r.from + '…' + r.to : 'tot'; };
+  ok(rs('month') === '2026-03-01…2026-03-31' && rs('lastmonth') === '2026-02-01…2026-02-28' && rs('30d') === '2026-02-14…2026-03-15', 'luna aceasta, luna trecută, ultimele 30 de zile: ' + ['month', 'lastmonth', '30d'].map(rs).join(' / '));
+  ok(rs('year') === '2026-01-01…2026-12-31' && rs('lastyear') === '2025-01-01…2025-12-31' && rs('all') === 'tot', 'anul acesta, anul trecut, tot');
+  ok(M.periodRange({ period: 'lastmonth' }, '2026-01-10').from === '2025-12-01' && M.periodRange({ period: 'range', from: '2026-02-01', to: '2026-02-10' }).to === '2026-02-10', 'luna trecută în ianuarie = decembrie anul trecut; între date');
+  ok(M.periodLabel({ period: 'range', from: '2026-02-01', to: '2026-02-28' }) === '01.02.2026 – 28.02.2026', 'numele perioadei: ' + M.periodLabel({ period: 'range', from: '2026-02-01', to: '2026-02-28' }));
+
+  // ---- două tabele cu grafice (și unul fără câmp dată)
+  await db.saveColectie({ id: 'C', name: 'Casa', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Cheltuieli', order: 0, fields: [F({ id: 'c', name: 'Categorie', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' }), F({ id: 'd', name: 'Data', type: 'date' }), F({ id: 'd2', name: 'Scadența', type: 'date' })],
+    charts: [C.normChart({ id: 'ch1', name: 'Pe categorie', type: 'column', cat: { fid: 'c', by: 'value' }, values: [{ fn: 'sum', fid: 's' }] }), C.normChart({ id: 'ch2', name: 'Total cheltuieli', type: 'kpi', values: [{ fn: 'sum', fid: 's' }] })] });
+  await db.saveTabel({ id: 'V', colectieId: 'C', name: 'Venituri', order: 1, fields: [F({ id: 'v', name: 'Suma', type: 'currency' }), F({ id: 'z', name: 'Ziua', type: 'date' })],
+    charts: [C.normChart({ id: 'cv', name: 'Venituri total', type: 'kpi', values: [{ fn: 'sum', fid: 'v' }] })] });
+  await db.saveTabel({ id: 'W', colectieId: 'C', name: 'Stoc', order: 2, fields: [F({ id: 'p', name: 'Produs', type: 'text' }), F({ id: 'q', name: 'Bucăți', type: 'int' })],
+    charts: [C.normChart({ id: 'cw', name: 'Stoc pe produs', type: 'bar', cat: { fid: 'p', by: 'value' }, values: [{ fn: 'sum', fid: 'q' }] })] });
+  const RT = (id, c, s, d) => ({ id, tabelId: 'T', created: 1, updated: 1, data: { c, s, d, d2: '2026-12-01' } });
+  await db.saveInregMany([RT('1', 'Casă', 1500, '2026-01-05'), RT('2', 'Auto', 300, '2026-02-20'), RT('3', 'Casă', 200, '2026-02-03'), RT('4', 'Hrană', 400, '2026-02-15'), RT('5', 'Auto', 900, '2026-03-10'),
+    { id: 'v1', tabelId: 'V', created: 1, updated: 1, data: { v: 5000, z: '2026-02-01' } }, { id: 'v2', tabelId: 'V', created: 1, updated: 1, data: { v: 5200, z: '2026-03-01' } },
+    { id: 'w1', tabelId: 'W', created: 1, updated: 1, data: { p: 'Mere', q: 10 } }, { id: 'w2', tabelId: 'W', created: 1, updated: 1, data: { p: 'Pere', q: 4 } }]);
+  const dash = M.normDash({ id: 'D1', name: 'Luna', tiles: [{ tid: 'T', chartId: 'ch2', size: 'half' }, { tid: 'V', chartId: 'cv', size: 'half' }, { tid: 'T', chartId: 'ch1' }, { tid: 'W', chartId: 'cw' }],
+    filter: { period: 'range', from: '2026-02-01', to: '2026-02-28' } });
+  const tabs = await DB.loadTables(dash.tiles.map(x => x.tid));
+  ok(tabs.size === 3 && tabs.get('T').recs.length === 5, 'tabelele plăcilor se încarcă o singură dată (3 tabele, 4 plăci)');
+  const td = dash.tiles.map(x => DB.tileData(dash, tabs.get(x.tid), x));
+  ok(td[0].d.kpi.value === 900 && td[1].d.kpi.value === 5000, 'februarie: cheltuieli 900, venituri 5.000 (din două tabele)');
+  ok(td[2].filtered === true && td[2].field.id === 'd' && td[3].filtered === false, 'filtrul după primul câmp dată; tabelul fără dată: „fără filtru”');
+  const t = tabs.get('T').t;
+  const alone = C.chartData(t, C.filterByDate(t, tabs.get('T').recs, 'd', '2026-02-01', '2026-02-28'), t.charts[0]);
+  ok(JSON.stringify(alone.series[0].values) === JSON.stringify(td[2].d.series[0].values) && td[2].d.cats.map(x => x.label).join() === 'Auto,Casă,Hrană', 'placa are aceleași valori ca graficul cu aceeași selecție: ' + td[2].d.series[0].values.join());
+  const dash2 = M.normDash({ ...dash, filter: { ...dash.filter, dates: { T: 'd2' } } });
+  ok(DB.tileData(dash2, tabs.get('T'), dash.tiles[0]).d.kpi.value === null || DB.tileData(dash2, tabs.get('T'), dash.tiles[0]).d.kpi.value === 0, 'alt câmp dată ales pentru tabel (Scadența, în decembrie): nimic în februarie');
+  ok(DB.tileData(M.normDash({ ...dash, filter: { period: 'all' } }), tabs.get('T'), dash.tiles[0]).d.kpi.value === 3300 && DB.tileData(M.normDash({ ...dash, filter: { period: 'all' } }), tabs.get('W'), dash.tiles[3]).filtered === null, '„Tot”: fără filtru, 3.300');
+  // așezarea pe rânduri și PDF-ul
+  const items = dash.tiles.map((x, i) => ({ tile: x, i, ...DB.tileData(dash, tabs.get(x.tid), x) }));
+  ok(DB.layoutRows(items).map(r => r.length).join() === '2,1,1', 'rândurile: două jumătăți alăturate, apoi plăcile întregi');
+  let pages = await DB.dashPdfPages(dash, items);
+  ok(pages.length === 2 && pages.map(p => p.images.length).join() === '3,1', 'PDF: cifrele-cheie și primul grafic pe pagina 1, al doilea pe pagina 2: ' + pages.map(p => p.images.length).join());
+  const five = Array.from({ length: 5 }, (_, i) => ({ ...items[2], i }));
+  pages = await DB.dashPdfPages(dash, five);
+  ok(pages.length === 3 && pages.map(p => p.images.length).join() === '2,2,1', 'PDF: 5 grafice întregi pe 3 pagini (2, 2, 1)');
+  const { buildPdf } = await import('../js/pdf.js');
+  const pdf = buildPdf(pages, false, 'Test');
+  const txt = new TextDecoder('latin1').decode(new Uint8Array(await pdf.arrayBuffer()));
+  ok(/\/Count 3/.test(txt), 'fișierul PDF are 3 pagini');
+  // păstrarea: structura, copia (Drive), duplicarea
+  const col = await db.getColectie('C');
+  col.dashboards = [dash]; col.dashPin = 'D1';
+  await db.saveColectie(col);
+  const st = await SR.exportCollection('C', { data: false });
+  ok(st.json.colectie.dashboards?.length === 1 && st.json.colectie.dashPin === 'D1', 'fișierul de structură conține panoul');
+  const rc = await SR.createCollection(st.json, { name: 'Din structură' });
+  const nd = rc.c.dashboards?.[0];
+  ok(nd && nd.tiles.length === 4 && nd.tiles.every(x => x.tid !== 'T' && x.tid !== 'V' && x.tid !== 'W') && nd.tiles[0].tid === rc.idMap.T && rc.c.dashPin === 'D1', 'la deschiderea structurii, plăcile trec pe tabelele noi');
+  const ntabs = await DB.loadTables(nd.tiles.map(x => x.tid));
+  ok(ntabs.size === 3 && DB.tileData(nd, ntabs.get(nd.tiles[2].tid), nd.tiles[2]) && (await db.getColectie(rc.c.id)).dashboards.length === 1, 'graficele plăcilor se găsesc în colecția nouă');
+  const dup = await SR.duplicateCollection('C', 'Copie');
+  ok(dup.c.dashboards?.[0]?.tiles.length === 4 && dup.c.dashboards[0].tiles[3].tid === dup.idMap.W, 'la duplicarea colecției panoul se copiază');
+  const bl = await SR.exportCollectionBlob('C', { structure: true, data: true });
+  const back = await SR.createCollection(await SR.readJsonBlob(bl.blob), { name: 'Din copie' });
+  ok(back.c.dashboards?.[0]?.filter.period === 'range' && back.c.dashboards[0].filter.from === '2026-02-01', 'copia (ca în Drive) păstrează panoul și filtrul lui');
+  ok(M.remapDashboards([{ tiles: [{ tid: 'X', chartId: 'a' }, { tid: 'T', chartId: 'b' }], filter: { dates: { T: 'd', X: 'q' } } }], { T: 'T2' })[0].tiles.length === 1
+    && JSON.stringify(M.remapDashboards([{ tiles: [], filter: { dates: { T: 'd', X: 'q' } } }], { T: 'T2' })[0].filter.dates) === '{"T2":"d"}', 'tabelele care lipsesc din copie se scot din panou');
+
+  // ---- ecranul
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;top:0;left:0;width:420px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/';
+  await until(() => fr.contentDocument?.querySelector('.colcard'));
+  await wait(300);
+  const d = fr.contentDocument, win = fr.contentWindow;
+  const card = [...d.querySelectorAll('.colcard')].find(x => x.textContent.includes('Casa'));
+  ok(card && [...card.querySelectorAll('.tsub')].some(b => b.textContent === 'Luna'), 'panoul fixat apare pe cardul colecției');
+  win.location.hash = '#/c/C';
+  await until(() => d.querySelector('.dash-row'));
+  ok(/Panouri:/.test(d.querySelector('.dash-row').textContent), 'ecranul colecției: butonul panoului deasupra tabelelor');
+  [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Meniu').click(); await wait(300);
+  ok([...d.querySelectorAll('.sheet-item')].some(b => b.textContent.startsWith('Panouri de bord')), 'meniul colecției: „Panouri de bord…”');
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Panouri de bord')).click();
+  await until(() => win.location.hash === '#/c/C/panouri' && d.querySelector('.list-item, .item, .card'));
+  await wait(300);
+  ok(d.body.textContent.includes('Luna') && /4 grafice/.test(d.body.textContent), 'lista panourilor');
+  win.location.hash = '#/c/C/panou/D1';
+  await until(() => d.querySelectorAll('.dash-tile svg').length === 4);
+  const tiles = () => [...d.querySelectorAll('.dash-tile')];
+  ok(tiles().length === 4 && tiles()[0].classList.contains('half') && tiles()[0].classList.contains('small') && tiles()[2].classList.contains('full'), '4 plăci; primele două „jumătate” (cifre-cheie)');
+  const r0 = tiles()[0].getBoundingClientRect(), r1 = tiles()[1].getBoundingClientRect(), r2 = tiles()[2].getBoundingClientRect();
+  ok(Math.abs(r0.top - r1.top) < 2 && r1.left > r0.right - 1 && r2.top > r0.bottom, 'pe telefon, cele două cifre-cheie stau alăturate, graficul întreg dedesubt');
+  ok(/fără filtru/.test(tiles()[3].textContent) && !/fără filtru/.test(tiles()[2].textContent), 'Stoc (fără câmp dată): „fără filtru”');
+  ok(/900,00 lei/.test(tiles()[0].textContent) && /5\.000,00 lei/.test(tiles()[1].textContent), 'cifrele lunii februarie pe plăci');
+  const sel = d.querySelector('.dash-bar select');
+  ok(sel.value === 'range' && d.querySelectorAll('.dash-bar input[type=date]').length === 2, 'bara filtrului: „Între datele…”, cu cele două date');
+  sel.value = 'all'; sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await until(() => /3\.300,00 lei/.test(tiles()[0].textContent));
+  ok(/3\.300,00 lei/.test(tiles()[0].textContent) && (await db.getColectie('C')).dashboards[0].filter.period === 'all', '„Tot”: 3.300 lei, iar filtrul se salvează în panou');
+  sel.value = 'range'; sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+  await until(() => /900,00 lei/.test(tiles()[0].textContent));
+  // deschiderea plăcii: graficul pe tot ecranul, cu filtrul panoului
+  const tipsOf = root => [...root.querySelectorAll('svg [data-role="bar"] title')].map(x => x.textContent).sort().join('|');
+  const tileTips = tipsOf(tiles()[2]);
+  tiles()[2].click();
+  await until(() => /grafic\/ch1$/.test(win.location.hash) && d.querySelector('.chart-box svg [data-role="bar"]'));
+  ok(tipsOf(d.querySelector('.chart-box')) === tileTips && /filtrul panoului: 01\.02\.2026 – 28\.02\.2026 \(Data\)/.test(d.body.textContent), 'graficul deschis din placă are aceleași valori și spune filtrul: ' + tileTips);
+  [...d.querySelectorAll('#topActions button, .topbar button')].find(b => b.getAttribute('aria-label') === 'Înapoi')?.click() || win.history.back();
+  await until(() => win.location.hash === '#/c/C/panou/D1' && d.querySelectorAll('.dash-tile svg').length === 4);
+  ok(win.location.hash === '#/c/C/panou/D1', 'înapoi: la panou');
+  // editarea: ordinea, mărimea, scoaterea
+  [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Modifică panoul').click();
+  await until(() => d.querySelector('.dash-tools'));
+  ok(d.querySelectorAll('.dash-tools').length === 4 && d.querySelector('.dash-tools [aria-label="Mută mai sus"]').disabled, 'modul de editare: săgețile, ½ / 1, scoate');
+  tiles()[3].querySelector('[aria-label="Mută mai sus"]').click(); await wait(400);
+  let saved = (await db.getColectie('C')).dashboards[0];
+  ok(saved.tiles.map(x => x.chartId).join() === 'ch2,cv,cw,ch1', 'ordinea: Stoc mutat mai sus: ' + saved.tiles.map(x => x.chartId).join());
+  tiles()[0].querySelector('.dash-size').click(); await wait(400);
+  saved = (await db.getColectie('C')).dashboards[0];
+  ok(saved.tiles[0].size === 'full' && tiles()[0].classList.contains('full'), 'mărimea: prima placă devine întreagă');
+  tiles()[1].querySelector('[aria-label="Scoate de pe panou"]').click(); await wait(400);
+  saved = (await db.getColectie('C')).dashboards[0];
+  ok(saved.tiles.length === 3 && !saved.tiles.some(x => x.chartId === 'cv'), 'placa scoasă (graficul rămâne în tabel)');
+  // adaugă un grafic existent
+  [...d.querySelectorAll('.dash-foot .btn')].find(b => b.textContent.includes('Adaugă un grafic')).click(); await wait(400);
+  const opt = [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Venituri total'));
+  ok(opt && [...d.querySelectorAll('.sheet-item')].some(b => b.textContent.startsWith('Grafic nou')), 'lista graficelor colecției și „Grafic nou…”');
+  opt.click(); await wait(500);
+  saved = (await db.getColectie('C')).dashboards[0];
+  ok(saved.tiles.length === 4 && saved.tiles[3].chartId === 'cv' && saved.tiles[3].size === 'half', 'graficul adăugat la sfârșit (cifra-cheie, pe jumătate): ' + JSON.stringify(saved.tiles));
+  // „Grafic nou…”: după salvare, se pune pe panou
+  [...d.querySelectorAll('.dash-foot .btn')].find(b => b.textContent.includes('Adaugă un grafic')).click(); await wait(400);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Grafic nou')).click(); await wait(400);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Venituri')).click();
+  await until(() => /#\/t\/V\/grafic\/new\/edit/.test(win.location.hash) && d.querySelector('.chart-prev svg'));
+  [...d.querySelectorAll('.chart-nav .btn')].find(b => b.textContent.includes('Salvează')).click();
+  await until(() => win.location.hash === '#/c/C/panou/D1');
+  saved = (await db.getColectie('C')).dashboards[0];
+  ok(win.location.hash === '#/c/C/panou/D1' && saved.tiles.length === 5 && (await db.getTabel('V')).charts.some(x => x.id === saved.tiles[4].chartId), 'graficul nou e salvat în Venituri și pus pe panou');
+} catch (e) { ok(false, 'eroare: ' + (e.stack || e)); }
+document.getElementById('out').textContent = out.join('\n');
+document.title = 'gata';
+</script>

@@ -859,3 +859,31 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .calc-k.op { color: var(--accent); font-weight: 600; }
 .calc-k.fn { color: var(--muted); }
 .calc-eq { width: 100%; margin-top: 8px; height: 44px; font-size: 20px; }
+
+/* R11 G5: panourile de bord */
+.dash-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.dash-row .tsubs { margin-top: 0; }
+.colcard .tsubs { margin-top: 6px; }
+.dash-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.dash-bar-l { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.dash-bar select { width: auto; min-width: 170px; }
+.dash-bar input[type=date] { width: auto; }
+.dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dash-tile { grid-column: 1 / -1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; min-width: 0; }
+.dash-tile.half { grid-column: auto; }
+.dash-tile.tap { cursor: pointer; }
+.dash-tile.tap:active { filter: brightness(1.15); }
+.dash-th { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+.dash-tt { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-ts { color: var(--muted); font-size: 12px; }
+.dash-nof { color: var(--warn); }
+.dash-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.dash-tools .icon-btn:disabled { opacity: .3; }
+.dash-size { min-width: 44px; min-height: 40px; font-weight: 700; }
+.dash-pic svg { display: block; width: 100%; height: auto; border-radius: 8px; pointer-events: none; }
+.dash-foot { margin-top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* pe telefon: o coloană; „jumătate” rămâne alăturat doar la cifre-cheie și indicatoare */
+@media (max-width: 699px) {
+  .dash-tile.half:not(.small) { grid-column: 1 / -1; }
+  .dash-grid.editing .dash-tile.half { grid-column: 1 / -1; }
+}

@@ -29,7 +29,8 @@
   - **G2 e gata:** dispersia (cu bule, culoare și tendința cu R²) și histograma.
   - **G3 e gata:** Pareto (cu pragul de 80 %) și cascada (cu „scade din total”).
   - **G4 e gata:** indicatorul cu țintă și benzi, harta calendar.
-  - **Urmează G5:** panoul de bord (pe colecție, cu grafice din mai multe tabele).
+  - **G5 e gata:** panourile de bord (pe colecție, cu filtrul de perioadă, PNG și PDF). Al doilea filtru (câmpul comun) a trecut în §5 din plan-r11.md.
+  - **Urmează G6:** grafice din mai multe tabele (câmpurile înregistrării principale și ale tabelului legat).
 - **După R11:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
   - coșul de gunoi inclus opțional în copiile de siguranță;
   - Detaliul pe mai multe coloane în rapoarte (R6.3);

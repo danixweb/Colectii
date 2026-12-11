@@ -48,6 +48,13 @@ const SECTIONS = [
     'Pe grafic: atingi o bară, un punct sau o felie ca să vezi valoarea, apoi „Vezi înregistrările” deschide lista doar cu ele. Atingi un nume din legendă ca să ascunzi sau să arăți seria. Cu multe categorii, graficul se derulează în lateral.',
     'Meniul ⋮ al graficului: tabelul cu date, imaginea PNG (o trimiți pe WhatsApp sau prin e-mail, ori o salvezi) și PDF-ul pe o pagină A4.',
   ]],
+  ['Panouri de bord', 'dashboard', [
+    'Un panou de bord pune pe același ecran grafice din tabelele unei colecții (ex. cheltuielile lunii, veniturile, bugetul). Îl găsești în meniul ⋮ al colecției → „Panouri de bord…”; panourile apar și ca butoane deasupra tabelelor.',
+    'În panou, ✎ (Modifică panoul) arată la fiecare placă săgețile (ordinea), ½ / 1 (pe jumătate sau pe toată lățimea) și coșul (scoate placa; graficul rămâne în tabel). „Adaugă un grafic” alege dintre graficele tabelelor sau creează unul nou, care se pune direct pe panou.',
+    'Perioada de sus (luna aceasta, luna trecută, ultimele 30 de zile, anul acesta, anul trecut, tot sau între două date) se aplică tuturor plăcilor, după câmpul dată al fiecărui tabel (primul, sau cel ales în ⋮ → „Câmpul dată pentru fiecare tabel”). Plăcile tabelelor fără câmp dată arată „fără filtru”.',
+    'Atingi o placă ca să deschizi graficul pe tot ecranul, cu aceeași perioadă. Din ⋮: imaginea PNG a panoului (de trimis) și PDF-ul pe pagini A4.',
+    'Pe telefon, plăcile stau una sub alta; cifrele-cheie și indicatoarele „pe jumătate” stau câte două alăturate. Panoul fixat (⋮ al panoului în listă → „Fixează pe cardul colecției”) apare și pe cardul colecției.',
+  ]],
   ['Taburi', 'grid', [
     'Taburile împart lista după valorile unui câmp, de exemplu după categorie sau după stare. Fiecare tab arată câte înregistrări are, iar „Toate” le arată pe toate.',
     'Le pornești în Design → câmpul dorit → grupa Afișare → „Afișare ca taburi”. Un tabel poate avea un singur câmp cu taburi.',

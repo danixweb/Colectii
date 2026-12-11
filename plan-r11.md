@@ -185,31 +185,42 @@ Fazele G2–G4 nu depind una de alta (doar G3 depinde de G1). Ordinea lor se poa
 
 ### Faza G5 – Panoul de bord
 
-- [ ] G5.1 **Modelul:** panourile stau în colecție (`c.dashboards`), ca să poată aduna grafice din **tabele diferite ale aceleiași colecții**. Forma unui panou:
+- [x] G5.1 **Modelul:** panourile stau în colecție (`c.dashboards`), ca să poată aduna grafice din **tabele diferite ale aceleiași colecții**. Forma unui panou:
   ```
   { id, name,
     tiles: [{ tid, chartId, size: 'half' | 'full' }],
     filter: { period, dates: { tid: fid } } }
   ```
   Se salvează în fișierele de structură și în copia Drive, iar la duplicarea colecției se copiază.
-- [ ] G5.2 **Ecranul** `#/c/<colecție>/panou/<id>`, din meniul colecției („Panouri…”). Panoul fixat apare și pe cardul colecției. Așezarea pe ecran:
+- [x] G5.2 **Ecranul** `#/c/<colecție>/panou/<id>`, din meniul colecției („Panouri…”). Panoul fixat apare și pe cardul colecției. Așezarea pe ecran:
   - pe telefon: o coloană, iar „jumătate” înseamnă două cifre-cheie / indicatoare alăturate;
   - pe tabletă și pe calculator: două coloane.
 
   Atingerea unei plăci deschide graficul pe tot ecranul, cu filtrul panoului.
-- [ ] G5.3 **Filtrul comun:** perioada. Variantele: luna aceasta, luna trecută, ultimele 30 de zile, anul acesta, anul trecut, tot, „între datele…”.
+- [x] G5.3 **Filtrul comun:** perioada. Variantele: luna aceasta, luna trecută, ultimele 30 de zile, anul acesta, anul trecut, tot, „între datele…”.
   - Pentru fiecare tabel se alege o singură dată câmpul dată după care se filtrează; panoul îl propune pe primul câmp dată.
   - Plăcile ale căror tabele n-au câmp dată nu se filtrează, iar pe ele apare „fără filtru”.
   - Un al doilea filtru, după valoarea unui câmp cu același nume în toate tabelele (ex. „Categorie”), se poate adăuga în aceeași fază, dacă rămâne timp. Altfel trece în §5.
-- [ ] G5.4 **Editarea panoului:** „Adaugă un grafic” (din graficele salvate ale tabelelor colecției sau „Grafic nou…”), săgeți sus / jos, jumătate / întreg, scoate. Nu există tragere liberă, după regula 5 din §4.
-- [ ] G5.5 **Ieșiri:** panoul ca PDF A4 (plăcile așezate pe pagini, la 200 dpi) și ca imagine PNG, ca să poată fi trimis.
-- [ ] G5.6 Ghidul primește secțiunea „Panouri de bord”. Cu G1–G4, secțiunea „Grafice” primește tipurile noi.
-- [ ] **Teste:** `test/dashboard.html`:
+- [x] G5.4 **Editarea panoului:** „Adaugă un grafic” (din graficele salvate ale tabelelor colecției sau „Grafic nou…”), săgeți sus / jos, jumătate / întreg, scoate. Nu există tragere liberă, după regula 5 din §4.
+- [x] G5.5 **Ieșiri:** panoul ca PDF A4 (plăcile așezate pe pagini, la 200 dpi) și ca imagine PNG, ca să poată fi trimis.
+- [x] G5.6 Ghidul primește secțiunea „Panouri de bord”. Cu G1–G4, secțiunea „Grafice” primește tipurile noi.
+- [x] **Teste:** `test/dashboard.html`:
   - plăcile din două tabele;
   - filtrul pe perioadă dă aceleași valori ca graficul deschis singur cu aceeași selecție;
   - ordinea și mărimea plăcilor;
   - panoul se păstrează la salvarea și deschiderea structurii;
   - PDF-ul are numărul așteptat de pagini.
+
+  > **Făcut (11.12.2026).**
+  > - Modulele: `js/dashmodel.js` (modelul, perioadele, trecerea pe tabelele noi; fără interfață, ca `serialize.js` să-l poată folosi) și `js/dashboard.js` (ecranele, plăcile, PNG, PDF). `c.dashPin` = panoul fixat.
+  > - Rutele: `#/c/:cid/panouri` și `#/c/:cid/panou/:id` (`?edit` deschide direct editarea, după „Panou nou”). Panourile apar ca butoane și deasupra tabelelor colecției.
+  > - Filtrul: perioada se alege dintr-un select și se salvează în panou. „Între datele…” are două câmpuri dată. Câmpul dată al fiecărui tabel se alege în ⋮ → „Câmpul dată pentru fiecare tabel”.
+  > - Placa deschisă pe tot ecranul primește filtrul prin `state.dashFilter`, o singură dată. Textul de sub grafic spune perioada, iar „Înapoi” duce la panou.
+  > - „Grafic nou…” din panou trece prin expert (`state.dashAdd`), iar după salvare graficul se pune pe panou.
+  > - Plăcile se desenează ca imagini (SVG) la lățimea plăcii, fără lărgire. Atingerea deschide graficul interactiv.
+  > - PDF: A4 portret, rândurile de plăci (două jumătăți alăturate), cât încap pe pagină. PNG: 1200 px lățime, la rezoluție dublă.
+  > - **Al doilea filtru** (după un câmp cu același nume în toate tabelele) **nu s-a făcut**: trece în §5.
+  > - Teste: `test/dashboard.html` (41).
 
 ### Faza G6 – Grafice din mai multe tabele
 
