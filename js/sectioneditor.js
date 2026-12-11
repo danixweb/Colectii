@@ -273,7 +273,19 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       case 'rect': break;
       case 'pagebreak': box.append(h('div', { class: 'fe-pb' }, 'salt de pagină')); break;
       case 'subform': if (it.showLabel !== false && it.text) box.append(lab(it.text)); box.append(h('div', { class: 'fe-val fe-sub' }, icon('table'), h('span', {}, linkLabel(it)))); break;
-      case 'chart': box.append(h('div', { class: 'fe-val fe-sub' }, icon('chart'), h('span', {}, itemLabel(it)))); break;
+      case 'chart': {
+        // graficul desenat cu înregistrările tabelului (în raport, la tipărire: ale grupei / raportului)
+        const c = (t.charts || []).find(x => x.id === it.chartId);
+        const w = Math.max(40, Math.round(it.w * g.cw)), hh = Math.max(30, Math.round(it.h * g.rh));
+        if (!c) { box.append(h('div', { class: 'fe-val fe-sub' }, icon('chart'), h('span', {}, 'graficul nu mai există'))); box.classList.add('err'); break; }
+        const holder = h('div', { class: 'fe-chart' });
+        box.append(holder);
+        Promise.all([import('./charts.js'), import('./chartdraw.js')]).then(([C, D]) => {
+          const d = C.chartData(t, cache.records, c);
+          holder.innerHTML = D.toSVG(D.buildScene(d, { w: isPrint ? w / g.k * 3.78 : w, h: isPrint ? hh / g.k * 3.78 : hh, theme: isPrint ? 'light' : 'dark' }));
+        });
+        break;
+      }
       default: box.append(h('div', { class: 'fe-hr' }));
     }
     if (it.code && (it.kind === 'field' || it.kind === 'calc')) { // codul de bare / QR desenat cu valoarea de probă
@@ -679,6 +691,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       isPrint ? { label: 'Salt de pagină', icon: 'report', value: { kind: 'pagebreak' } } : null,
       { label: isPrint ? 'Subraport (legat prin câmpuri)' : 'Subformular (legat prin câmpuri)', sub: 'un formular sau raport al oricărui tabel', icon: 'table', value: { kind: 'subform' } },
       (t.charts || []).length ? { label: 'Grafic', sub: 'unul din graficele tabelului', icon: 'chart', value: { kind: 'chart' } } : null,
+      { label: 'Grafic nou (după un câmp)…', sub: 'se adaugă și în Grafice, unde îl poți modifica', icon: 'chart', value: { kind: 'newchart' } },
     ]);
     if (!it) return;
     const v = it.value, base = { y: bottom(to.s.items), w: fm.cols };
@@ -700,6 +713,13 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       const pick = await sheet('Graficul', t.charts.map(c => ({ label: c.name, icon: 'chart', value: c })));
       if (!pick) return;
       n = newItem('chart', { ...base, chartId: pick.value.id, h: isPrint ? 15 : 10 });
+    } else if (v.kind === 'newchart') {
+      // graficul propus după câmp (ca „Grafic din lista afișată”), salvat odată cu macheta
+      const CS = await import('./chartscreen.js'), C = await import('./charts.js');
+      const pick = await sheet('Grafic nou – după câmpul', CS.groupFields(t).map(f => ({ label: f.name, icon: 'chart', value: f })));
+      if (!pick) return;
+      const c = C.putChart(t, { ...CS.suggest(t, pick.value), source: { kind: 'table' } });
+      n = newItem('chart', { ...base, chartId: c.id, h: isPrint ? 15 : 10 });
     } else if (v.kind === 'subform') {
       n = newItem('subform', { ...base, h: isPrint ? 10 : 8, showLabel: true });
       if (!(await subformWizard(n, to, true))) return;

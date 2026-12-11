@@ -962,6 +962,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   }
   // așezarea: macheta formularului ales (Antet, Detaliu, Subsol) sau câmpurile unul sub altul (formularul automat)
   const subBoxes = [];
+  const chartBoxes = []; // graficele din Antet / Subsol: se redesenează după salvare (lista s-a schimbat)
   const other = it => {
     if (it.kind === 'subform') {
       const b = linkedSubform(it, {
@@ -976,7 +977,12 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
       const c = (t.charts || []).find(x => x.id === it.chartId);
       if (!c) return null;
       const box = h('div', { class: 'fchart' });
-      import('./chartscreen.js').then(m => { const v = m.chartView(t, c, { drill: false }); box.append(v); requestAnimationFrame(() => v.redraw()); });
+      // în Antet / Subsol: înregistrările listei din care s-a deschis formularul (filtrele, tabul), ca totalurile (R10.2);
+      // în Detaliu: sursa graficului
+      const inHF = fm && [fm.sections.header, fm.sections.footer].some(x => x?.items.includes(it));
+      const rows = inHF ? () => listRows({ ...rec, data: collect().data }) : null;
+      import('./chartscreen.js').then(m => { const v = m.chartView(t, c, { drill: false, rows }); box.append(v); box._chart = v; requestAnimationFrame(() => v.redraw()); });
+      if (inHF) chartBoxes.push(box);
       return box;
     }
     return null;
@@ -995,7 +1001,10 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     if (isNew) rows.push(tmp);
     return rows;
   }
+  let chartTimer = 0;
   function updateCalcs() {
+    // graficele din Antet / Subsol urmează valorile înregistrării curente (cu o mică întârziere la tastare)
+    if (chartBoxes.length) { clearTimeout(chartTimer); chartTimer = setTimeout(() => { for (const b of chartBoxes) b._chart?.redraw(); }, 400); }
     if (!calcRoots || !calcRoots.length) return;
     const tmp = { ...rec, data: collect().data };
     const i = order.indexOf(rec.id);

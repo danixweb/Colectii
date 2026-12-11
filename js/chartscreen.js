@@ -20,7 +20,7 @@ import { safeFileName, fmtDate, todayISO, nowTime } from './format.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const GROUP_SKIP = ['photo', 'signature', 'password', 'subtable'];
-const groupFields = t => t.fields.filter(f => !GROUP_SKIP.includes(f.type));
+export const groupFields = t => t.fields.filter(f => !GROUP_SKIP.includes(f.type));
 const numFields = t => t.fields.filter(f => ['int', 'decimal', 'currency', 'autonumber', 'formula'].includes(ftype(f)) && f.type !== 'password');
 const fieldOf = (t, id) => t.fields.find(f => f.id === id) || null;
 const ROUND = ['pie', 'donut', 'kpi'];
@@ -77,7 +77,8 @@ export function chartView(t, c, o = {}) {
   const closeTip = () => { tip?.remove(); tip = null; };
   const draw = () => {
     closeTip();
-    d = dataFor(t, c);
+    // o.rows(): înregistrările date de apelant (ex. Antetul / Subsolul formularului: lista din care s-a deschis)
+    d = o.rows ? C.chartData(t, o.rows() || [], c) : dataFor(t, c);
     d.hidden = [...hidden];
     const width = o.width || Math.max(280, Math.floor(box.clientWidth || box.parentElement?.clientWidth || 360));
     const sz = sizeFor(d, width);

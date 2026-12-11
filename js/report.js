@@ -24,6 +24,14 @@ import { makeLinker, resolveSubform, MAX_DEPTH } from './links.js';
 import { norm, fmtDate } from './format.js';
 import { labelGeom, labelSlots, SHEET } from './labels.js';
 import { drawCode } from './barcode.js';
+import { chartData } from './charts.js';
+import { buildScene, drawCanvas } from './chartdraw.js';
+
+// Graficul din raport (R10): scena în „pixeli CSS” (96 / inch) pe mărimea casetei, desenată la ~200 dpi.
+const CSS_MM = 96 / 25.4, CHART_K = 200 / 96;
+// Înregistrările graficului: domeniul secțiunii (tot raportul în Antet / Subsol raport, grupa în Antet / Subsol grupă
+// și în Detaliu). Sursa proprie a graficului (selecție, lista afișată) nu contează în raport, ca în Access.
+export const chartRowsOf = ctx => ctx.rows || (ctx.rec ? [ctx.rec] : []);
 
 export const PAGES = { A4P: [210, 297, 'A4 portret'], A4L: [297, 210, 'A4 vedere (landscape)'] };
 // pixeli pe milimetru: normală ≈ 127 dpi (ca până acum), înaltă ≈ 203 dpi (text mai clar, fișier mai mare)
@@ -308,7 +316,23 @@ export async function renderReport(t, fm0, runs, opts = {}) {
       const vpt = +vs.size > 0 ? +vs.size : 10, lpt = +ls.size > 0 ? +ls.size : 8;
 
       if (it.kind === 'pagebreak') { if (!st.dry) await pl.breakAt(by, true); continue; }
-      if (it.kind === 'chart') continue; // graficele în rapoarte: R10
+      if (it.kind === 'chart') {
+        const c = (tt.charts || []).find(x => x.id === it.chartId);
+        await pl.ensure(by, hh);
+        if (!c) {
+          pl.add(by, hh, 0, (g2, y0) => { opts.trace?.push({ p: drawPage, y: Math.round(y0 / px), x: Math.round(x / px), text: '#Eroare: graficul nu mai există', kind: 'chart' }); font(8, false, true); g.fillStyle = '#b42318'; g.fillText('#Eroare: graficul nu mai există', x + pad, y0 + pad, w - 2 * pad); });
+        } else {
+          const d = chartData(tt, chartRowsOf(ctx), c);
+          pl.add(by, hh, 0, (g2, y0, P) => {
+            opts.trace?.push({ p: drawPage, y: Math.round(y0 / px), x: Math.round(x / px), text: d.title, kind: 'chart', cats: d.cats.map(k => k.label), values: d.series.map(sr => sr.values.slice()) });
+            const sc = buildScene(d, { w: Math.max(80, w / px * CSS_MM), h: Math.max(60, hh / px * CSS_MM), theme: 'light' });
+            P.img(drawCanvas(sc, document.createElement('canvas'), CHART_K), 'contain', x, y0, w, hh);
+            if (it.border) { g.strokeStyle = '#999'; g.lineWidth = 1; g.strokeRect(x + 0.5, y0 + 0.5, w - 1, hh - 1); }
+          });
+        }
+        maxB = Math.max(maxB, by + hh);
+        continue;
+      }
 
       // subtabelul intern (câmp Subtabel): tabel cu înregistrările copil, continuă pe paginile următoare
       if (f?.type === 'subtable') {
@@ -567,6 +591,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
 
   function flowPlacer() {
     const breaks = [{ bc: 0, page: cur, y }];
+    const added = []; // { bc, page, op }: ce s-a pus deja (la ruperea paginii, rândul rupt se mută întreg)
     const pos = bc => { let b = breaks[0]; for (const x of breaks) if (x.bc <= bc + 1e-6) b = x; return { page: b.page, y: b.y + bc - b.bc }; };
     const pl = {
       pos,
@@ -578,6 +603,15 @@ export async function renderReport(t, fm0, runs, opts = {}) {
         let np = pages[i + 1];
         if (!np) { await newPage(); np = cur; }
         breaks.push({ bc, page: np, y: np.top });
+        // elementele de pe același rând puse deja pe pagina veche trec și ele pe pagina nouă
+        for (const a of added) {
+          if (a.bc < bc - 1e-6 || a.page === np) continue;
+          const k = a.page.ops.indexOf(a.op);
+          if (k >= 0) a.page.ops.splice(k, 1);
+          const q = pos(a.bc);
+          a.op.y = q.y; a.page = q.page;
+          q.page.ops.push(a.op);
+        }
       },
       async ensure(bc, h0) {
         const p = pos(bc);
@@ -588,7 +622,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
         await pl.breakAt(bc);
         return true;
       },
-      add(bc, h0, z, draw) { const p = pos(bc); p.page.ops.push({ y: p.y, h: h0, z, draw }); },
+      add(bc, h0, z, draw) { const p = pos(bc), op = { y: p.y, h: h0, z, draw }; p.page.ops.push(op); added.push({ bc, page: p.page, op }); },
       fill(end, geo, color) {
         const segs = breaks.filter(b => b.bc < end);
         segs.forEach((b, k) => {

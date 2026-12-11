@@ -619,6 +619,8 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .fe-item.k-image { padding: 0; }
 .fe-img { width: 100%; height: 100%; display: block; pointer-events: none; }
 .fe-code { display: block; pointer-events: none; background: #fff; }
+.fe-chart { width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.fe-chart svg { display: block; width: 100%; height: 100%; }
 .err-text { color: var(--danger); }
 .fe-pb { border-top: 2px dashed #e07b39; color: #e07b39; font-size: 10px; text-align: right; margin: auto 0; }
 .fe-sub { display: flex; align-items: center; gap: 4px; white-space: normal; }

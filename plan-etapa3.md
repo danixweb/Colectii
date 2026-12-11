@@ -365,13 +365,15 @@
 
 ### Faza R10 – Grafice în rapoarte și formulare (cu codul din R1)
 
-- [ ] R10.1 Controlul **Grafic** în orice secțiune de raport, ca în Access. Folosește un grafic salvat (R1.1) sau unul nou, făcut cu expertul din R2.2.
+- [x] R10.1 Controlul **Grafic** în orice secțiune de raport, ca în Access. Folosește un grafic salvat (R1.1) sau unul nou, făcut cu expertul din R2.2.
   - În Antet / Subsol raport arată toate înregistrările raportului.
   - În Antet / Subsol grupă arată **doar înregistrările grupei**: de exemplu, pe fiecare categorie, graficul ei pe luni.
   - Datele se calculează cu `charts.js` (R1.2), iar desenul cu ieșirea canvas din `chartdraw.js` (R1.3). Codul pentru grafice nu se duplică.
-- [ ] R10.2 Graficul în Antetul / Subsolul formularului (ieșirea SVG, interactivă), pe înregistrările listei din care s-a deschis formularul.
-- [ ] R10.3 În PDF, graficul intră ca imagine separată, la 200 dpi, clară la tipărire.
-- [ ] **Teste:** `test/report-charts.html`, care verifică și că raportul și ecranul „Grafice” dau aceleași valori pentru același grafic.
+- [x] R10.2 Graficul în Antetul / Subsolul formularului (ieșirea SVG, interactivă), pe înregistrările listei din care s-a deschis formularul.
+- [x] R10.3 În PDF, graficul intră ca imagine separată, la 200 dpi, clară la tipărire.
+- [x] **Teste:** `test/report-charts.html`, care verifică și că raportul și ecranul „Grafice” dau aceleași valori pentru același grafic.
+
+- Făcut (11.12.2026): elementul Grafic din raport se desenează cu `chartData` (din `charts.js`) pe rândurile contextului: tot raportul în Antet / Subsol raport, doar grupa în Antet / Subsol grupă, înregistrarea în Detaliu. Desenul vine din `chartdraw.js` (tema deschisă), ca imagine separată la 200 dpi. Dacă graficul salvat a fost șters, apare „#Eroare: graficul nu mai există”. În formular, graficul din Antet / Subsol arată rândurile listei din care s-a deschis formularul și se redesenează când se schimbă valorile. În editor, graficul are previzualizare reală, iar „Adaugă” are „Grafic nou (după un câmp)…”. Corectură în motor: când un rând se rupe între pagini, toate elementele de pe același rând trec împreună pe pagina următoare (eticheta „Total …” nu se mai desparte de sumă).
 
 ### Faza R11 – Pregătit pentru mai târziu (nu se face acum)
 
