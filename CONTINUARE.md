@@ -5,7 +5,7 @@
 - **Planul este terminat:** fazele 0–10 din [plan.md](plan.md) și fazele E0–E9 din [plan-etapa2.md](plan-etapa2.md).
   - Ultimele făcute: 10.5 (ghidul de utilizare, `js/guide.js`), 10.3 (testul de volum `test/volume.html`; căutare mai rapidă; copia în Drive și restaurarea pe bucăți).
   - 10.1–10.3 au fost verificate pe telefon pe 11.12.2026: totul merge.
-- **Rămâne parțial doar 3.16:** scanarea codurilor de bare / QR cu camera pe iPhone (acolo deocamdată se introduc de mână).
+- **Rămâne parțial doar 3.16:** scanarea codurilor de bare / QR cu camera pe iPhone (acolo deocamdată se introduc de mână). Amânată: nu există un iPhone pentru probă.
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (30 de pagini).
 - **`sw.js` CACHE:** `colectii-v35`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).

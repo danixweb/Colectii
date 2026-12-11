@@ -3,7 +3,7 @@
 > Legendă: `[ ]` de făcut · `[~]` în lucru · `[x]` gata
 > Bifează punctele pe măsură ce se finalizează.
 >
-> **Stadiu (11.12.2026):** Fazele 0–10 sunt gata, testate automat în Edge (30 de pagini de test) și verificate pe telefon. Etapa 2 este și ea gata ([plan-etapa2.md](plan-etapa2.md)). Rămâne parțial doar 3.16: scanarea codurilor de bare / QR cu camera pe iPhone (acolo deocamdată se introduc de mână).
+> **Stadiu (11.12.2026):** Fazele 0–10 sunt gata, testate automat în Edge (30 de pagini de test) și verificate pe telefon. Etapa 2 este și ea gata ([plan-etapa2.md](plan-etapa2.md)). Rămâne parțial doar 3.16: scanarea codurilor de bare / QR cu camera pe iPhone (acolo deocamdată se introduc de mână), amânată până există un iPhone pentru probă.
 >
 > **Etapa 2** (cerințele din 10.12.2026: câmpuri Alegere / Parolă / imagini multiple, taburi, subtabele, editor de formular, PDF cu imagini, Google Drive): vezi [plan-etapa2.md](plan-etapa2.md).
 
@@ -77,7 +77,7 @@ O aplicație HTML optimizată pentru telefon care să permită crearea unei stru
 - [x] 3.13 Imagine / foto din cameră (comprimată înainte de salvare)
 - [x] 3.14 Locație GPS (preluare poziție curentă + link hartă)
 - [x] 3.15 Semnătură (desen pe canvas)
-- [~] 3.16 Cod de bare / QR (scanare cu camera pe Android – gata; pe iPhone deocamdată doar introducere manuală)
+- [~] 3.16 Cod de bare / QR (scanare cu camera pe Android – gata; pe iPhone deocamdată doar introducere manuală – *amânat 11.12.2026: nu există un iPhone pentru probă*)
 
 **Calculate**
 - [x] 3.17 Auto-număr (incremental, doar citire)
