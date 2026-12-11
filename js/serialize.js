@@ -2,7 +2,7 @@
 // duplicare colecție, (mai târziu) duplicare / mutare tabel și Google Drive.
 // Formatul versiunea 2:
 //   { format, version: 2, saved, colectie: { id, name, crypto },
-//     tabele: [{ id, name, order, parentTid, link, forms, defForm, shareTpl, selections, fields, autoNext?, records? }],
+//     tabele: [{ id, name, order, parentTid, link, forms, defForm, shareTpl, selections, charts, fields, autoNext?, records? }],
 //     fisiere?: [{ id, tabelId, recId, fid, mime, w, h, created, data (base64), thumb? (base64) }] }
 // format: 'colectii-structura' (doar structura), 'colectii-date' (doar datele), 'colectii-complet' (ambele),
 // 'colectii-tabel' (un singur tabel cu subtabelele lui; structura și, opțional, datele – vezi exportTable).
@@ -51,6 +51,7 @@ function tableStructure(t) {
     ...(t.defForm ? { defForm: t.defForm } : {}),
     ...(t.shareTpl?.length ? { shareTpl: t.shareTpl } : {}),
     ...(t.selections?.length ? { selections: t.selections } : {}),
+    ...(t.charts?.length ? { charts: t.charts } : {}),
     ...(t.card ? { card: t.card } : {}),
   };
 }

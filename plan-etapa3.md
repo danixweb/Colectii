@@ -102,7 +102,7 @@
 
 ### Faza R1 – Grafice: modelul și desenarea
 
-- [ ] R1.1 **Modelul graficului**, în tabel, ca `t.charts`:
+- [x] R1.1 **Modelul graficului**, în tabel, ca `t.charts`:
   - **sursa:** tabel, selecție (R0.1) sau lista afișată;
   - **categoria:** câmp, cu grupare pe interval sau perioadă;
   - **valorile:** una sau mai multe serii, fiecare cu agregare pe un câmp (sumă, număr, medie, min, max, procent);
@@ -110,8 +110,8 @@
   - **ordinea:** după categorie sau după valoare. „Primele N” + „Altele”;
   - **stilul:** paletă, etichete de valori, legendă, titluri, format număr, axe (zero, minim / maxim, scară logaritmică).
   - Se salvează în fișierele de structură și în copia Drive, iar la duplicarea tabelului se copiază.
-- [ ] R1.2 **Datele graficului** (modul nou `charts.js`) vin din motorul R0.2. Funcția întoarce seriile gata de desenat și e independentă de unde se afișează graficul (ecran, raport, formular).
-- [ ] R1.3 **Desenarea** (modul nou `chartdraw.js`): o descriere comună a graficului, cu **două ieșiri**:
+- [x] R1.2 **Datele graficului** (modul nou `charts.js`) vin din motorul R0.2. Funcția întoarce seriile gata de desenat și e independentă de unde se afișează graficul (ecran, raport, formular).
+- [x] R1.3 **Desenarea** (modul nou `chartdraw.js`): o descriere comună a graficului, cu **două ieșiri**:
   - SVG pentru ecran;
   - canvas la rezoluția cerută, pentru PNG și PDF. Rapoartele (R10) o folosesc exact așa.
 
@@ -120,16 +120,18 @@
   - etichete care nu se suprapun, legendă, temă întunecată / deschisă;
   - paletă ușor de deosebit și pentru daltoniști;
   - margini calculate după textul etichetelor.
-- [ ] R1.4 **Primele tipuri:**
+- [x] R1.4 **Primele tipuri:**
   - coloane și bare, simple, grupate sau stivuite;
   - linie și arie;
   - plăcintă și inel;
   - cifră-cheie (KPI), cu valoarea și variația față de perioada anterioară.
-- [ ] **Teste:** `test/charts.html`:
+- [x] **Teste:** `test/charts.html`:
   - datele (sume, grupe pe lună, primele N + Altele);
   - axele (diviziuni) și formatul;
   - structura SVG (numărul de bare, puncte, felii);
   - aceeași descriere desenată pe canvas, fără erori și cu aceleași dimensiuni relative.
+
+  > **Făcut (11.12.2026).** `charts.js` (modelul, datele, sursa: tabel / selecție / listă), `chartdraw.js` (scena comună → SVG și canvas / PNG). Paleta cu 8 culori e verificată pentru daltoniști pe fundalul aplicației și pe alb; peste 8 serii sau felii, restul intră în „Altele”. Etichetele de valori apar toate sau niciuna (în formă scurtă dacă nu încap); etichetele lungi de categorii se înclină la 45° și se scurtează cu „…”. Pe hârtie (tema deschisă) unele culori au contrast mic: de aceea graficele au etichete de valori, iar în R2 vor avea și tabelul cu date.
 
 ### Faza R2 – Grafice: vizualizare directă
 

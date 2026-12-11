@@ -65,7 +65,7 @@ try {
   fr.style.cssText = 'width:420px;height:900px';
   document.body.append(fr);
   fr.src = '../index.html?' + Math.random() + '#/c/A';
-  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('#view .card'); i++) await wait(150);
+  for (let i = 0; i < 80 && !(fr.contentDocument?.querySelector('#view .card') && fr.contentDocument.querySelector('#topActions button')); i++) await wait(150);
   await wait(500);
   const d = fr.contentDocument;
   d.querySelector('#topActions button').click(); await wait(300);

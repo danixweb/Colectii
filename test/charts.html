@@ -1,0 +1,181 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test grafice</title><pre id="out">rulează…</pre><div id="vis"></div>
+<script type="module">
+// Test R1: modelul graficului (t.charts, păstrat la copiere / fișier / copia Drive), datele (sume, grupe pe lună,
+// serii pe un al doilea câmp, primele N + Altele, cifra-cheie), axele (diviziuni rotunde, format românesc),
+// desenul SVG (bare, puncte, felii) și același desen pe canvas.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const C = await import('../js/charts.js');
+  const D = await import('../js/chartdraw.js');
+  const S = await import('../js/selections.js');
+  const SR = await import('../js/serialize.js');
+  const F = o => Fm.normField(o);
+  const fields = [
+    F({ id: 'c', name: 'Categorie', type: 'text' }),
+    F({ id: 's', name: 'Sumă', type: 'currency' }),
+    F({ id: 'd', name: 'Data', type: 'date' }),
+    F({ id: 'p', name: 'Plătit', type: 'bool' }),
+  ];
+  await db.saveColectie({ id: 'C', name: 'Bani', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Cheltuieli', order: 0, fields });
+  const R = (id, c, s, d, p) => ({ id, tabelId: 'T', created: 1, updated: 1, data: { c, s, d, p } });
+  const recs = [
+    R('1', 'Casă', 1500, '2026-01-05', true), R('2', 'Auto', 300, '2026-01-20', false),
+    R('3', 'Casă', 200, '2026-02-03', true), R('4', 'Auto', 900, '2026-04-10', true),
+    R('5', 'Hrană', 400, '2026-02-15', false), R('6', 'Hrană', 350, '2026-04-02', true),
+    R('7', 'Sport', 80, '2026-04-20', false), R('8', 'Cărți', 60, '2026-01-11', true),
+    R('9', null, 50, null, false),
+  ];
+  await db.saveInregMany(recs);
+  let t = Fm.normTable(await db.getTabel('T'));
+  ok(Array.isArray(t.charts) && !t.charts.length, 'tabelul are lista de grafice (goală)');
+
+  // ---- modelul
+  const n0 = C.normChart({});
+  ok(n0.type === 'column' && n0.values[0].fn === 'count' && n0.source.kind === 'table' && n0.style.axis.zero && n0.style.labels === 'auto', 'graficul implicit: coloane, numărul înregistrărilor, tot tabelul');
+  const n1 = C.normChart({ type: 'xx', values: [{ fn: 'nu' }, { fn: 'sum', fid: 's' }], top: '3', style: { dec: '9', axis: { min: '10' } } });
+  ok(n1.type === 'column' && n1.values.length === 1 && n1.values[0].fid === 's' && n1.top === 3 && n1.style.dec === 6 && n1.style.axis.min === 10, 'valorile greșite se corectează');
+
+  // ---- datele
+  const cat = { fid: 'c', by: 'value' };
+  let d = C.chartData(t, recs, { type: 'column', cat, values: [{ fn: 'sum', fid: 's' }] });
+  const lbl = d => d.cats.map(x => x.label).join('|');
+  ok(lbl(d) === 'Auto|Casă|Cărți|Hrană|Sport|(fără valoare)' && d.series[0].values.join() === '1200,1700,60,750,80,50', 'sumă pe categorie: ' + lbl(d));
+  ok(d.fmt(1234.5) === '1.234,50 lei' && d.unit.dec === 2, 'formatul valorilor (monedă): ' + d.fmt(1234.5));
+  ok(d.subtitle === 'Sumă Sumă, pe Categorie' && d.title === 'Grafic', 'subtitlul spune ce arată graficul: ' + d.subtitle);
+  d = C.chartData(t, recs, { type: 'column', cat, values: [{ fn: 'sum', fid: 's' }], sort: { by: 'value', dir: -1 }, top: 3 });
+  ok(lbl(d) === 'Casă|Auto|Hrană|Altele' && d.series[0].values.join() === '1700,1200,750,190' && d.cats[3].other, 'primele 3 după sumă + Altele: ' + lbl(d) + ' / ' + d.series[0].values.join());
+  d = C.chartData(t, recs, { type: 'line', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }, { fn: 'count' }] });
+  ok(lbl(d) === 'ian. 2026|feb. 2026|apr. 2026' && d.series.length === 2 && d.series[0].values.join() === '1860,600,1330' && d.series[1].values.join() === '3,2,3', 'pe lună, două serii, linia fără „(fără valoare)”: ' + lbl(d));
+  ok(d.series[1].label === 'Număr de înregistrări', 'numele seriei');
+  d = C.chartData(t, recs, { type: 'column', stack: 'stacked', cat: { fid: 'd', by: 'month' }, split: { fid: 'p', by: 'value' }, values: [{ fn: 'sum', fid: 's' }], style: { empty: false } });
+  ok(d.series.map(x => x.label).join() === 'Nu,Da' && d.series[0].values.join() === '300,400,80' && d.series[1].values.join() === '1560,200,1250', 'câte o serie pe Plătit (stivuite): ' + d.series.map(x => x.label + '=' + x.values).join(' '));
+  // mai multe valori decât culori: 7 serii + Altele
+  const many = Array.from({ length: 12 }, (_, i) => R('m' + i, 'K' + String(i).padStart(2, '0'), (i + 1) * 10, '2026-03-01', true));
+  d = C.chartData(t, many, { type: 'column', cat: { fid: 'd', by: 'month' }, split: { fid: 'c', by: 'value' }, values: [{ fn: 'sum', fid: 's' }] });
+  ok(d.series.length === 8 && d.series[7].other && d.series[7].values[0] === 10 + 20 + 30 + 40 + 50 && d.series.slice(0, 7).map(x => x.label).join() === 'K05,K06,K07,K08,K09,K10,K11' && /5 valori/.test(d.note), 'peste 8 serii: cele mai mari 7 + Altele, cu notă: ' + d.note);
+  d = C.chartData(t, many, { type: 'pie', cat, values: [{ fn: 'sum', fid: 's' }] });
+  ok(d.cats.length === 8 && d.cats[7].label === 'Altele', 'plăcinta: cel mult 8 felii');
+  d = C.chartData(t, recs, { type: 'kpi', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }] });
+  ok(d.kpi.value === 1330 && d.kpi.label === 'apr. 2026' && d.kpi.prev === 600 && d.kpi.prevLabel === 'feb. 2026', 'cifra-cheie: ultima lună față de cea dinainte');
+  d = C.chartData(t, recs, { type: 'kpi', values: [{ fn: 'avg', fid: 's' }] });
+  ok(Math.abs(d.kpi.value - 3840 / 9) < 1e-9 && d.kpi.prev == null, 'cifra-cheie fără perioadă: media');
+  d = C.chartData(t, recs, { type: 'column', cat, values: [{ fn: 'pct', fid: 's' }] });
+  ok(d.fmt(39.47) === '39,5 %' && Math.abs(d.series[0].values.reduce((a, b) => a + b, 0) - 100) < 1e-9, 'procent din total');
+  // sursa: selecție salvată / lista afișată
+  const sel = S.putSelection(t, S.fromView({ q: '', filters: [{ fid: 'p', op: 'true' }] }, 'Plătite'));
+  const chSel = { type: 'column', source: { kind: 'selection', sid: sel.id }, values: [{ fn: 'count' }] };
+  ok(C.chartRows(t, recs, chSel).map(r => r.id).join() === '1,3,4,6,8', 'sursa = selecție salvată');
+  ok(C.chartFor({ ...t, selections: [] }, recs, chSel).note.includes('nu mai există'), 'selecția lipsă: notă pe grafic');
+  ok(C.chartRows(t, recs, { source: { kind: 'view' } }, { viewRows: recs.slice(0, 2) }).length === 2, 'sursa = lista afișată');
+
+  // ---- axele
+  const tk = D.niceTicks(0, 1860, 5);
+  ok(tk.ticks.join() === '0,500,1000,1500,2000' && tk.step === 500, 'diviziuni rotunde: ' + tk.ticks.join());
+  ok(D.niceTicks(-37, 82, 5).ticks.join() === '-40,-20,0,20,40,60,80,100' || D.niceTicks(-37, 82, 5).ticks.join() === '-50,0,50,100', 'și cu valori negative: ' + D.niceTicks(-37, 82, 5).ticks.join());
+  ok(D.niceTicks(0.12, 0.87, 4).ticks.join() === '0,0.2,0.4,0.6,0.8,1', 'zecimale fără erori de rotunjire: ' + D.niceTicks(0.12, 0.87, 4).ticks.join());
+  ok(D.tickLabels(D.niceTicks(0, 0.9, 5)).join('|') === '0|0,2|0,4|0,6|0,8|1', 'format românesc pe axă: ' + D.tickLabels(D.niceTicks(0, 0.9, 5)).join('|'));
+  ok(D.tickLabels(D.niceTicks(0, 47000, 5)).join('|') === '0|10 mii|20 mii|30 mii|40 mii|50 mii', 'valori mari, prescurtate: ' + D.tickLabels(D.niceTicks(0, 47000, 5)).join('|'));
+  ok(D.fmtCompact(1500000) === '1,5 mil.' && D.fmtCompact(1000) === '1 mie' && D.fmtCompact(2.5e9) === '2,5 mld.', 'prescurtări: mie, mii, mil., mld.');
+  ok(D.logTicks(3, 4500).ticks.join() === '1,10,100,1000,10000', 'scară logaritmică');
+  ok(D.fitText('Un nume foarte lung de categorie', 80, 12).endsWith('…') && D.textW(D.fitText('Un nume foarte lung de categorie', 80, 12), 12) <= 80, 'eticheta lungă se scurtează cu „…”');
+
+  // ---- desenul SVG
+  const count = (svg, role) => (svg.match(new RegExp(`data-role="${role}"`, 'g')) || []).length;
+  const dCol = C.chartData(t, recs, { name: 'Cheltuieli pe categorie', type: 'column', cat, values: [{ fn: 'sum', fid: 's' }] });
+  let sc = D.buildScene(dCol, { w: 360, h: 240 });
+  let svg = D.toSVG(sc);
+  ok(count(svg, 'bar') === 6 && count(svg, 'cat') === 6 && count(svg, 'value') === 6 && count(svg, 'legend') === 0 && svg.includes('>1.200 lei<'), 'coloane: 6 bare, 6 categorii, toate valorile (scurte, ca să încapă), fără legendă la o serie');
+  ok(svg.includes('<title>Auto: 1.200,00 lei</title>'), 'fiecare bară are valoarea la atingere');
+  const bars = sc.items.filter(x => x.role === 'bar');
+  const barH = b => { const ys = b.ops.filter(o => o[0] !== 'Z' && o[0] !== 'ARC').map(o => o[2]); return Math.max(...ys) - Math.min(...ys); };
+  const widths = bars.map(b => { const xs = b.ops.filter(o => o[0] === 'M' || o[0] === 'L').map(o => o[1]); return Math.max(...xs) - Math.min(...xs); });
+  ok(Math.max(...widths) <= 24.01, 'barele au cel mult 24 px grosime: ' + Math.max(...widths).toFixed(1));
+  ok(Math.abs(barH(bars[1]) / barH(bars[0]) - 1700 / 1200) < 0.02, 'înălțimea barelor e proporțională cu valoarea');
+  ok(bars[0].ops.some(o => o[0] === 'ARC') && bars[0].ops.filter(o => o[0] === 'ARC').length === 2, 'capătul de valoare e rotunjit, baza dreaptă');
+  // 2 serii alăturate → legendă
+  const dGr = C.chartData(t, recs, { type: 'column', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }, { fn: 'avg', fid: 's' }] });
+  svg = D.toSVG(D.buildScene(dGr, { w: 360, h: 240 }));
+  ok(count(svg, 'bar') === 8 && count(svg, 'legend') === 2 && count(svg, 'value') === 0, 'alăturate: 4 grupe (3 luni + fără dată) × 2 serii, legendă, fără valori pe fiecare bară');
+  // stivuite + 100%
+  const dSt = C.chartData(t, recs, { type: 'bar', stack: 'percent', cat: { fid: 'd', by: 'month' }, split: { fid: 'p', by: 'value' }, values: [{ fn: 'sum', fid: 's' }], style: { empty: false } });
+  sc = D.buildScene(dSt, { w: 360, h: 240 });
+  const segs = sc.items.filter(x => x.role === 'bar');
+  ok(segs.length === 6 && segs.filter(x => x.ops.some(o => o[0] === 'ARC')).length === 3, 'bare stivuite 100%: 6 segmente, doar capătul fiecărei bare rotunjit');
+  const segW = segs.map(b => { const xs = b.ops.filter(o => o[0] === 'M' || o[0] === 'L').map(o => o[1]); return Math.max(...xs) - Math.min(...xs); });
+  ok(Math.abs(segW[0] + segW[1] + D.niceTicks(0, 100).step * 0 + 2 - (segW[2] + segW[3] + 2)) < 1.5, 'stivuite 100%: barele au aceeași lungime (cu spațiul de 2 px)');
+  // linie: puncte și valoarea la capăt
+  sc = D.buildScene(C.chartData(t, recs, { type: 'line', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }] }), { w: 360, h: 240 });
+  svg = D.toSVG(sc);
+  ok(count(svg, 'line') === 1 && count(svg, 'point') === 3 && count(svg, 'value') === 1, 'linie: un traseu, 3 puncte, valoarea doar la capăt');
+  ok(sc.items.filter(x => x.role === 'point').every(p => p.r >= 4 && p.sw === 2 && p.stroke === sc.bg), 'punctele: rază ≥ 4 și inel de 2 px în culoarea fundalului');
+  svg = D.toSVG(D.buildScene(C.chartData(t, recs, { type: 'area', stack: 'stacked', cat: { fid: 'd', by: 'month' }, split: { fid: 'p', by: 'value' }, values: [{ fn: 'sum', fid: 's' }], style: { empty: false } }), { w: 360, h: 240 }));
+  ok(count(svg, 'area') === 2 && count(svg, 'line') === 2, 'arie stivuită: 2 suprafețe și 2 linii');
+  // plăcintă / inel
+  const dPie = C.chartData(t, recs, { type: 'donut', cat, values: [{ fn: 'sum', fid: 's' }] });
+  sc = D.buildScene(dPie, { w: 360, h: 220 });
+  svg = D.toSVG(sc);
+  ok(count(svg, 'slice') === 6 && count(svg, 'legend') === 6 && count(svg, 'total') === 1, 'inel: 6 felii, legendă cu procente, totalul în mijloc');
+  ok(svg.includes('44,3 %') || svg.includes('44 %'), 'procentul feliei Casă în legendă');
+  ok(D.toSVG(D.buildScene({ ...dPie, type: 'pie', cats: [{ label: 'Tot' }], series: [{ label: 'x', values: [5] }] })).includes('A'), 'o singură felie (cerc întreg) se desenează');
+  // cifra-cheie
+  const dK = C.chartData(t, recs, { name: 'Cheltuieli lunare', type: 'kpi', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }], style: { upGood: false } });
+  sc = D.buildScene(dK, { w: 320, h: 160 });
+  const delta = sc.items.find(x => x.role === 'kpi-delta');
+  ok(sc.items.find(x => x.role === 'kpi-value')?.t === '1.330,00 lei' && delta?.t.startsWith('▲ +121,7 %') && delta.t.includes('față de feb. 2026') && delta.fill === D.THEMES.dark.down, 'cifra-cheie: valoarea, ▲ variația (creșterea cheltuielilor = roșu): ' + delta?.t);
+  // fără date, tema deschisă
+  sc = D.buildScene(C.chartData(t, [], { type: 'column', cat, values: [{ fn: 'count' }] }), { theme: 'light' });
+  ok(sc.bg === '#ffffff' && sc.items.some(x => x.role === 'empty'), 'fără date: mesaj, tema deschisă pe alb');
+  // etichete lungi: înclinate, fără să iasă din grafic
+  const longs = ['Întreținere apartament', 'Asigurări și impozite', 'Vacanțe în străinătate', 'Cadouri de sărbători', 'Abonamente lunare', 'Diverse cheltuieli'].map((c, i) => R('L' + i, c, 100 * (i + 1), '2026-01-01', true));
+  sc = D.buildScene(C.chartData(t, longs, { type: 'column', cat, values: [{ fn: 'sum', fid: 's' }] }), { w: 320, h: 240 });
+  const cl = sc.items.filter(x => x.role === 'cat');
+  ok(cl.length === 6 && cl.every(x => x.rot === -45 && x.y < 240), 'etichete lungi: înclinate la 45°, în interiorul graficului');
+  const txts = sc.items.filter(x => x.k === 'text' && !x.rot);
+  ok(txts.every(x => (x.anchor === 'start' ? x.x + D.textW(x.t, x.size, x.weight) : x.anchor === 'end' ? x.x : x.x + D.textW(x.t, x.size, x.weight) / 2) <= 320 + 0.5), 'niciun text nu iese în dreapta');
+
+  // ---- același desen pe canvas
+  sc = D.buildScene(dCol, { w: 360, h: 240 });
+  const cv = document.createElement('canvas');
+  D.drawCanvas(sc, cv, 3);
+  ok(cv.width === 1080 && cv.height === 720, 'canvas la rezoluția cerută (×3)');
+  const px = (x, y) => [...cv.getContext('2d').getImageData(Math.round(x * 3), Math.round(y * 3), 1, 1).data].slice(0, 3);
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const b1 = bars[1];
+  const bx = Math.min(...b1.ops.filter(o => o[0] === 'L').map(o => o[1])) + 6, by = Math.max(...b1.ops.filter(o => o[0] === 'L').map(o => o[2])) - 10;
+  const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
+  ok(same(px(bx, by), hex(D.PALETTES.dark[0])) && same(px(2, 2), hex(D.THEMES.dark.bg)), 'pe canvas, bara și fundalul în aceleași locuri ca în SVG');
+  const png = await D.toPNG(D.buildScene(dPie, { w: 300, h: 200, theme: 'light' }), 2);
+  ok(png && png.type === 'image/png' && png.size > 1000, 'PNG: ' + png?.size + ' octeți');
+  // pentru privire: graficele desenate (SVG) pe pagină
+  const dLn = C.chartData(t, recs, { name: 'Pe lună', type: 'line', cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }, { fn: 'avg', fid: 's' }] });
+  const dAr = C.chartData(t, recs, { name: 'Plătit / neplătit', type: 'area', stack: 'stacked', cat: { fid: 'd', by: 'month' }, split: { fid: 'p', by: 'value' }, values: [{ fn: 'sum', fid: 's' }] });
+  document.getElementById('vis').innerHTML = [dCol, dGr, dSt, dPie, dK, dLn, dAr].map(x => D.toSVG(D.buildScene(x, { w: 360, h: x.type === 'kpi' ? 160 : 240 }))).join('<br>') + '<br>' + [dCol, dLn, dPie].map(x => D.toSVG(D.buildScene(x, { w: 360, h: 240, theme: 'light' }))).join('<br>');
+
+  // ---- păstrarea graficelor: duplicare, fișier de tabel, copie completă, structură, copia Drive
+  C.putChart(t, { name: 'Pe lună', type: 'line', source: { kind: 'selection', sid: sel.id }, cat: { fid: 'd', by: 'month' }, values: [{ fn: 'sum', fid: 's' }] });
+  await db.saveTabel(t);
+  const chartOf = async id => (await db.getTabel(id)).charts?.[0];
+  const same1 = c => c && c.name === 'Pe lună' && c.type === 'line' && c.cat.by === 'month' && c.source.sid === sel.id;
+  ok(same1((await db.getTabel('T')).charts[0]), 'graficul se salvează în tabel');
+  const dup = await SR.duplicateTable(await db.getTabel('T'), { withData: false });
+  ok(same1(await chartOf(dup.id)), 'la duplicare graficul se copiază');
+  const ext = await SR.exportTable(await db.getTabel('T'), { data: false });
+  ok(same1((await SR.importTable(ext.json, 'C')).t.charts?.[0]), 'fișierul de tabel îl păstrează');
+  const full = await SR.exportCollection('C', { data: false });
+  const rc = await SR.createCollection(full.json, { name: 'Din structură' });
+  ok(same1((await db.listTabele(rc.c.id)).find(x => x.name === 'Cheltuieli')?.charts?.[0]), 'fișierul de structură îl păstrează');
+  const bl = await SR.exportCollectionBlob('C', { structure: true, data: true });
+  const back = await SR.createCollection(await SR.readJsonBlob(bl.blob), { name: 'Din copie' });
+  const bt = (await db.listTabele(back.c.id)).find(x => x.name === 'Cheltuieli');
+  ok(same1(bt?.charts?.[0]) && C.chartRows(bt, await db.listInreg(bt.id), bt.charts[0]).length === 5, 'copia (ca în Drive) îl păstrează, iar selecția lui funcționează');
+  C.dropChart(t, t.charts[0].id);
+  ok(!t.charts.length, 'ștergerea graficului');
+} catch (e) { ok(false, 'eroare: ' + (e.stack || e)); }
+document.getElementById('out').textContent = out.join('\n');
+document.title = 'gata';
+</script>
