@@ -7,6 +7,8 @@
 >
 > **Etapa 2** (cerințele din 10.12.2026: câmpuri Alegere / Parolă / imagini multiple, taburi, subtabele, editor de formular, PDF cu imagini, Google Drive): vezi [plan-etapa2.md](plan-etapa2.md).
 
+> **Etapa 3** (cerința din 11.12.2026: grafice, formulare și rapoarte pe secțiuni ca în Microsoft Access, grupări și sortări, funcții Page / Pages / Date / Time, etichete pe coli A4): vezi [plan-etapa3.md](plan-etapa3.md) – plan aprobat, începe cu graficele.
+
 ## Cerința inițială
 
 O aplicație HTML optimizată pentru telefon care să permită crearea unei structuri ca a unei baze de date. La runtime să se poată adăuga toate tipurile de câmpuri cu proprietățile lor. La completarea unor câmpuri să se poată alege din valori deja existente. Din designul la runtime al unui câmp să i se poată stabili „Alege din listă”, să poată fi introduse valorile și să se poată stabili ca valoare default valoarea din înregistrarea precedentă. Tot la câmp, în design, să se poată stabili dacă la finalul listei se afișează Count, Sum, AVG, Min, Max. Să aibă proprietatea Necesar care, dacă este bifată, nu permite trecerea la altă înregistrare.
