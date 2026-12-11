@@ -16,11 +16,11 @@ import { duplicateCollection, duplicateTable, moveTable, importTable } from './s
 import { PREDEFINED, myTemplates, saveAsTemplate, deleteTemplate, templateJson } from './templates.js';
 import { migrateImages } from './media.js';
 import { isUnlocked, lock } from './crypto.js';
-import { bioDisable } from './biometric.js';
 import * as backup from './backup.js';
 import { storageScreen } from './storage.js';
 import { screenGhid } from './guide.js';
 import { screenGrafice, screenGrafic, screenGraficEdit } from './chartscreen.js';
+import { screenCos, trashCollection, trashTable, undoTrash, autoPurge, trashCount, trashLabel } from './trash.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -28,7 +28,8 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 async function screenColectii(ctx, el) {
   ctx.setTitle('Colecții');
   ctx.setActions([{
-    icon: 'more', label: 'Meniu', run: () => sheet('Colecții', [
+    icon: 'more', label: 'Meniu', run: async () => sheet('Colecții', [
+      { label: trashLabel(await trashCount()), icon: 'trash', run: () => go('#/cos') },
       { label: 'Deschide structură…', icon: 'folder', run: () => files.openStructure() },
       { label: 'Deschide date…', icon: 'upload', run: () => files.openData() },
       { label: 'Google Drive…', icon: 'cloud', run: () => backup.driveMenu() },
@@ -70,7 +71,8 @@ async function screenColectii(ctx, el) {
   }, 'plus', 'Colecție nouă'));
 }
 
-function colMenu(c) {
+async function colMenu(c) {
+  const nt = await trashCount(c.id);
   return sheet(c.name, [
     { label: 'Setările colecției…', icon: 'settings', run: async () => { if (await collectionSettings(c)) rerender(); } },
     { label: 'Salvează structura (fișier)', icon: 'save', run: () => files.saveStructure(c) },
@@ -83,6 +85,7 @@ function colMenu(c) {
     { label: 'Duplică structura', icon: 'copy', run: () => duplicateColectie(c) },
     // blocarea rapidă rămâne în meniu; parola principală și amprenta sunt în Setările colecției
     c.crypto && isUnlocked(c.id) ? { label: 'Blochează parolele acum', icon: 'lock', run: () => { lock(c.id); toast('Parolele sunt blocate'); } } : null,
+    { label: trashLabel(nt), icon: 'trash', run: () => go('#/cos/' + c.id) },
     { label: 'Șterge colecția', icon: 'trash', danger: true, run: () => deleteColectie(c) },
   ]);
 }
@@ -97,11 +100,10 @@ async function deleteColectie(c) {
   const tabs = await db.listTabele(c.id);
   let n = 0;
   for (const t of tabs) n += await db.countInreg(t.id);
-  if (!(await confirmBox(`Ștergi colecția „${c.name}” cu ${plural(tabs.length, 'tabel', 'tabele')} și ${plural(n, 'înregistrare', 'înregistrări')}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
-  await db.deleteColectie(c.id);
-  await bioDisable(c.id);
+  if (!(await confirmBox(`Ștergi colecția „${c.name}” cu ${plural(tabs.length, 'tabel', 'tabele')} și ${plural(n, 'înregistrare', 'înregistrări')}? Colecția ajunge în coșul de gunoi, de unde se poate restabili.`, 'Șterge', true))) return;
+  const snap = await trashCollection(c);
   invalidate();
-  toast('Colecția a fost ștearsă');
+  toast('Colecția a fost mutată în coș', '', { label: 'Anulează', run: async () => { await undoTrash(snap); toast('Ștergerea a fost anulată'); go('#/c/' + c.id); } });
   if (location.hash === '#/' || location.hash === '') rerender(); else go('#/');
 }
 
@@ -261,10 +263,10 @@ async function moveToCollection(t, n) {
 
 async function deleteTabel(t, n) {
   const subs = (await db.withSubtables(t.id)).length - 1;
-  if (!(await confirmBox(`Ștergi tabelul „${t.name}”${n ? ` cu ${plural(n, 'înregistrare', 'înregistrări')}` : ''}${subs ? ` și ${plural(subs, 'subtabel', 'subtabele')}` : ''}? Operația nu poate fi anulată.`, 'Șterge', true))) return;
-  await db.deleteTabel(t.id);
+  if (!(await confirmBox(`Ștergi tabelul „${t.name}”${n ? ` cu ${plural(n, 'înregistrare', 'înregistrări')}` : ''}${subs ? ` și ${plural(subs, 'subtabel', 'subtabele')}` : ''}? Tabelul ajunge în coșul de gunoi, de unde se poate restabili.`, 'Șterge', true))) return;
+  const snap = await trashTable(t);
   invalidate();
-  toast('Tabelul a fost șters');
+  toast('Tabelul a fost mutat în coș', '', { label: 'Anulează', run: async () => { await undoTrash(snap); toast('Ștergerea a fost anulată'); rerender(); } });
   rerender();
 }
 
@@ -300,6 +302,8 @@ await migrateImages().then(n => { if (n) toast(`${n} ${n === 1 ? 'imagine a fost
 start([
   [/^#?\/?$/, screenColectii],
   [/^#\/ghid$/, screenGhid],
+  [/^#\/cos$/, (ctx, el) => screenCos(ctx, el, null)],
+  [/^#\/cos\/([^/]+)$/, screenCos],
   [/^#\/c\/([^/]+)$/, screenTabele],
   [/^#\/c\/([^/]+)\/import$/, screenImport],
   [/^#\/t\/([^/]+)$/, screenLista],
@@ -315,6 +319,7 @@ start([
 ]);
 
 db.requestPersist();
+autoPurge().catch(e => console.error('Coș:', e)); // golirea automată a coșului de gunoi
 backup.startAuto(); // copia automată în Google Drive (dacă e pornită)
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

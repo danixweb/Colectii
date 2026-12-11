@@ -98,6 +98,12 @@ const SECTIONS = [
     'Tipărește PDF-ul la „mărime reală” (100%), fără „potrivire în pagină”, altfel etichetele nu cad exact pe coală.',
     'Orice casetă dintr-un raport se poate arăta ca cod de bare sau cod QR: în editor, Format → „Afișează ca”.',
   ]],
+  ['Coșul de gunoi', 'trash', [
+    'Ce ștergi (înregistrări, cu subtabelele și imaginile lor, tabele sau colecții întregi) ajunge în coșul de gunoi. Imediat după ștergere, „Anulează” din mesaj pune totul înapoi.',
+    'Coșul se deschide din meniul ⋮ al ecranului Colecții (tot coșul) sau din meniul colecției (doar ce s-a șters din ea). Atingi un element pentru „Restabilește” sau „Șterge definitiv”; cu casetele din stânga alegi mai multe deodată.',
+    'Restabilirea păstrează aceleași înregistrări, deci legăturile, subformularele și valorile din alt tabel merg din nou. Dacă tabelul a fost și el șters, îl poți restabili odată cu înregistrarea sau poți pune înregistrarea în alt tabel cu aceleași câmpuri.',
+    'Coșul se golește singur după 30 de zile; din ⋮ → „Golirea automată…” alegi 7, 30, 90 de zile sau niciodată. Sus vezi cât spațiu ocupă. Copiile de siguranță (fișiere, Google Drive) nu includ coșul.',
+  ]],
   ['Parole și amprentă', 'lock', [
     'Câmpul Parolă (criptată) păstrează valorile criptate cu parola principală a colecției, cerută la prima parolă salvată. Fără parola principală, valorile nu se mai pot citi: păstreaz-o în siguranță.',
     'Parolele se blochează singure după câteva minute fără activitate. Pe telefoanele care permit, deblocarea se poate face cu amprenta sau Face ID (Setările colecției).',

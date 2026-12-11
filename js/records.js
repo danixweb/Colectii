@@ -25,14 +25,16 @@ import { linkedSubform, relinkChildren, orphanNote, subName } from './subformvie
 import { evalExpr } from './expr.js';
 import { isReport } from './sections.js';
 import { fromView, fromIds, putSelection, dropSelection } from './selections.js';
+import { trashRecords, undoTrash } from './trash.js';
 
 // Textul adăugat la confirmarea ștergerii: câte înregistrări din subtabele se șterg odată cu ele.
-// Mesaj după ștergere, cu „Anulează” 10 s: înregistrările (cu subtabelele și imaginile lor) revin.
+// Mesaj după ștergere (înregistrările au ajuns în coșul de gunoi), cu „Anulează” 10 s: înregistrările
+// (cu subtabelele și imaginile lor) revin imediat.
 function undoToast(msg, snap, after) {
   toast(msg, '', {
     label: 'Anulează',
     run: async () => {
-      await db.restoreDeleted(snap);
+      await undoTrash(snap);
       toast('Ștergerea a fost anulată');
       after?.();
     },
@@ -358,7 +360,7 @@ export async function screenLista(ctx, el, tid) {
   async function deleteSel(rows) {
     const note = await subNote(rows.map(r => r.id));
     if (!(await confirmBox(`Ștergi ${rows.length === 1 ? 'înregistrarea selectată' : `cele ${rows.length} înregistrări selectate`}?${note}`, 'Șterge', true))) return;
-    const snap = await db.deleteInregMany(rows.map(r => r.id));
+    const snap = await trashRecords(t, rows.map(r => r.id));
     const ids = new Set(rows.map(r => r.id));
     cache.records = cache.records.filter(r => !ids.has(r.id));
     undoToast(rows.length === 1 ? 'Înregistrare ștearsă' : `${rows.length} înregistrări șterse`, snap, reloadList);
@@ -571,7 +573,7 @@ export async function screenLista(ctx, el, tid) {
     const note = await subNote(g.rows.map(r => r.id));
     if (!(await confirmBox(`Ștergi ${n === 1 ? 'înregistrarea' : `cele ${n} înregistrări`} din grupul „${label}”${extra}?${note}`, 'Șterge', true))) return;
     const ids = new Set(g.rows.map(r => r.id));
-    const snap = await db.deleteInregMany([...ids]);
+    const snap = await trashRecords(t, [...ids]);
     cache.records = cache.records.filter(r => !ids.has(r.id));
     if (vs.activeGroup === g.key) vs.activeGroup = null;
     undoToast(n === 1 ? 'O înregistrare ștearsă' : `${n} înregistrări șterse`, snap, reloadList);
@@ -1154,7 +1156,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     const note = await subNote([rec.id]) + (fm ? await orphanNote(t, fm, rec) : '');
     if (!(await confirmBox(`Ștergi această înregistrare?${note}`, 'Șterge', true))) return;
     const i = order.indexOf(rec.id);
-    const snap = await db.deleteInreg(rec.id);
+    const snap = await trashRecords(t, [rec.id]);
     for (const a of new Set([recs, allRecs])) { const k = a.indexOf(rec); if (k >= 0) a.splice(k, 1); }
     order = state.order[okey] = order.filter(x => x !== rec.id);
     skip = true;

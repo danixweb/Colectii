@@ -3,11 +3,13 @@
 //         tabele {id, colectieId, name, order, fields[], autoNext{}, created}
 //         inregistrari {id, tabelId, pid?, data{fieldId: valoare}, seq, created, updated}  (pid = înregistrarea master, la subtabele; versiunea 3)
 //         fisiere {id, tabelId, recId, fid, blob, mime, w, h, thumb, created}  (imagini; versiunea 2)
+//         cos {id, kind: 'recs' | 'table' | 'collection', when, cid, tid, title, summary, size, fields?,
+//              data: { colectie?, tabele?, recs, files }}  (coșul de gunoi; versiunea 4)
 
 import { normTable, normColectie } from './fields.js';
 
 const DB_NAME = 'colectii-app';
-const DB_VER = 3;
+const DB_VER = 4;
 let dbp = null;
 
 function open() {
@@ -28,6 +30,8 @@ function open() {
         }
         // subtabele: înregistrările copil se găsesc după înregistrarea master
         if (e.oldVersion < 3) r.transaction.objectStore('inregistrari').createIndex('parent', 'pid');
+        // coșul de gunoi: ce s-a șters, de restabilit
+        if (e.oldVersion < 4) d.createObjectStore('cos', { keyPath: 'id' });
       };
       r.onsuccess = () => {
         const d = r.result;
@@ -174,6 +178,60 @@ export const replaceInreg = (tid, recs) => wtx(['inregistrari', 'fisiere'], t =>
   deleteByIndex(t.objectStore('fisiere'), 'tabel', tid);
   deleteByIndex(s, 'tabel', tid, () => recs.forEach(r => s.put(r)));
 });
+
+// ---- Coșul de gunoi
+// Înregistrările date, fiecare cu înregistrările ei din subtabele (pe toate nivelurile) și cu fișierele lor:
+// -> [{ recs: [rădăcina, ...copiii], files }], în ordinea id-urilor date (cele inexistente lipsesc).
+export async function readRecTrees(ids) {
+  const d = await open();
+  const t = d.transaction(['inregistrari', 'fisiere']);
+  const s = t.objectStore('inregistrari'), fs = t.objectStore('fisiere');
+  const trees = ids.map(() => ({ recs: [], files: [] }));
+  const seen = new Set();
+  const visit = (id, tree, root) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const g = s.get(id);
+    g.onsuccess = () => { if (g.result) { if (root) tree.recs.unshift(g.result); else tree.recs.push(g.result); } };
+    const fq = fs.index('rec').getAll(id);
+    fq.onsuccess = () => tree.files.push(...fq.result);
+    const q = s.index('parent').getAllKeys(id);
+    q.onsuccess = () => q.result.forEach(k => visit(k, tree, false));
+  };
+  ids.forEach((id, i) => visit(id, trees[i], true));
+  return new Promise((res, rej) => {
+    t.oncomplete = () => res(trees.filter((x, i) => x.recs[0]?.id === ids[i]));
+    t.onerror = () => rej(t.error);
+  });
+}
+const TRASH_STORES = ['colectii', 'tabele', 'inregistrari', 'fisiere', 'cos'];
+// Mută în coș: șterge ce conține fiecare intrare (colecția, tabelele, înregistrările, fișierele) și păstrează intrarea.
+export const trashMove = entries => wtx(TRASH_STORES, t => {
+  for (const e of entries) {
+    const x = e.data;
+    if (x.colectie) t.objectStore('colectii').delete(x.colectie.id);
+    (x.tabele || []).forEach(tb => t.objectStore('tabele').delete(tb.id));
+    x.recs.forEach(r => t.objectStore('inregistrari').delete(r.id));
+    x.files.forEach(f => t.objectStore('fisiere').delete(f.id));
+    t.objectStore('cos').put(e);
+  }
+  return entries;
+});
+// Pune înapoi ce conțin intrările (cu aceleași id-uri) și le scoate din coș.
+export const trashRestore = entries => wtx(TRASH_STORES, t => {
+  for (const e of entries) {
+    const x = e.data;
+    if (x.colectie) t.objectStore('colectii').put(x.colectie);
+    (x.tabele || []).forEach(tb => t.objectStore('tabele').put(tb));
+    x.recs.forEach(r => t.objectStore('inregistrari').put(r));
+    x.files.forEach(f => t.objectStore('fisiere').put(f));
+    t.objectStore('cos').delete(e.id);
+  }
+  return entries.length;
+});
+export const listTrash = () => ro('cos', s => s.getAll());
+export const getTrash = id => ro('cos', s => s.get(id));
+export const deleteTrash = ids => wtx(['cos'], t => { const s = t.objectStore('cos'); ids.forEach(id => s.delete(id)); });
 
 // ---- Fișiere (imagini păstrate ca Blob, separat de înregistrări)
 export const saveFile = f => wtx(['fisiere'], t => { t.objectStore('fisiere').put(f); return f; });

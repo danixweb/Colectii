@@ -1,0 +1,158 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test coș de gunoi</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test C2: coșul de gunoi – ștergerea mută în coș (cu subtabelele și imaginile), „Anulează”, ecranul coșului
+// (căutare, alegere, Restabilește, Șterge definitiv, Golește), tabelul șters între timp, colecțiile, golirea automată.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const TR = await import('../js/trash.js');
+  const { normField } = await import('../js/fields.js');
+  const F = o => normField(o);
+  const fieldsT = p => [
+    F({ id: p + 'n', name: 'Nr', type: 'text', showInList: true }), F({ id: p + 'z', name: 'Zonă', type: 'text', group: true }),
+    F({ id: p + 'v', name: 'Valoare', type: 'decimal', decimals: 2 }), F({ id: p + 'p', name: 'Poză', type: 'photo' }),
+  ];
+  await db.saveColectie({ id: 'C', name: 'Club', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'Facturi', order: 0, fields: [...fieldsT(''), F({ id: 's', name: 'Linii', type: 'subtable', sub: { tid: 'S' } })] });
+  await db.saveTabel({ id: 'S', colectieId: 'C', name: 'Linii', parentTid: 'T', order: 0, fields: [F({ id: 'e', name: 'Produs', type: 'text' })] });
+  await db.saveFile({ id: 'img1', tabelId: 'T', recId: 'a', fid: 'p', blob: new Blob(['x'.repeat(5000)]), mime: 'image/png', created: 1 });
+  await db.saveInregMany([
+    { id: 'a', tabelId: 'T', seq: 1, data: { n: 'F1', z: 'Nord', v: 12.5, p: ['img1'] } },
+    { id: 'b', tabelId: 'T', seq: 2, data: { n: 'F2', z: 'Nord', v: 3 } },
+    { id: 'c', tabelId: 'T', seq: 3, data: { n: 'F3', z: 'Sud' } },
+    { id: 'k1', tabelId: 'S', pid: 'a', seq: 1, data: { e: 'Pâine' } },
+    { id: 'k2', tabelId: 'S', pid: 'a', seq: 2, data: { e: 'Lapte' } },
+  ]);
+  const t = await db.getTabel('T');
+
+  // ---- mutarea în coș și „Anulează”, la nivelul datelor
+  let snap = await TR.trashRecords(t, ['a']);
+  let tr = await db.listTrash();
+  ok(tr.length === 1 && tr[0].kind === 'recs' && tr[0].data.recs.length === 3 && tr[0].data.files.length === 1 && tr[0].title === 'F1 · Nord · 12,50'
+    && tr[0].size > 5000 && tr[0].cid === 'C', `înregistrarea intră în coș cu subtabelul și imaginea: „${tr[0]?.title}”, ${tr[0]?.size} B`);
+  ok(!(await db.getInreg('a')) && !(await db.getInreg('k1')) && !(await db.getFile('img1')), 'și dispare din tabel');
+  await TR.undoTrash(snap);
+  ok((await db.getInreg('a'))?.data.n === 'F1' && (await db.listChildren('a')).length === 2 && (await db.getFile('img1')) && !(await db.listTrash()).length, '„Anulează”: totul revine, coșul e gol');
+
+  // ---- în aplicație: ștergerea unui grup ajunge în coș
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:420px;height:900px';
+  document.body.append(fr);
+  const open = async (hash, sel) => {
+    fr.src = '../index.html?' + Math.random() + hash;
+    for (let i = 0; i < 40 && !fr.contentDocument?.querySelector(sel); i++) await wait(150);
+    await wait(400);
+    return fr.contentDocument;
+  };
+  let d = await open('#/t/T', '.card.rec');
+  [...d.querySelectorAll('.gbar')].find(b => b.textContent.includes('Nord')).querySelector('.gtrash').click(); await wait(300);
+  [...d.querySelectorAll('button')].find(x => x.textContent === 'Șterge').click(); await wait(700);
+  tr = await db.listTrash();
+  ok(tr.length === 2 && (await db.listInreg('T')).length === 1, 'grupul „Nord”: 2 intrări în coș, una pentru fiecare înregistrare');
+
+  // ---- ecranul coșului
+  d = await open('#/cos', '.tr-item');
+  const items = () => [...d.querySelectorAll('.tr-item')];
+  ok(items().length === 2 && /2 elemente · \d+ KB ocupați · golire automată după 30 de zile/.test(d.querySelector('.tr-info').textContent), 'ecranul: ' + d.querySelector('.tr-info').textContent);
+  ok(/Facturi · 2 rânduri în subtabele · 1 imagine/.test(items().find(x => x.textContent.includes('F1')).textContent), 'rezumatul: ' + items().find(x => x.textContent.includes('F1')).querySelector('.sub').textContent);
+  const search = d.querySelector('.searchbar input');
+  search.value = 'f2'; search.dispatchEvent(new Event('input')); await wait(100);
+  ok(items().length === 1 && items()[0].textContent.includes('F2'), 'căutarea „f2” găsește o intrare');
+  search.value = ''; search.dispatchEvent(new Event('input')); await wait(100);
+  items().forEach(x => x.querySelector('.chk').click()); await wait(100);
+  const bar = d.querySelector('.tr-bar');
+  ok(!bar.hidden && /2 alese/.test(bar.textContent), 'alegerea: ' + bar.textContent);
+  [...bar.querySelectorAll('button')].find(b => b.textContent === 'Restabilește').click(); await wait(800);
+  ok((await db.listInreg('T')).length === 3 && (await db.listChildren('a')).length === 2 && (await db.getFile('img1')) && !(await db.listTrash()).length && !items().length,
+    'Restabilește pe amândouă: înregistrările (cu subtabelul și imaginea) revin, coșul e gol');
+  ok(/Coșul e gol/.test(d.querySelector('.empty')?.textContent), 'mesajul „Coșul e gol”');
+
+  // ---- tabelul înregistrării e și el în coș: „Restabilește și tabelul”
+  await TR.trashRecords(t, ['c']);
+  await TR.trashTable(t);
+  tr = await db.listTrash();
+  const te = tr.find(e => e.kind === 'table');
+  ok(te && te.data.tabele.length === 2 && te.n === 2 && te.subs === 1 && !(await db.getTabel('T')) && !(await db.getTabel('S')), `tabelul în coș (cu subtabelul): ${te?.n} înregistrări`);
+  d = await open('#/cos', '.tr-item');
+  items().find(x => x.textContent.includes('F3')).click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Restabilește').click(); await wait(400);
+  const opts = [...d.querySelectorAll('.sheet-item')].map(b => b.textContent);
+  ok(/Tabelul „Facturi” a fost șters/.test(d.querySelector('.modal-title')?.textContent) && opts.includes('Restabilește și tabelul „Facturi”'), 'tabelul șters: ' + opts.join(' | '));
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Restabilește și tabelul')).click(); await wait(800);
+  ok((await db.getTabel('T'))?.name === 'Facturi' && (await db.getTabel('S')) && (await db.listInreg('T')).length === 3 && !(await db.listTrash()).length, 'tabelul și înregistrarea revin');
+
+  // ---- tabelul a fost șters definitiv: alt tabel cu aceleași câmpuri
+  await db.saveTabel({ id: 'T2', colectieId: 'C', name: 'Facturi 2025', order: 1, fields: [...fieldsT('x'), F({ id: 'q', name: 'Note', type: 'text' })] });
+  await TR.trashRecords(t, ['a']);
+  const ta = (await db.listTrash())[0];
+  await db.deleteTabel('T');
+  d = await open('#/cos', '.tr-item');
+  items()[0].click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Restabilește').click(); await wait(400);
+  const o2 = [...d.querySelectorAll('.sheet-item')].map(b => b.textContent);
+  ok(!o2.some(x => x.startsWith('Restabilește și')) && o2.some(x => x.startsWith('Pune în „Facturi 2025”')), 'alegerea altui tabel: ' + o2.join(' | '));
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Pune în')).click(); await wait(800);
+  const ra = await db.getInreg('a');
+  ok(ra?.tabelId === 'T2' && ra.data.xn === 'F1' && ra.data.xv === 12.5 && !('n' in ra.data) && (await db.getFile('img1'))?.fid === 'xp' && !(await db.getTrash(ta.id)),
+    'înregistrarea trece în „Facturi 2025”, cu valorile după numele câmpurilor și imaginea');
+
+  // ---- colecția: din meniul ei, în coș, „Anulează”, apoi restabilirea din coș
+  d = await open('#/', '.colcard');
+  d.querySelector('.cc-menu').click(); await wait(300);
+  ok([...d.querySelectorAll('.sheet-item')].some(b => b.textContent === 'Coș de gunoi'), 'meniul colecției are „Coș de gunoi”');
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Șterge colecția').click(); await wait(300);
+  ok(/ajunge în coșul de gunoi/.test(d.querySelector('.msg')?.textContent), 'confirmarea: ' + d.querySelector('.msg')?.textContent);
+  [...d.querySelectorAll('button')].find(x => x.textContent === 'Șterge').click(); await wait(700);
+  ok(!(await db.getColectie('C')) && !(await db.getTabel('T2')) && !(await db.getInreg('a')) && /mutată în coș/.test(d.querySelector('.toast')?.textContent), 'colecția a fost mutată în coș');
+  d.querySelector('.toast .toast-btn').click(); await wait(800);
+  ok((await db.getColectie('C'))?.name === 'Club' && (await db.getInreg('a')) && !(await db.listTrash()).length, '„Anulează”: colecția revine');
+  await TR.trashCollection(await db.getColectie('C'));
+  await db.saveColectie({ id: 'C9', name: 'Club', created: 2 });
+  d = await open('#/', '.colcard');
+  [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Meniu').click(); await wait(300);
+  const it = [...d.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith('Coș de gunoi'));
+  ok(it?.textContent === 'Coș de gunoi (1)', 'meniul principal: ' + it?.textContent);
+  it.click(); await wait(800);
+  ok(/#\/cos$/.test(fr.contentWindow.location.hash) && /Colecție · 1 tabel, 1 înregistrare/.test(d.querySelector('.tr-item')?.textContent), 'colecția în coș: ' + d.querySelector('.tr-item .sub')?.textContent);
+  d.querySelector('.tr-item').click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Restabilește').click(); await wait(800);
+  ok((await db.getColectie('C'))?.name === 'Club (2)' && (await db.getInreg('a'))?.data.xn === 'F1', 'restabilită (cu nume nou, „Club” există deja)');
+
+  // ---- coșul unei colecții și ștergerea definitivă
+  await TR.trashRecords(await db.getTabel('T2'), ['a']);
+  await db.saveTabel({ id: 'T9', colectieId: 'C9', name: 'Altele', order: 0, fields: [F({ id: 'n', name: 'Nume', type: 'text' })] });
+  await db.saveInreg({ id: 'z1', tabelId: 'T9', seq: 1, data: { n: 'Z' } });
+  await TR.trashRecords(await db.getTabel('T9'), ['z1']);
+  d = await open('#/cos/C9', '.tr-item');
+  ok(items().length === 1 && items()[0].textContent.includes('Z') && /Doar ce s-a șters din „Club”/.test(d.querySelector('.tr-scope')?.textContent), 'coșul colecției arată doar ce e al ei');
+  items()[0].click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Șterge definitiv').click(); await wait(300);
+  [...d.querySelectorAll('.modal-btns button')].find(x => x.textContent === 'Șterge definitiv').click(); await wait(600);
+  ok((await db.listTrash()).length === 1 && !(await db.getInreg('z1')), 'ștearsă definitiv (cealaltă rămâne în coș)');
+  d = await open('#/cos', '.tr-item');
+  [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Meniu').click(); await wait(300);
+  [...d.querySelectorAll('.sheet-item')].find(b => b.textContent === 'Golește coșul').click(); await wait(300);
+  [...d.querySelectorAll('button')].find(x => x.textContent === 'Golește').click(); await wait(600);
+  ok(!(await db.listTrash()).length && !(await db.getInreg('a')), 'Golește coșul');
+
+  // ---- golirea automată
+  await TR.trashRecords(await db.getTabel('T9'), ['nimic']); // nu există: nicio intrare
+  ok(!(await db.listTrash()).length, 'o înregistrare care nu există nu face intrare');
+  await db.saveInreg({ id: 'z2', tabelId: 'T9', seq: 2, data: { n: 'Y' } });
+  await db.saveInreg({ id: 'z3', tabelId: 'T9', seq: 3, data: { n: 'X' } });
+  const [e2, e3] = await TR.trashRecords(await db.getTabel('T9'), ['z2', 'z3']);
+  await db.trashMove([{ ...e2, when: Date.now() - 31 * 864e5 }]);
+  ok(await TR.autoPurge() === 1 && (await db.listTrash()).length === 1 && (await db.getTrash(e3.id)), 'după 30 de zile se golește doar ce e mai vechi');
+  TR.setKeepDays(0);
+  await db.trashMove([{ ...e3, when: Date.now() - 400 * 864e5 }]);
+  ok(await TR.autoPurge() === 0 && (await db.listTrash()).length === 1, '„Niciodată”: nu se golește');
+  TR.setKeepDays(7);
+  d = await open('#/cos', '.tr-item');
+  ok(/golire automată după 7 zile/.test(d.querySelector('.tr-info').textContent), 'setarea se vede: ' + d.querySelector('.tr-info').textContent);
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

@@ -817,3 +817,15 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 .rv-im { position: absolute; object-fit: fill; pointer-events: none; }
 .rv-wait { display: flex; align-items: center; justify-content: center; }
 .fe-h3 { font-size: 15px; margin: 6px 0 0; }
+
+/* ---- Coșul de gunoi */
+.tr-scope { margin: 0 0 8px; }
+.tr-info { margin: 8px 2px; }
+.tr-list { padding-bottom: calc(var(--foot, 0px) + 16px); }
+.tr-item { align-items: center; }
+.tr-item.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.tr-item .chk { min-width: 22px; padding: 0; cursor: pointer; background: transparent; }
+.tr-item .chk.on { background: var(--accent); }
+.tr-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgba(0,0,0,.12); }
+.tr-bar[hidden] { display: none; }
