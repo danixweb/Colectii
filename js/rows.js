@@ -10,7 +10,10 @@ const MEDIA = ['photo', 'signature'];
 // ---- Căutare și filtre
 export function searchRows(t, rows, q) {
   q = norm(String(q || '').trim());
-  return q ? rows.filter(r => t.fields.some(f => norm(show(f, getVal(t, r, f))).includes(q))) : rows;
+  if (!q) return rows;
+  // textul tuturor câmpurilor, normalizat o singură dată pe înregistrare; separatorul împiedică
+  // potrivirea peste granița dintre două câmpuri
+  return rows.filter(r => norm(t.fields.map(f => show(f, getVal(t, r, f))).join('\u0001')).includes(q));
 }
 
 export function matchFilter(t, r, fl) {

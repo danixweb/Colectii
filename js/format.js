@@ -8,12 +8,20 @@ export const uid = () =>
 // Normalizare pentru căutare: litere mici, fără diacritice.
 export const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
+// Formatoarele se păstrează (unul pentru fiecare număr de zecimale): toLocaleString cu opțiuni
+// creează unul nou la fiecare apel și e de ~30 de ori mai lent (căutare, listă, exporturi pe mii de rânduri).
+const NF = new Map();
 export function fmtNum(v, dec, maxDefault = 10) {
   if (v == null || v === '' || isNaN(v)) return '';
-  const o = dec == null || dec === ''
-    ? { maximumFractionDigits: maxDefault }
-    : { minimumFractionDigits: +dec, maximumFractionDigits: +dec };
-  return Number(v).toLocaleString('ro-RO', o);
+  const key = dec == null || dec === '' ? 'm' + maxDefault : 'd' + dec;
+  let nf = NF.get(key);
+  if (!nf) {
+    nf = new Intl.NumberFormat('ro-RO', dec == null || dec === ''
+      ? { maximumFractionDigits: maxDefault }
+      : { minimumFractionDigits: +dec, maximumFractionDigits: +dec });
+    NF.set(key, nf);
+  }
+  return nf.format(Number(v));
 }
 
 export function fmtDate(s) {

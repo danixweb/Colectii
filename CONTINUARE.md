@@ -8,8 +8,8 @@
   - 9.3: „Salvează ca șablon…”.
   - 10.4: înlocuit de copia automată în Google Drive.
   - 10.5: ecranul „Ghid de utilizare” (meniul ⋮ din Colecții), în `js/guide.js`.
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (28 de pagini).
-- **`sw.js` CACHE:** `colectii-v32`.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (29 de pagini).
+- **`sw.js` CACHE:** `colectii-v33`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## De verificat pe telefon (după urcarea pe GitHub)
@@ -27,7 +27,7 @@
 
 - **10.1** Testare pe Android (Chrome) și iPhone (Safari), inclusiv amprenta / Face ID (E9.3).
 - **10.2** Testare instalare PWA și funcționare offline.
-- **10.3** Volum mare: partea automată e făcută (`test/volume.html`, 10 000 de înregistrări + 300 de imagini, toate operațiile sub 5 s pe calculator). Rămâne proba pe telefon.
+- **10.3** Volum mare: partea automată e făcută (`test/volume.html`, 10 000 de înregistrări + 300 de imagini, toate operațiile sub 5 s pe calculator; căutarea și exporturile sunt de ~3–4 ori mai rapide după corectura din `fmtNum`). Rămâne proba pe telefon. Propunere încă nefăcută: copia pentru Drive construită pe bucăți, ca să folosească mai puțină memorie la colecții cu sute de MB de imagini.
 
 ## Reguli de lucru
 

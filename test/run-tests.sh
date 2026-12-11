@@ -16,10 +16,13 @@ SHOT=0; PAGES=()
 for a in "$@"; do if [ "$a" = "--shot" ]; then SHOT=1; else PAGES+=($a); fi; done
 [ ${#PAGES[@]} -eq 0 ] && PAGES=(test/*.html)
 [ $SHOT -eq 1 ] && mkdir -p test/shots
+N=0
 for page in "${PAGES[@]}"; do
   echo "== $page"
+  # profil separat pentru fiecare pagină: un Edge rămas deschis de la pagina precedentă nu mai preia pornirea
+  N=$((N+1)); mkdir -p "$PROFILE/p$N"
   PNG=""; [ $SHOT -eq 1 ] && PNG="test/shots/$(basename "$page" .html).png"
-  OUT=$(node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE")" $PNG)
+  OUT=$(node test/cdp.mjs "http://127.0.0.1:$PORT/$page" "$EDGE" "$(cygpath -w "$PROFILE/p$N")" $PNG)
   echo "$OUT"
   if [ -z "$OUT" ] || echo "$OUT" | grep -qE "FAIL|rulează|fără rezultat"; then FAIL=1; fi
 done

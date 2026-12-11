@@ -86,7 +86,7 @@ try {
     return v;
   };
   time('lista completă (taburi + grupare pe dată)', { q: '', filters: [], sort: null, tab: null }, v => v.rows.length === N && v.tabs?.length >= CATS.length && v.groups?.length > 12);
-  time('căutare „benzină”', { q: 'benzină', filters: [], sort: null, tab: null }, v => v.rows.length === N / 5);
+  time('căutare „benzină”', { q: 'benzină', filters: [], sort: null, tab: null }, v => v.rows.length === N / 5, 500);
   const casa = R.tabList(tab, all).find(x => x.label === 'Casă')?.key; // cheia tabului e numele normalizat
   time('tab „Casă”', { q: '', filters: [], sort: null, tab: casa }, v => v.rows.length === N / CATS.length);
   time('sortare după sumă', { q: '', filters: [], sort: { fid: 's', dir: -1 }, tab: null }, v => v.rows.length === N);
@@ -127,7 +127,7 @@ try {
 
   // ---- ecranul listei în aplicație
   const fr = document.createElement('iframe');
-  fr.style.cssText = 'width:420px;height:900px';
+  fr.style.cssText = 'position:fixed;top:0;left:0;width:420px;height:500px'; // în fereastra vizibilă: lista încarcă restul la derulare după ea
   document.body.append(fr);
   tt = now();
   fr.src = '../index.html?' + Math.random() + '#/t/T';
@@ -139,7 +139,12 @@ try {
   out.push(`INFO bara de taburi: ${tabsBar} butoane`);
   // derulare: se mai încarcă înregistrări
   tt = now();
-  for (let k = 0; k < 5; k++) { fr.contentWindow.scrollTo(0, d.body.scrollHeight); await wait(250); }
+  // derulăm până la ultimul card de câteva ori, așteptând de fiecare dată noile carduri (cel mult ~6 s)
+  for (let k = 0; k < 3; k++) {
+    const before = d.querySelectorAll('#view .rec').length;
+    [...d.querySelectorAll('#view .rec')].pop()?.scrollIntoView();
+    await until(() => d.querySelectorAll('#view .rec').length > before, 20);
+  }
   const more = d.querySelectorAll('#view .rec').length;
   ok(more > first, `la derulare: ${more} carduri afișate (${ms(tt)})`);
   // o înregistrare cu imagine se deschide

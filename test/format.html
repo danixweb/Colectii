@@ -1,0 +1,30 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test format</title><pre id="out">rulează…</pre>
+<script type="module">
+// Formatarea numerelor cu formatoare păstrate dă același text ca toLocaleString; căutarea nu potrivește peste două câmpuri.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+try {
+  const { fmtNum } = await import('../js/format.js');
+  const R = await import('../js/rows.js');
+  const Fm = await import('../js/fields.js');
+  const ref = (v, dec, max = 10) => Number(v).toLocaleString('ro-RO', dec == null || dec === '' ? { maximumFractionDigits: max } : { minimumFractionDigits: +dec, maximumFractionDigits: +dec });
+  const vals = [0, 1, -1, 0.5, 1234.5678, -98765.4321, 1e9, 0.000123, '12.5', 3.14159];
+  const decs = [undefined, '', 0, '0', 2, '2', 4];
+  let bad = [];
+  for (const v of vals) for (const d of decs) for (const m of [10, 2]) if (fmtNum(v, d, m) !== ref(v, d, m)) bad.push(`${v}/${d}/${m}: ${fmtNum(v, d, m)} ≠ ${ref(v, d, m)}`);
+  ok(!bad.length, `fmtNum = toLocaleString în ${vals.length * decs.length * 2} cazuri` + (bad.length ? ': ' + bad.slice(0, 3).join('; ') : ''));
+  ok(fmtNum(null) === '' && fmtNum('') === '' && fmtNum('abc') === '', 'valorile goale / invalide dau text gol');
+  ok(fmtNum(1234.5, 2) === '1.234,50', 'format românesc: ' + fmtNum(1234.5, 2));
+  const a = performance.now();
+  for (let i = 0; i < 10000; i++) fmtNum(i / 10, 2);
+  const d = performance.now() - a;
+  ok(d < 100, `10 000 de numere formatate în ${Math.round(d)} ms`);
+  // căutare
+  const t = { id: 'T', fields: [Fm.normField({ id: 'a', name: 'A', type: 'text' }), Fm.normField({ id: 'b', name: 'B', type: 'currency' })] };
+  const rows = [{ id: '1', data: { a: 'Ștefan', b: 1500 } }, { id: '2', data: { a: 'ana', b: 20 } }];
+  ok(R.searchRows(t, rows, 'stefan').length === 1 && R.searchRows(t, rows, 'STEF').length === 1, 'căutarea ignoră diacriticele și literele mari');
+  ok(R.searchRows(t, rows, '1.500,00').length === 1, 'căutarea găsește valoarea formatată');
+  ok(R.searchRows(t, rows, 'ana20').length === 0 && R.searchRows(t, rows, 'stefan1').length === 0, 'căutarea nu potrivește peste două câmpuri');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
