@@ -48,7 +48,7 @@ const SECTIONS = [
     'Sursa graficului poate fi tot tabelul, lista afișată (cu căutarea, filtrele și tabul de acum) sau o selecție salvată.',
     '„Grafic din lista afișată…” din meniul ⋮ al listei propune singur graficul după câmpul ales: o dată dă o linie pe lună, un câmp Da / Nu dă un inel, iar celelalte dau coloane.',
     'Pe grafic: atingi o bară, un punct sau o felie ca să vezi valoarea, apoi „Vezi înregistrările” deschide lista doar cu ele. Atingi un nume din legendă ca să ascunzi sau să arăți seria. Cu multe categorii, graficul se derulează în lateral.',
-    'Meniul ⋮ al graficului: tabelul cu date, imaginea PNG (o trimiți pe WhatsApp sau prin e-mail, ori o salvezi) și PDF-ul pe o pagină A4.',
+    'Pe graficul deschis, butonul de trimitere dă imaginea PNG (o trimiți pe WhatsApp sau prin e-mail, ori o salvezi). Meniul ⋮ are tabelul cu date și PDF-ul pe o pagină A4.',
   ]],
   ['Panouri de bord', 'dashboard', [
     'Un panou de bord pune pe același ecran grafice din tabelele unei colecții (ex. cheltuielile lunii, veniturile, bugetul). Îl găsești în meniul ⋮ al colecției → „Panouri de bord…”; panourile apar și ca butoane deasupra tabelelor.',

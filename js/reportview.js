@@ -132,8 +132,6 @@ export async function previewReport({ t, fm, title, render }) {
   async function more() {
     const on = pinned();
     await sheet(fm.name, [
-      { label: 'Tipărește', icon: 'save', run: () => withPages(async ps => (await import('./export.js')).printPages(ps)) },
-      { label: 'Trimite / salvează PDF…', icon: 'share', run: () => withPages(sendPdf) },
       { label: on ? 'Scoate din meniul listei' : 'Fixează în meniul listei', sub: 'Raportul apare direct în ⋮ al listei', icon: 'pin', run: () => setPinned(t, fm.id, !on) },
     ]);
   }

@@ -21,7 +21,6 @@ export function formsSection(t, redraw) {
     h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': 'Meniu formular',
       onclick: () => sheet(fm ? fm.name : 'Automat', fm ? [
-        { label: 'Editează macheta', icon: 'edit', run: () => go(`#/t/${t.id}/form/${fm.id}`) },
         !def ? { label: 'Folosește-l implicit', icon: 'check', run: () => setDefault(fm.id) } : null,
         { label: 'Redenumește', icon: 'pen', run: async () => { const n = await promptBox('Redenumește formularul', fm.name); if (n) { fm.name = n; await save(); } } },
         { label: 'Duplică', icon: 'copy', run: async () => { const c = { ...structuredClone(fm), id: uid(), name: uniqueName(fm.name + ' (copie)', forms.map(x => x.name)) }; t.forms.push(c); await save(); } },
@@ -55,7 +54,6 @@ export function formsSection(t, redraw) {
     h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': 'Meniu machetă',
       onclick: () => sheet(fm.name, [
-        { label: 'Editează macheta', icon: 'edit', run: () => go(`#/t/${t.id}/form/${fm.id}`) },
         { label: 'Redenumește', icon: 'pen', run: async () => { const n = await promptBox('Redenumește macheta', fm.name); if (n) { fm.name = n; await save(); } } },
         { label: 'Duplică', icon: 'copy', run: async () => { t.forms.push({ ...structuredClone(fm), id: uid(), name: uniqueName(fm.name + ' (copie)', prints.map(x => x.name)) }); await save(); } },
         { label: 'Șterge', icon: 'trash', danger: true, run: async () => { if (await confirmBox(`Ștergi macheta „${fm.name}”?`, 'Șterge', true)) { t.forms = t.forms.filter(x => x.id !== fm.id); await save(); } } },

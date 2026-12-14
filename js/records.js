@@ -310,14 +310,12 @@ export async function screenLista(ctx, el, tid) {
       { icon: 'share', label: 'Partajează selecția', run: needSelX(rows => ex.shareList(t, rows, selDesc())) },
       {
         icon: 'more', label: 'Meniu selecție', run: () => sheet(n === 1 ? '1 înregistrare selectată' : `${n} înregistrări selectate`, [
-          { label: 'Partajează ca text (WhatsApp)', icon: 'share', run: needSelX(rows => ex.shareList(t, rows, selDesc())) },
           { label: 'Export PDF', icon: 'save', run: needSelX(rows => ex.exportPdf(t, rows, selDesc())) },
           { label: 'Tipărește', icon: 'save', run: needSelX(rows => ex.printList(t, rows, selDesc())) },
           { label: 'Fișe PDF (o fișă pe înregistrare)', icon: 'save', run: needSelX(rows => ex.exportSheets(t, rows)) },
           { label: 'Export Excel (.xlsx)', icon: 'download', run: needSelX(rows => ex.exportXlsx(t, rows)) },
           { label: 'Export CSV', icon: 'download', run: needSelX(rows => ex.exportCsv(t, rows)) },
           { label: 'Salvează ca selecție…', icon: 'save', run: needSel(saveFixed) },
-          { label: allSelected() ? 'Deselectează tot' : 'Selectează tot', icon: 'check', run: toggleAll },
           { label: 'Șterge înregistrările selectate', icon: 'trash', danger: true, run: needSel(deleteSel) },
           { label: 'Ieși din selecție', icon: 'x', run: exitSel },
         ]),

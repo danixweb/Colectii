@@ -149,7 +149,6 @@ export async function screenGrafice(ctx, el, tid) {
   const subItems = subs.map(ct => ({ label: `Grafic pe ${ct.name}…`, sub: `grupat după câmpuri din ${t.name} (ex. suma liniilor pe client)`, icon: 'chart', run: () => subChart(t, ct) }));
   ctx.setActions([{
     icon: 'more', label: 'Meniu', run: () => sheet('Grafice', [
-      { label: 'Grafic nou…', icon: 'plus', run: newChart },
       { label: 'Grafic din lista afișată…', sub: 'tipul se propune după câmpul ales', icon: 'filter', run: () => quickChart(t) },
       ...subItems,
     ]),
@@ -208,8 +207,8 @@ function subChart(t, ct) {
 async function saveCharts(t) { await db.saveTabel(t); }
 function chartMenu(t, c, inView = false) {
   return sheet(c.name, [
-    !inView ? { label: 'Deschide', icon: 'eye', run: () => go(`#/t/${t.id}/grafic/${c.id}`) } : null,
-    { label: 'Modifică (expertul)', icon: 'edit', run: () => go(`#/t/${t.id}/grafic/${c.id}/edit`) },
+    // deschiderea = atingerea cardului; pe graficul deschis, „Modifică” e butonul de sus
+    !inView ? { label: 'Modifică (expertul)', icon: 'edit', run: () => go(`#/t/${t.id}/grafic/${c.id}/edit`) } : null,
     { label: 'Redenumește', icon: 'pen', run: async () => {
       const n = await promptBox('Numele graficului', c.name, { okLabel: 'Salvează' });
       if (!n) return;
@@ -255,7 +254,6 @@ export async function screenGrafic(ctx, el, tid, cid) {
     { icon: 'share', label: 'Trimite imaginea', run: () => sharePng(t, c, view.data()) },
     { icon: 'more', label: 'Meniu', run: () => sheet(c.name, [
       { label: 'Tabelul cu date', sub: 'valorile graficului, pe rânduri', icon: 'grid', run: () => dataTable(view.data()) },
-      { label: 'Imagine PNG (trimite sau salvează)', icon: 'share', run: () => sharePng(t, c, view.data()) },
       { label: 'PDF (o pagină A4)', icon: 'save', run: () => chartPdf(t, c, view.data()) },
       { label: 'Mai multe…', icon: 'more', run: () => chartMenu(t, c, true) },
     ]) },
