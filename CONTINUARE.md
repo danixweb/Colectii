@@ -1,4 +1,4 @@
-# Unde am rămas (14.12.2026, după R11 și corecturile butoanelor)
+# Unde am rămas (14.12.2026, după R11, corecturile butoanelor și bara de iconuri a editorului)
 
 ## De unde continuăm
 
@@ -18,6 +18,13 @@
     - în previzualizarea raportului: „Tipărește” și „Trimite / salvează PDF” din „Mai multe”;
     - în lista formularelor și a machetelor: „Editează macheta” din ⋮.
   - `281593c`: în lista înregistrărilor, „Selectează înregistrări…” a fost scos din ⋮ (în selecție se intră ținând apăsat pe o înregistrare).
+  - `3598777`: previzualizarea unui raport salvat (deschis din listă sau din cardul tabelului) are butonul „Design”, care deschide macheta în editor.
+  - `dbc1709`: indicațiile de utilizare lungi sunt sub un „?” lângă titlul zonei (Design, expertul de grafic, editorul de machete, Sortare și grupare, etichete, expertul de raport etc.).
+  - `8df8e3d`: în editorul de machete se vede când ai prins marginea unei secțiuni (mânerul colorat, conturul punctat, eticheta „Detaliu: 84 mm” / „… rânduri”).
+  - `5f054bb` (**netrimis încă în GitHub**), pentru formulare și rapoarte:
+    - marginile pe laturi în „Grilă” (raport în mm, implicit 12; formular în px, implicit 0); `fm.margins` = număr sau `{ t, r, b, l }` (`marginsOf` în `formview.js`);
+    - adâncimea elementelor (`it.z`; Adu în față, Un nivel mai în față / în spate, Trimite în spate), desenată în ordinea (z, rând, coloană) în editor, în formular și în raport (`stackOrder` / `zOf`);
+    - stilul ca bară de iconuri în grupe: mărime, B / I, culorile ca pătrate, alinierea textului doar cu iconuri; Mută și Adâncime cu iconuri; alinierea între mai multe elemente cu iconuri; testul `test/editor-tools.html`.
   - **Păstrat intenționat:** Renunță / Salvează apar și sus, și în bara de jos a formularului înregistrării (sus sunt la îndemână când tastatura acoperă bara de jos).
 - **Întrebări rămase deschise:**
   - cele două texte „Nume” suprapuse din raportul tău (de lămurit cu o captură);
@@ -39,9 +46,9 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
-- **GitHub:** totul e trimis (`main` = `281593c`, plus acest fișier).
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (55 de pagini, 1327 verificări).
-- **`sw.js` CACHE:** `colectii-v69`.
+- **GitHub:** trimis până la `8df8e3d`; `5f054bb` (marginile, adâncimea, bara de iconuri) și acest fișier așteaptă aprobarea pentru trimitere.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (56 de pagini, 1356 verificări).
+- **`sw.js` CACHE:** `colectii-v70`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează
@@ -67,6 +74,7 @@
 ## Reguli de lucru
 
 - **Planul:** se execută punct cu punct, iar după fiecare fază se cere aprobarea („continua” / „go”).
+- **Butoanele de format din editor:** iconuri în grupe încadrate (`pbtn` / `tgroup` în `sectioneditor.js`), cu numele în `aria-label` și `title`; culorile ca pătrate `input.fe-sw`.
 - **Indicațiile de utilizare:** cele lungi stau sub un „?” lângă titlul zonei (`helpPair` / `helpTitle` / `modal({ help })` / `helpAction` în `ui.js`); avertismentele, stările și textele de un rând rămân la vedere.
 - **Butoanele:** o fereastră de confirmare nu are două butoane cu același text; o comandă care are buton pe ecran nu se repetă în meniul ⋮ al aceluiași ecran.
 - **Commit:** doar cu toate testele trecute (R=0). Mesajele de commit sunt în română și se termină cu `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
