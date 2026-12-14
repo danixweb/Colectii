@@ -4,7 +4,8 @@
 //   snap = elementele se așază pe liniile grilei (altfel pe un sfert de celulă);
 //   known = câmpurile tabelului la ultima salvare (câmpurile adăugate după aceea apar la finalul machetei).
 // Element: { id, kind: 'field' | 'text' | 'line' | 'calc' | 'check' | 'image' | 'rect' | 'pagebreak' | 'subform' | 'chart', fid, text, x, y, w, h (unități de grilă, multipli de 1/4),
-//   showLabel, labelPos: 'top' | 'left', ls: stilul numelui, vs: stilul valorii, border }
+//   showLabel, labelPos: 'top' | 'left', ls: stilul numelui, vs: stilul valorii, border, z (adâncimea: mai mare = deasupra) }
+// margins (formular: px, implicit 0; raport: mm, implicit 12): un număr pentru toate laturile sau { t, r, b, l }
 //   stil: { size (px, '' = implicit), b, i, color, bg, align: '' | left | center | right, valign: '' | top | middle | bottom }
 import { h } from './ui.js';
 import { uid } from './format.js';
@@ -15,6 +16,16 @@ import { migrateForm, sectionList, isReport } from './sections.js';
 
 export const FINE = 4; // un element se poate așeza pe sfert de celulă (fără „aliniere la grilă”)
 export const REF_W = 360;
+// Marginile pe laturi: { t, r, b, l } (numărul vechi = aceeași margine pe toate laturile).
+export function marginsOf(fm, def = 0) {
+  const m = fm?.margins;
+  if (m && typeof m === 'object') return Object.fromEntries(['t', 'r', 'b', 'l'].map(k => [k, Math.max(0, +m[k] || 0)]));
+  const v = m == null || m === '' ? def : Math.max(0, +m || def);
+  return { t: v, r: v, b: v, l: v };
+}
+// Adâncimea: elementele se desenează în ordinea (z, rând, coloană); zOf = cheia pentru ordinea operațiilor din raport.
+export const zOf = it => Math.max(-999, Math.min(999, +it.z || 0)) / 1000;
+export const stackOrder = items => items.slice().sort((a, b) => (+a.z || 0) - (+b.z || 0) || a.y - b.y || a.x - b.x);
 export const emptyStyle = () => ({ size: '', b: false, i: false, color: '', bg: '', align: '', valign: '' });
 
 // Formularul nou: Detaliul după șablon și, din start, un Antet cu numele tabelului (R5.4). Șablonul „rows”
@@ -138,8 +149,16 @@ export function styleCell(cell, it, scale = 1) {
 
 // Elementele unei secțiuni așezate pe grilă: cellFor(it) -> conținutul celulei (null = se sare).
 // Rândurile grilei cresc dacă un element are nevoie de mai mult loc (nimic nu se taie).
-export function itemsGrid(fm, items, cellFor) {
-  const grid = h('div', { class: 'fgrid', style: `--cols: ${fm.cols * FINE}; --rowh: ${fm.rowH / FINE}px` });
+// key: secțiunea ('header' / 'detail' / 'footer'); marginile de sus / jos se pun pe prima / ultima secțiune a formularului,
+// cele din stânga / dreapta pe toate (și pe rândurile formularului continuu, fără key).
+export function itemsGrid(fm, items, cellFor, key = '') {
+  const M = isReport(fm) ? { t: 0, r: 0, b: 0, l: 0 } : marginsOf(fm, 0);
+  const on = k => !!(fm.sections?.[k]?.visible && fm.sections[k].items?.length);
+  const pt = key === 'header' || (key === 'detail' && !on('header')) ? M.t : 0, pb = key === 'footer' || (key === 'detail' && !on('footer')) ? M.b : 0;
+  const pad = pt || M.r || pb || M.l ? `;padding:${pt}px ${M.r}px ${pb}px ${M.l}px` : '';
+  const grid = h('div', { class: 'fgrid', style: `--cols: ${fm.cols * FINE}; --rowh: ${fm.rowH / FINE}px` + pad });
+  const rank = new Map(stackOrder(items).map((it, i) => [it, i]));
+  const deep = items.some(it => +it.z);
   for (const it of items.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
     if (it.hidden || it.kind === 'pagebreak') continue;
     const el = cellFor(it);
@@ -149,6 +168,7 @@ export function itemsGrid(fm, items, cellFor) {
     cell.style.gridColumn = `${q(it.x) + 1} / span ${Math.max(1, q(it.w))}`;
     cell.style.gridRow = `${q(it.y) + 1} / span ${Math.max(1, q(it.h))}`;
     styleCell(cell, it);
+    if (deep) cell.style.zIndex = String(rank.get(it) + 1);
     grid.append(cell);
   }
   return grid;
@@ -205,13 +225,13 @@ export function recordGrid(fm, t, r, other = () => null) {
 // Formularul așezat pe grilă (Detaliul): rows = Map(idCâmp -> elementul câmpului din formular);
 // other(it) = conținutul controalelor care nu sunt câmpuri sau statice (subformular, grafic).
 export function layoutForm(fm, t, rows, other = () => null) {
-  return itemsGrid(fm, effectiveItems(fm, t), it => (it.kind === 'field' || it.kind === 'check' ? rows.get(it.fid) || null : staticItem(it) || other(it)));
+  return itemsGrid(fm, effectiveItems(fm, t), it => (it.kind === 'field' || it.kind === 'check' ? rows.get(it.fid) || null : staticItem(it) || other(it)), 'detail');
 }
 // O secțiune (Antet / Subsol formular) așezată pe grilă, cu fondul ei.
 export function sectionEl(fm, key, cellFor, cls = '') {
   const s = fm.sections?.[key];
   if (!s || !s.visible || !s.items.length) return null;
-  const el = h('div', { class: `fsec fsec-${key}${s.fixed ? ' fixed' : ''} ${cls}`.trim(), style: s.bg ? `background:${s.bg}` : null }, itemsGrid(fm, s.items, cellFor));
+  const el = h('div', { class: `fsec fsec-${key}${s.fixed ? ' fixed' : ''} ${cls}`.trim(), style: s.bg ? `background:${s.bg}` : null }, itemsGrid(fm, s.items, cellFor, key));
   return el;
 }
 

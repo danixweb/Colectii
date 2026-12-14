@@ -10,9 +10,9 @@ import { loadTable, cache } from './state.js';
 import { TYPES, show, getVal, normTable } from './fields.js';
 import { uid } from './format.js';
 import { notFound } from './design.js';
-import { LAYOUTS, newItem, normForm, generate, effectiveItems, bottom, styleCell, emptyStyle, REF_W, fieldH } from './formview.js';
+import { LAYOUTS, newItem, normForm, generate, effectiveItems, bottom, styleCell, emptyStyle, REF_W, fieldH, marginsOf, stackOrder } from './formview.js';
 import { PAGES, pageGeom, normPrint, printH } from './sheetpdf.js';
-import { SOURCE_KINDS, paramKind } from './report.js';
+import { SOURCE_KINDS, paramKind, MAX_MARGIN } from './report.js';
 import { loadSubs } from './subtable.js';
 import { loadExt, chartExtIds } from './chartfields.js';
 import { migrateForm, isReport, sectionList, PAGE_HF } from './sections.js';
@@ -71,7 +71,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const collapsed = new Set();
   const subNames = {};     // numele subformularelor -> numele controalelor lor (pentru verificarea expresiilor)
   const undo = [], redo = [];
-  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', ...(isPrint ? ['page', 'margins', 'labels', 'groups', 'sorts', 'source', 'pageHF', 'params'] : ['view'])];
+  const SNAP_KEYS = ['sections', 'cols', 'rowH', 'snap', 'margins', ...(isPrint ? ['page', 'labels', 'groups', 'sorts', 'source', 'pageHF', 'params'] : ['view'])];
   const snap0 = () => JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, fm[k]])));
   let last = snap0();
   const changed = () => { const s = snap0(); if (s !== last) { undo.push(last); redo.length = 0; last = s; } draw(); };
@@ -180,10 +180,11 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   function geom() {
     if (isPrint) {
       const G = pageGeom(fm), k = (REF_W * zoom) / (G.labels ? G.pw : 210); // eticheta: pe toată lățimea
-      return { G, k, cw: G.colMm * k, rh: G.rowMm * k, scale: 0.3528 * k, fsize: 10 * 0.3528 * k, W: G.cw * k, left: G.m * k, pageW: G.pw * k };
+      return { G, k, cw: G.colMm * k, rh: G.rowMm * k, scale: 0.3528 * k, fsize: 10 * 0.3528 * k, W: G.cw * k, left: G.ml * k, pageW: G.pw * k };
     }
-    const W = REF_W * zoom;
-    return { cw: W / fm.cols, rh: fm.rowH * zoom, scale: zoom, fsize: 14 * zoom, W, left: 0, pageW: W };
+    // formularul: marginile din stânga / dreapta strâng grila în lățimea de referință
+    const M = marginsOf(fm, 0), W = Math.max(60, REF_W - M.l - M.r) * zoom;
+    return { cw: W / fm.cols, rh: fm.rowH * zoom, scale: zoom, fsize: 14 * zoom, W, left: M.l * zoom, pageW: REF_W * zoom };
   }
   // Înălțimea afișată a secțiunii, în rânduri de grilă.
   function bandRows(x) {
@@ -242,7 +243,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     // atingerea scurtă pe un loc gol deselectează (la click, nu la apăsare: derularea nu reface desenul sub degete)
     surf.addEventListener('click', e => { if (e.target === surf) { sel = []; draw(); } });
     if (isPrint) {
-      const ruler = h('div', { class: 'fe-ruler', style: `margin-left:${g.left}px;width:${g.W}px;height:${Math.max(12, g.G.m * g.k * 0.8)}px` });
+      const ruler = h('div', { class: 'fe-ruler', style: `margin-left:${g.left}px;width:${g.W}px;height:${Math.max(12, g.G.mt * g.k * 0.8)}px` });
       for (let x = 0; x <= g.G.cw; x += 10) ruler.append(h('span', { style: `left:${x * g.k}px` }, x % 20 === 0 ? String(x) : ''));
       surf.append(ruler);
     }
@@ -284,9 +285,11 @@ export async function screenFormEdit(ctx, el, tid, formId) {
 
   function itemBox(it, x, g) {
     const f = it.fid ? fieldOf(it.fid) : null;
+    // adâncimea: ca la desen (raport / formular), în ordinea (z, rând, coloană)
+    const depth = stackOrder(x.s.items).indexOf(it) + 1;
     const box = h('div', {
       class: 'fe-item k-' + it.kind + (sel.includes(it.id) ? ' sel' : '') + (it.hidden ? ' hid' : ''),
-      style: `left:${it.x * g.cw}px;top:${it.y * g.rh}px;width:${it.w * g.cw}px;height:${it.h * g.rh}px;font-size:${g.fsize}px`,
+      style: `left:${it.x * g.cw}px;top:${it.y * g.rh}px;width:${it.w * g.cw}px;height:${it.h * g.rh}px;font-size:${g.fsize}px;z-index:${depth}`,
     });
     const lab = text => h('div', { class: 'fe-lab' }, text);
     const val = h('div', { class: 'fe-val' });
@@ -503,29 +506,68 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   }
 
   // ---- proprietățile elementelor alese
-  function styleBox(title, s, withV) {
-    const color = (key, label) => h('div', { class: 'fe-color' }, h('span', { class: 'small muted' }, label),
-      h('input', { type: 'color', class: 'colorpick', value: s[key] || '#888888', oninput: e => { s[key] = e.target.value; }, onchange: changed }),
-      s[key] ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Fără culoare', onclick: () => { s[key] = ''; changed(); } }, icon('x')) : null);
-    const seg = (key, opts) => h('div', { class: 'seg', role: 'group' }, opts.map(([k, l]) => h('button', {
-      type: 'button', class: (s[key] || '') === k ? 'on' : '', onclick: () => { s[key] = k; changed(); },
-    }, l)));
+  // Bara de stil: mărimea, B / I și culorile (pătrate) pe un rând; alinierea textului (iconuri) pe al doilea.
+  // Un buton de aliniere apăsat din nou revine la implicit. only = 'colors': doar culorile (dreptunghiul).
+  const pbtn = (ic, label, on, run) => h('button', {
+    type: 'button', class: 'icon-btn fe-tb' + (on ? ' on' : ''), 'aria-label': label, title: label, 'aria-pressed': String(!!on),
+    onclick: () => { run(); changed(); },
+  }, typeof ic === 'string' ? icon(ic) : ic);
+  const tgroup = (cap, ...btns) => h('div', { class: 'fe-tgroup', role: 'group', 'aria-label': cap || null }, cap ? h('span', { class: 'fe-tcap' }, cap) : null, ...btns);
+  function styleBox(title, s, withV, only = '') {
+    const color = (key, ic, label) => h('span', { class: 'fe-color' + (s[key] ? '' : ' none'), title: label },
+      icon(ic),
+      h('span', { class: 'fe-sw-wrap' },
+        h('input', { type: 'color', class: 'fe-sw', 'aria-label': label, value: s[key] || '#888888', oninput: e => { s[key] = e.target.value; e.target.closest('.fe-color').classList.remove('none'); }, onchange: changed }),
+        s[key] ? h('button', { type: 'button', class: 'fe-sw-x', 'aria-label': label + ': fără culoare', title: 'Fără culoare', onclick: () => { s[key] = ''; changed(); } }, icon('x')) : null));
+    const pick = (key, cap, opts) => tgroup(cap, ...opts.map(([k, ic, l]) => pbtn(ic, l, (s[key] || '') === k || (k === 'top' && !s[key]), () => { s[key] = s[key] === k || k === 'top' ? '' : k; })));
+    const colors = tgroup('', color('color', only ? 'edit' : 'c-text', only ? 'Culoarea chenarului' : 'Culoarea textului'), color('bg', 'c-fill', 'Culoarea fondului'));
+    if (only === 'colors') return h('div', { class: 'fe-style' }, h('div', { class: 'flabel' }, title), h('div', { class: 'fe-tbar' }, colors));
     return h('div', { class: 'fe-style' },
       h('div', { class: 'flabel' }, title),
-      h('div', { class: 'fe-row' },
-        h('select', { 'aria-label': 'Mărimea textului', onchange: e => { s.size = e.target.value; changed(); } }, (isPrint ? PT_SIZES : SIZES).map(z => h('option', { value: z, selected: String(s.size) === z }, z ? z + (isPrint ? ' pt' : ' px') : 'Mărime implicită'))),
-        h('button', { type: 'button', class: 'btn sm' + (s.b ? ' on' : ''), 'aria-pressed': String(!!s.b), onclick: () => { s.b = !s.b; changed(); } }, h('b', {}, 'B')),
-        h('button', { type: 'button', class: 'btn sm' + (s.i ? ' on' : ''), 'aria-pressed': String(!!s.i), onclick: () => { s.i = !s.i; changed(); } }, h('i', {}, 'I'))),
-      h('div', { class: 'fe-row' }, color('color', 'Text'), color('bg', 'Fond')),
-      seg('align', [['', 'Implicit'], ['left', 'Stânga'], ['center', 'Centru'], ['right', 'Dreapta']]),
-      withV ? seg('valign', [['', 'Sus (impl.)'], ['middle', 'Mijloc'], ['bottom', 'Jos']]) : null);
+      h('div', { class: 'fe-tbar' },
+        h('select', { class: 'fe-size', 'aria-label': 'Mărimea textului', title: 'Mărimea textului', onchange: e => { s.size = e.target.value; changed(); } }, (isPrint ? PT_SIZES : SIZES).map(z => h('option', { value: z, selected: String(s.size) === z }, z ? z + (isPrint ? ' pt' : ' px') : 'Mărime impl.'))),
+        tgroup('', pbtn(h('b', {}, 'B'), 'Aldin', s.b, () => { s.b = !s.b; }), pbtn(h('i', {}, 'I'), 'Cursiv', s.i, () => { s.i = !s.i; })),
+        colors),
+      h('div', { class: 'fe-tbar' },
+        pick('align', 'Aliniere', [['left', 'al-left', 'Aliniat la stânga'], ['center', 'al-center', 'Centrat'], ['right', 'al-right', 'Aliniat la dreapta']]),
+        withV ? pick('valign', '', [['top', 'va-top', 'Sus'], ['middle', 'va-middle', 'La mijloc (pe verticală)'], ['bottom', 'va-bottom', 'Jos']]) : null));
   }
   const sw = (on, label, set) => h('label', { class: 'checkrow' }, switchEl(on, v => { set(v); changed(); }), h('span', {}, label));
-  const nudge = list => h('div', { class: 'fe-row fe-nudge' }, h('span', { class: 'small muted' }, 'Mută cu un pas:'),
-    [['left', -1, 0, 'stânga'], ['up', 0, -1, 'sus'], ['down', 0, 1, 'jos'], ['right', 1, 0, 'dreapta']].map(([ic, dx, dy, l]) => h('button', {
-      type: 'button', class: 'icon-btn', 'aria-label': 'Mută la ' + l,
-      onclick: () => { for (const it of list) { it.x = Math.min(fm.cols - it.w, Math.max(0, it.x + dx * step())); it.y = Math.max(0, it.y + dy * step()); } changed(); },
-    }, icon(ic))));
+  // Mutarea cu un pas (săgețile) și adâncimea (în față / în spate), pe un rând de iconuri
+  const nudge = list => h('div', { class: 'fe-tbar fe-nudge' },
+    tgroup('Mută', ...[['left', -1, 0, 'stânga'], ['up', 0, -1, 'sus'], ['down', 0, 1, 'jos'], ['right', 1, 0, 'dreapta']].map(([ic, dx, dy, l]) => pbtn(ic, 'Mută la ' + l, false,
+      () => { for (const it of list) { it.x = Math.min(fm.cols - it.w, Math.max(0, it.x + dx * step())); it.y = Math.max(0, it.y + dy * step()); } }))),
+    tgroup('Adâncime', ...[['z-front', 'front', 'Adu în față'], ['z-up', 'up', 'Un nivel mai în față'], ['z-down', 'down', 'Un nivel mai în spate'], ['z-back', 'back', 'Trimite în spate']]
+      .map(([ic, how, l]) => pbtn(ic, l, false, () => restack(list.map(it => locate(it.id)).filter(Boolean), how)))));
+  // Adâncimea elementelor (z): ordinea de desen a secțiunii, refăcută (z = 0, 1, 2…) după mutarea celor alese.
+  // Un nivel = peste / sub primul element suprapus; nimic suprapus în acea direcție -> nu se schimbă nimic.
+  function restack(list, how) {
+    const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    let moved = false;
+    for (const key of new Set(list.map(l => l.x.key))) {
+      const sx = secOf(key), arr = stackOrder(sx.s.items), before = arr.slice();
+      const chosen = new Set(list.filter(l => l.x.key === key).map(l => l.it));
+      let res = arr;
+      if (how === 'front') res = [...arr.filter(m => !chosen.has(m)), ...arr.filter(m => chosen.has(m))];
+      else if (how === 'back') res = [...arr.filter(m => chosen.has(m)), ...arr.filter(m => !chosen.has(m))];
+      else if (how === 'up') {
+        for (const m of arr.filter(m => chosen.has(m)).reverse()) {
+          const i = res.indexOf(m), j = res.findIndex((o, k) => k > i && !chosen.has(o) && over(o, m));
+          if (j > i) { res.splice(i, 1); res.splice(j, 0, m); }
+        }
+      } else {
+        for (const m of arr.filter(m => chosen.has(m))) {
+          const i = res.indexOf(m);
+          let j = -1;
+          for (let k = i - 1; k >= 0; k--) if (!chosen.has(res[k]) && over(res[k], m)) { j = k; break; }
+          if (j >= 0) { res.splice(i, 1); res.splice(j, 0, m); }
+        }
+      }
+      if (res.some((m, i) => m !== before[i])) moved = true;
+      res.forEach((m, i) => { m.z = i; });
+    }
+    if (!moved) toast(how === 'up' || how === 'down' ? 'Niciun element suprapus în acea direcție' : how === 'front' ? 'Este deja în față' : 'Este deja în spate');
+  }
   const sectionSelect = (cur, onPick) => h('select', { 'aria-label': 'Secțiunea', onchange: e => { if (e.target.value) onPick(e.target.value); } },
     !cur ? h('option', { value: '', selected: true }, 'Alege…') : null,
     secs().map(x => h('option', { value: x.key, selected: x.key === cur }, secName(x) + (x.s.visible ? '' : ' (ascunsă)'))));
@@ -582,7 +624,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         }, l)))) : null,
         it.kind === 'image' ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => pickImage(it) }, icon('camera'), 'Alege altă imagine') : null,
         hasLabel && (it.kind === 'field' ? it.showLabel !== false : it.showLabel) ? styleBox('Stilul numelui', it.ls, false) : null,
-        !['line', 'image', 'pagebreak'].includes(it.kind) ? styleBox(it.kind === 'rect' ? 'Culorile (chenar și fond)' : it.kind === 'text' ? 'Stilul textului' : 'Stilul valorii', it.vs, it.kind !== 'rect') : null,
+        !['line', 'image', 'pagebreak'].includes(it.kind) ? styleBox(it.kind === 'rect' ? 'Culorile (chenar și fond)' : it.kind === 'text' ? 'Stilul textului' : 'Stilul valorii', it.vs, it.kind !== 'rect', it.kind === 'rect' ? 'colors' : '') : null,
         ['field', 'calc', 'text', 'subform'].includes(it.kind) ? sw(it.canGrow !== false, 'Poate crește (textul lung nu se taie)', v => { it.canGrow = v; }) : null,
         ['field', 'calc', 'text', 'subform'].includes(it.kind) ? sw(!!it.canShrink, 'Poate scădea (gol = nu ocupă loc)', v => { it.canShrink = v; }) : null,
         isPrint && ['field', 'calc'].includes(it.kind) ? sw(!!it.hideDup, 'Ascunde valorile repetate (ca la rândul de deasupra)', v => { it.hideDup = v; }) : null,
@@ -665,7 +707,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
 
   function multiProps(list) {
     const items = list.map(l => l.it), ref = items[0];
-    const act = (label, run) => h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { run(); changed(); } }, label);
+    const act = (ic, label, run) => pbtn(ic, label, false, run);
     const distribute = (pos, size) => {
       const s = items.slice().sort((a, b) => a[pos] - b[pos]);
       const first = s[0], lastI = s[s.length - 1];
@@ -677,20 +719,23 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     props.replaceChildren(...[
       h('div', { class: 'fe-ph' }, h('b', {}, `${items.length} elemente alese`),
         h('button', { type: 'button', class: 'btn danger ghost sm', onclick: () => removeItems(list) }, icon('trash'), 'Scoate')),
-      h('div', { class: 'flabel' }, 'Aliniere (după primul ales)'),
-      h('div', { class: 'fe-row fe-align' },
-        act('Stânga', () => items.forEach(m => { m.x = ref.x; })),
-        act('Centru', () => items.forEach(m => { m.x = Math.max(0, Math.min(fm.cols - m.w, snapV(ref.x + ref.w / 2 - m.w / 2))); })),
-        act('Dreapta', () => items.forEach(m => { m.x = Math.max(0, ref.x + ref.w - m.w); })),
-        act('Sus', () => items.forEach(m => { m.y = ref.y; })),
-        act('Mijloc', () => items.forEach(m => { m.y = Math.max(0, snapV(ref.y + ref.h / 2 - m.h / 2)); })),
-        act('Jos', () => items.forEach(m => { m.y = Math.max(0, ref.y + ref.h - m.h); }))),
-      h('div', { class: 'flabel' }, 'Mărime și spațiere'),
-      h('div', { class: 'fe-row fe-align' },
-        act('Aceeași lățime', () => items.forEach(m => { m.w = Math.min(ref.w, fm.cols - m.x); })),
-        act('Aceeași înălțime', () => items.forEach(m => { m.h = ref.h; })),
-        items.length > 2 ? act('Distribuie pe orizontală', () => distribute('x', 'w')) : null,
-        items.length > 2 ? act('Distribuie pe verticală', () => distribute('y', 'h')) : null),
+      h('div', { class: 'flabel' }, 'Aliniere, mărime și spațiere (după primul ales)'),
+      h('div', { class: 'fe-tbar' },
+        tgroup('',
+          act('ob-left', 'Aliniază la stânga', () => items.forEach(m => { m.x = ref.x; })),
+          act('ob-center', 'Centrează pe orizontală', () => items.forEach(m => { m.x = Math.max(0, Math.min(fm.cols - m.w, snapV(ref.x + ref.w / 2 - m.w / 2))); })),
+          act('ob-right', 'Aliniază la dreapta', () => items.forEach(m => { m.x = Math.max(0, ref.x + ref.w - m.w); }))),
+        tgroup('',
+          act('ob-top', 'Aliniază sus', () => items.forEach(m => { m.y = ref.y; })),
+          act('ob-middle', 'Centrează pe verticală', () => items.forEach(m => { m.y = Math.max(0, snapV(ref.y + ref.h / 2 - m.h / 2)); })),
+          act('ob-bottom', 'Aliniază jos', () => items.forEach(m => { m.y = Math.max(0, ref.y + ref.h - m.h); })))),
+      h('div', { class: 'fe-tbar' },
+        tgroup('',
+          act('same-w', 'Aceeași lățime', () => items.forEach(m => { m.w = Math.min(ref.w, fm.cols - m.x); })),
+          act('same-h', 'Aceeași înălțime', () => items.forEach(m => { m.h = ref.h; }))),
+        items.length > 2 ? tgroup('',
+          act('dist-h', 'Distribuie pe orizontală', () => distribute('x', 'w')),
+          act('dist-v', 'Distribuie pe verticală', () => distribute('y', 'h'))) : null),
       nudge(items),
       fieldRow('Mută în secțiunea', sectionSelect('', k => { for (const l of list) moveTo(l.it, l.x.key, k, null); changed(); })),
       h('div', { class: 'fe-row' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => copy(list) }, icon('copy'), 'Copiază')),
@@ -983,7 +1028,15 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   }
 
   async function gridDialog() {
-    let cols = fm.cols, rowH = fm.rowH, snap = fm.snap, page = fm.page, margins = fm.margins, view = fm.view;
+    let cols = fm.cols, rowH = fm.rowH, snap = fm.snap, page = fm.page, view = fm.view;
+    // marginile pe laturi: raport în mm (implicit 12), formular în px (implicit 0)
+    const mg = marginsOf(fm, isPrint ? 12 : 0), mMax = isPrint ? MAX_MARGIN : 80;
+    const sides = [['t', 'Sus'], ['b', 'Jos'], ['l', 'Stânga'], ['r', 'Dreapta']];
+    const mInputs = sides.map(([k, l]) => h('label', { class: 'fe-mg' }, h('span', { class: 'small muted' }, l), h('input', {
+      type: 'number', min: 0, max: mMax, step: isPrint ? 0.5 : 1, inputmode: 'decimal', value: mg[k], 'aria-label': `Marginea de ${l.toLowerCase()}`,
+      onchange: e => { mg[k] = Math.max(0, Math.min(mMax, parseFloat(String(e.target.value).replace(',', '.')) || 0)); e.target.value = mg[k]; },
+    })));
+    const sameAll = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { for (const [k] of sides) mg[k] = mg.t; mInputs.forEach(l => { l.querySelector('input').value = mg.t; }); } }, 'La fel pe toate (ca sus)');
     const ok = await modal({
       title: isPrint ? 'Pagina și grila' : 'Vizualizarea și grila',
       help: 'La schimbarea numărului de coloane, elementele își păstrează proporțiile.',
@@ -991,7 +1044,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         !isPrint ? fieldRow('Vizualizarea', h('select', { onchange: e => { view = e.target.value; } },
           [['single', 'O înregistrare pe ecran'], ['continuous', 'Formular continuu (Detaliul se repetă în listă)']].map(([k, l]) => h('option', { value: k, selected: k === view }, l)))) : null,
         isPrint ? fieldRow('Pagina', h('select', { onchange: e => { page = e.target.value; } }, [...Object.entries(PAGES).map(([k, v]) => h('option', { value: k, selected: k === page }, v[2])), h('option', { value: 'labels', selected: page === 'labels' }, 'Etichete pe coală A4')])) : null,
-        isPrint ? fieldRow('Marginile', h('select', { onchange: e => { margins = +e.target.value; } }, [8, 10, 12, 15, 20, 25].map(m => h('option', { value: m, selected: m === +margins }, m + ' mm')))) : null,
+        fieldRow(isPrint ? 'Marginile paginii (mm)' : 'Marginile formularului (px)', h('div', { class: 'fe-margins' }, ...mInputs), sameAll),
         fieldRow('Coloane', h('select', { onchange: e => { cols = +e.target.value; } }, [4, 6, 8, 12, 16, 24].map(c => h('option', { value: c, selected: c === cols }, String(c))))),
         fieldRow('Înălțimea unui rând', h('select', { onchange: e => { rowH = +e.target.value; } }, (isPrint ? ROW_MM : STEPS).map(c => h('option', { value: c, selected: c === rowH }, c + (isPrint ? ' mm' : ' px'))))),
         h('label', { class: 'checkrow' }, switchEl(snap, v => { snap = v; }), h('span', {}, 'Aliniere la grilă (altfel pe sfert de celulă)'))),
@@ -1008,7 +1061,8 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       for (const it of items) { it.y = q(it.y); it.h = Math.max(0.25, q(it.h)); }
       for (const x of secs()) if (x.s.h != null) x.s.h = q(x.s.h);
     }
-    Object.assign(fm, { cols, rowH, snap }, isPrint ? { page, margins } : { view });
+    const margins = sides.every(([k]) => mg[k] === mg.t) ? mg.t : { t: mg.t, r: mg.r, b: mg.b, l: mg.l };
+    Object.assign(fm, { cols, rowH, snap, margins }, isPrint ? { page } : { view });
     if (page === 'labels' && !fm.labels) fm.labels = { preset: '3x7', pad: 2, order: 'rows', copies: 1 };
     if (snap) for (const it of items) { for (const k of ['x', 'y']) it[k] = Math.round(it[k]); for (const k of ['w', 'h']) it[k] = Math.max(1, Math.round(it[k])); it.w = Math.min(it.w, cols - it.x); }
     changed();

@@ -80,6 +80,32 @@ const IC = {
   calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 14.5h.01M12 14.5h.01M16 14.5h.01M8 18h.01M12 18h.01M16 18h.01"/>',
   backspace: '<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-6 6M11 9l6 6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  // textul în casetă: aliniere orizontală / verticală
+  'al-left': '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+  'al-center': '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+  'al-right': '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+  'va-top': '<path d="M4 4h16M9 8h6M9 11h6"/><path d="M12 14v6" stroke-dasharray="1 2.2"/>',
+  'va-middle': '<path d="M12 3v4M12 17v4" stroke-dasharray="1 2.2"/><path d="M9 10.5h6M9 13.5h6M4 12h2M18 12h2"/>',
+  'va-bottom': '<path d="M12 4v6" stroke-dasharray="1 2.2"/><path d="M9 13h6M9 16h6M4 20h16"/>',
+  // elementele între ele: aliniere după primul ales, aceeași mărime, distribuire
+  'ob-left': '<path d="M4 3v18"/><rect x="7" y="6" width="12" height="4" rx="1"/><rect x="7" y="14" width="7" height="4" rx="1"/>',
+  'ob-center': '<path d="M12 3v18" stroke-dasharray="2 2"/><rect x="5" y="6" width="14" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/>',
+  'ob-right': '<path d="M20 3v18"/><rect x="5" y="6" width="12" height="4" rx="1"/><rect x="10" y="14" width="7" height="4" rx="1"/>',
+  'ob-top': '<path d="M3 4h18"/><rect x="6" y="7" width="4" height="12" rx="1"/><rect x="14" y="7" width="4" height="7" rx="1"/>',
+  'ob-middle': '<path d="M3 12h18" stroke-dasharray="2 2"/><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="8" width="4" height="8" rx="1"/>',
+  'ob-bottom': '<path d="M3 20h18"/><rect x="6" y="5" width="4" height="12" rx="1"/><rect x="14" y="10" width="4" height="7" rx="1"/>',
+  'same-w': '<rect x="5" y="5" width="14" height="5" rx="1"/><rect x="5" y="14" width="14" height="5" rx="1"/><path d="M3 3v18M21 3v18" stroke-dasharray="2 2"/>',
+  'same-h': '<rect x="5" y="5" width="5" height="14" rx="1"/><rect x="14" y="5" width="5" height="14" rx="1"/><path d="M3 3h18M3 21h18" stroke-dasharray="2 2"/>',
+  'dist-h': '<rect x="3" y="8" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="8" rx="1"/><rect x="17" y="8" width="4" height="8" rx="1"/><path d="M3 4h18M3 20h18" stroke-dasharray="2 2"/>',
+  'dist-v': '<rect x="8" y="3" width="8" height="4" rx="1"/><rect x="8" y="10" width="8" height="4" rx="1"/><rect x="8" y="17" width="8" height="4" rx="1"/><path d="M4 3v18M20 3v18" stroke-dasharray="2 2"/>',
+  // adâncimea: în față de tot / un nivel în față / un nivel în spate / în spate de tot (elementul ales e plin)
+  'z-front': '<rect x="3" y="3" width="10" height="10" rx="1" stroke-dasharray="2 2"/><rect x="11" y="11" width="10" height="10" rx="1" stroke-dasharray="2 2"/><rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor"/>',
+  'z-up': '<rect x="3" y="3" width="11" height="11" rx="1" stroke-dasharray="2 2"/><rect x="9" y="9" width="11" height="11" rx="1" fill="currentColor"/>',
+  'z-down': '<rect x="9" y="9" width="11" height="11" rx="1" fill="currentColor"/><rect x="3" y="3" width="11" height="11" rx="1" fill="var(--surface, #fff)"/>',
+  'z-back': '<rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor"/><rect x="3" y="3" width="10" height="10" rx="1" fill="var(--surface, #fff)"/><rect x="11" y="11" width="10" height="10" rx="1" fill="var(--surface, #fff)"/>',
+  // culorile: textul (A) și fondul (găleata)
+  'c-text': '<path d="M6 17L12 4l6 13M8.5 12h7"/>',
+  'c-fill': '<path d="M5 11l7-7 7 7-7 7z"/><path d="M20 15c0 1.5-1 2.5-1 3.5a1 1 0 002 0c0-1-1-2-1-3.5z"/>',
   dashboard: '<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>',
 };
 
