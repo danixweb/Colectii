@@ -165,7 +165,11 @@ export async function screenCamp(ctx, el, tid, fid) {
   ctx.setTitle(isNewF ? 'Câmp nou' : 'Câmp · ' + orig.name);
   ctx.back = `#/t/${tid}/design`;
   ctx.setActions([{ icon: 'check', label: 'Salvează', run: save }]);
+  // Ieșirea: întreabă doar dacă ce e pe ecran diferă și de început, și de câmpul salvat acum în tabel
+  // (o salvare reușită nu mai cere confirmare, chiar dacă ecranul n-a apucat să se închidă)
+  const savedSame = async () => { const sf = isNewF ? null : (await db.getTabel(tid))?.fields.find(f => f.id === fd.id); return !!sf && JSON.stringify(sf) === JSON.stringify(fd); };
   ctx.canLeave = async () => done || (JSON.stringify(fd) === start && JSON.stringify(vcat) + JSON.stringify(vcol) === startCat && JSON.stringify(links) === startLinks)
+    || (await savedSame())
     || confirmBox('Ai modificări nesalvate. Ieși fără să le salvezi?', 'Ieși fără salvare', true);
 
   const box = h('div', { class: 'editor' });
@@ -694,7 +698,13 @@ export async function screenCamp(ctx, el, tid, fid) {
       h('button', { type: 'button', class: 'btn ghost sm', onclick: () => setAll(false) }, 'Strânge tot')), ...out);
   }
 
+  let saving = false;
   async function save() {
+    if (saving || done) return; // o a doua atingere în timpul salvării nu salvează de două ori
+    saving = true;
+    try { await saveNow(); } catch (e) { console.error(e); toast('Câmpul nu s-a putut salva: ' + (e.message || e), 'err'); } finally { saving = false; }
+  }
+  async function saveNow() {
     const name = (fd.name || '').trim();
     if (!name) return toast('Introdu numele câmpului', 'err');
     if (/[[\]]/.test(name)) return toast('Numele nu poate conține [ sau ]', 'err');
@@ -809,13 +819,21 @@ export async function screenCamp(ctx, el, tid, fid) {
     if (!fd.rules?.length) fd.rulesRow = false;
     if (fd.rulesRow) t.fields.forEach(f => { if (f.id !== fd.id) f.rulesRow = false; });
     await db.saveTabel(t);
-    if (changed.size) await db.saveInregMany([...changed]);
-    // legături noi / schimbate: înregistrările existente din subtabel primesc valorile din master
-    if (linksChanged) { let n = 0; for (const r of cache.records) n += await syncLinks(t, r); if (n) toast(`${n} înregistrări din subtabel actualizate`); }
-    done = true;
-    toast('Câmp salvat');
+    done = true; // câmpul e salvat: ieșirea nu mai cere confirmare, orice ar urma
+    try {
+      if (changed.size) await db.saveInregMany([...changed]);
+      // legături noi / schimbate: înregistrările existente din subtabel primesc valorile din master
+      if (linksChanged) { let n = 0; for (const r of cache.records) n += await syncLinks(t, r); if (n) toast(`${n} înregistrări din subtabel actualizate`); }
+      toast('Câmp salvat');
+    } catch (e) {
+      console.error(e);
+      toast('Câmpul s-a salvat, dar înregistrările nu s-au putut actualiza: ' + (e.message || e), 'err');
+    }
     if (fd.type === 'subtable' && !ctab) { replace(`#/t/${fd.sub.tid}/design`); return; } // câmpurile subtabelului nou
+    const here = location.hash;
     goBack(`#/t/${tid}/design`);
+    // dacă istoricul nu duce înapoi (ex. aplicația deschisă direct pe câmp), se trece la lista câmpurilor
+    setTimeout(() => { if (location.hash === here) replace(`#/t/${tid}/design`); }, 600);
   }
 
   async function removeField() {

@@ -1,0 +1,48 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test salvarea câmpului</title><pre id="out">rulează…</pre>
+<script type="module">
+// Ecranul câmpului din Design: Salvează întoarce la lista câmpurilor fără „Ieși fără salvare”; o dublă atingere
+// nu sare peste listă; un câmp deja salvat în tabel nu mai cere confirmare la Înapoi; modificările nesalvate o cer.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js'); const Fm = await import('../js/fields.js');
+  const F = o => Fm.normField(o);
+  const fields = [F({ id: 'a', name: 'Nume', type: 'text' }), F({ id: 's', name: 'Sumă', type: 'currency' })];
+  await db.saveColectie({ id: 'C', name: 'Firma', created: 1 });
+  await db.saveTabel(Fm.normTable({ id: 'T', colectieId: 'C', name: 'Clienți', fields, forms: [], order: 0 }));
+  await db.saveInreg({ id: 'r1', tabelId: 'T', seq: 1, data: { a: 'Ana', s: 10 } });
+  const fr = document.createElement('iframe'); fr.style.cssText = 'width:400px;height:800px'; document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/T';
+  for (let i = 0; i < 40 && !fr.contentDocument?.querySelector('.card.rec'); i++) await wait(150);
+  await wait(400);
+  const d = fr.contentDocument, W = fr.contentWindow;
+  const modalOn = () => d.querySelector('.modal-back.show');
+  const rename = v => { const inp = d.querySelector('.editor input[type=text]'); inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); };
+  const saveBtn = () => d.querySelector('.savebar button');
+  W.location.hash = '#/t/T/design'; await wait(800);
+
+  W.location.hash = '#/t/T/camp/s'; await wait(900);
+  rename('Sumă A');
+  saveBtn().click(); saveBtn().click(); await wait(1200);
+  ok(W.location.hash === '#/t/T/design' && !modalOn(), 'Salvează (atins de două ori): înapoi la lista câmpurilor, fără întrebare: ' + W.location.hash);
+  ok((await db.getTabel('T')).fields.find(f => f.id === 's').name === 'Sumă A', 'câmpul e salvat');
+
+  W.location.hash = '#/t/T/camp/s'; await wait(900);
+  rename('Sumă B');
+  d.getElementById('btnBack').click(); await wait(700);
+  ok(modalOn()?.textContent.includes('Ieși fără salvare'), 'modificare nesalvată: Înapoi întreabă');
+  [...modalOn().querySelectorAll('button')].find(b => b.textContent === 'Ieși fără salvare').click(); await wait(800);
+  ok(W.location.hash === '#/t/T/design' && (await db.getTabel('T')).fields.find(f => f.id === 's').name === 'Sumă A', 'Ieși fără salvare: numele rămâne cel salvat');
+
+  // câmpul a ajuns salvat în tabel (ca după o salvare întreruptă): Înapoi nu mai întreabă
+  W.location.hash = '#/t/T/camp/s'; await wait(900);
+  rename('Sumă C');
+  const tt = await db.getTabel('T'); const f = tt.fields.find(x => x.id === 's'); f.name = 'Sumă C'; await db.saveTabel(tt);
+  d.getElementById('btnBack').click(); await wait(800);
+  ok(!modalOn() && W.location.hash === '#/t/T/design', 'ce e pe ecran e deja salvat: Înapoi iese fără întrebare');
+} catch (e) { ok(false, 'eroare: ' + e.message + '\n' + e.stack); }
+document.getElementById('out').textContent = out.join('\n');
+</script>
