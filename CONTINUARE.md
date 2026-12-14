@@ -2,6 +2,7 @@
 
 ## De unde continuăm
 
+- **De făcut mai târziu (cerere din 14.12.2026): dictarea vocală în câmpurile de text.** Un buton opțional cu microfon lângă câmpurile de text (Text, Text lung), pornit din Design → câmp → Afișare (ca „Calculator lângă câmp”). Atingerea pornește recunoașterea vocii în română (`SpeechRecognition` / `webkitSpeechRecognition`, `lang: 'ro-RO'`); textul dictat se adaugă la cursor; se oprește la a doua atingere sau la pauză. Unde browserul nu are recunoaștere vocală, butonul nu apare (tastatura telefonului are oricum microfon). Valabil în formularul înregistrării, în editarea din listă și în formularele pe secțiuni. Comanda: „facem dictarea vocală”. Se face după ce se încheie verificarea pe telefon sau când o ceri.
 - **R11 e încheiat (14.12.2026):** G0–G6 sunt gata și trimise în GitHub (G6 = commit `8a0b99d`). G7 (Web Worker) nu e necesar: toate măsurătorile au fost sub prag.
 - **În lucru: verificarea pe telefon**, pe runde, după [VERIFICARE-TELEFON.md](VERIFICARE-TELEFON.md) (runda 1, editorul de machete, e OK; **urmează runda 2, graficele și panourile de bord**; comanda: „continuăm verificarea pe telefon”). Problemele găsite se trec în tabelul de la finalul fișierului. Pe scurt, de încercat:
   - formularele și rapoartele pe secțiuni, subformularele / subrapoartele, previzualizarea și PDF-ul;
@@ -49,9 +50,9 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
-- **GitHub:** totul e trimis (`main` = `0dc3eea`, plus acest fișier).
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (56 de pagini, 1358 verificări).
-- **`sw.js` CACHE:** `colectii-v71`.
+- **GitHub:** totul e trimis (ultimele: `038ae93` opțiunile Design primele în meniuri; salvarea câmpului din Design fără „Ieși fără salvare” după o salvare reușită, `test/field-save.html`).
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (57 de pagini, 1363 verificări).
+- **`sw.js` CACHE:** `colectii-v73`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează
