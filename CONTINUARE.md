@@ -1,4 +1,4 @@
-# Unde am rămas (14.12.2026, după R11 G6)
+# Unde am rămas (14.12.2026, după R11 și corecturile butoanelor)
 
 ## De unde continuăm
 
@@ -7,7 +7,17 @@
   - formularele și rapoartele pe secțiuni, subformularele / subrapoartele, previzualizarea și PDF-ul;
   - tipurile noi de grafice (combinat, dispersie, histogramă, Pareto, cascadă, indicator, hartă calendar);
   - panourile de bord (filtrul de perioadă, PNG, PDF);
-  - G6: în Facturi → Grafice → ⋮ → „Grafic pe Linii…”; în Cheltuieli, gruparea după un câmp din Furnizori (la Categorie, grupa „Din Furnizori, prin Furnizor”); atingerea unei bare → „Vezi înregistrările”.
+  - G6: în Facturi → Grafice → ⋮ → „Grafic pe Linii…”; în Cheltuieli, gruparea după un câmp din Furnizori (la Categorie, grupa „Din Furnizori, prin Furnizor”); atingerea unei bare → „Vezi înregistrările”;
+  - corecturile de azi: confirmarea „Continuă editarea” / „Renunță la modificări” și meniurile fără comenzile dublate (vezi mai jos).
+- **Corecturi făcute după R11 (14.12.2026), trimise în GitHub:**
+  - `b64a9af`: confirmarea la ieșirea din formularul înregistrării și din expertul graficului nu mai are două butoane „Renunță”. Acum are „Continuă editarea” (negru) și „Renunță la modificări” / „Renunță la înregistrare” (roșu). `confirmBox` primește textul butonului de închidere (al patrulea parametru).
+  - `1d8fee0`: comenzile dublate (buton + meniu pe același ecran) au fost scoase din meniuri, după confirmarea fiecăreia:
+    - pe graficul deschis: „Imagine PNG” și „Modifică (expertul)” din ⋮;
+    - în ecranul Grafice: „Grafic nou…” din ⋮ și „Deschide” din ⋮ al cardului;
+    - în modul selecție al listei: „Partajează ca text” și „Selectează tot / Deselectează tot” din ⋮;
+    - în previzualizarea raportului: „Tipărește” și „Trimite / salvează PDF” din „Mai multe”;
+    - în lista formularelor și a machetelor: „Editează macheta” din ⋮.
+  - **Păstrat intenționat:** Renunță / Salvează apar și sus, și în bara de jos a formularului înregistrării (sus sunt la îndemână când tastatura acoperă bara de jos).
 - **Întrebări rămase deschise:**
   - cele două texte „Nume” suprapuse din raportul tău (de lămurit cu o captură);
   - al doilea filtru comun al panoului (§5 din plan-r11.md).
@@ -26,7 +36,8 @@
   - C1: corectura „nullnullnull”;
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
-- **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub (`main` = `8a0b99d`, plus acest fișier). G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
+- **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
+- **GitHub:** totul e trimis (`main` = `1d8fee0`, plus acest fișier).
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (54 de pagini, 1305 verificări).
 - **`sw.js` CACHE:** `colectii-v65`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
@@ -54,6 +65,7 @@
 ## Reguli de lucru
 
 - **Planul:** se execută punct cu punct, iar după fiecare fază se cere aprobarea („continua” / „go”).
+- **Butoanele:** o fereastră de confirmare nu are două butoane cu același text; o comandă care are buton pe ecran nu se repetă în meniul ⋮ al aceluiași ecran.
 - **Commit:** doar cu toate testele trecute (R=0). Mesajele de commit sunt în română și se termină cu `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **`sw.js`:** la fiecare modificare se mărește `CACHE`, iar fișierele JS noi se adaugă în `FILES`.
 - **Testele:**
