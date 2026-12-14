@@ -1,9 +1,9 @@
-# Unde am rămas (14.12.2026, după R11, corecturile butoanelor și bara de iconuri a editorului)
+# Unde am rămas (14.12.2026, verificarea pe telefon: runda 1 OK, urmează runda 2)
 
 ## De unde continuăm
 
 - **R11 e încheiat (14.12.2026):** G0–G6 sunt gata și trimise în GitHub (G6 = commit `8a0b99d`). G7 (Web Worker) nu e necesar: toate măsurătorile au fost sub prag.
-- **În lucru: verificarea pe telefon**, pe runde, după [VERIFICARE-TELEFON.md](VERIFICARE-TELEFON.md) (runda 1, editorul de machete, e OK; urmează runda 2, graficele). Problemele găsite se trec în tabelul de la finalul fișierului. Pe scurt, de încercat:
+- **În lucru: verificarea pe telefon**, pe runde, după [VERIFICARE-TELEFON.md](VERIFICARE-TELEFON.md) (runda 1, editorul de machete, e OK; **urmează runda 2, graficele și panourile de bord**; comanda: „continuăm verificarea pe telefon”). Problemele găsite se trec în tabelul de la finalul fișierului. Pe scurt, de încercat:
   - formularele și rapoartele pe secțiuni, subformularele / subrapoartele, previzualizarea și PDF-ul;
   - tipurile noi de grafice (combinat, dispersie, histogramă, Pareto, cascadă, indicator, hartă calendar);
   - panourile de bord (filtrul de perioadă, PNG, PDF);
@@ -26,6 +26,8 @@
     - marginile pe laturi în „Grilă” (raport în mm, implicit 12; formular în px, implicit 0); `fm.margins` = număr sau `{ t, r, b, l }` (`marginsOf` în `formview.js`);
     - adâncimea elementelor (`it.z`; Adu în față, Un nivel mai în față / în spate, Trimite în spate), desenată în ordinea (z, rând, coloană) în editor, în formular și în raport (`stackOrder` / `zOf`);
     - stilul ca bară de iconuri în grupe: mărime, B / I, culorile ca pătrate, alinierea textului doar cu iconuri; Mută și Adâncime cu iconuri; alinierea între mai multe elemente cu iconuri; testul `test/editor-tools.html`.
+  - `577d8de` (găsit la verificarea pe telefon): imaginile din raport (fotografii, logo, grafice) respectă adâncimea: un câmp pus în fața unei imagini se vede peste ea (imaginea acoperită rămâne doar pe pagină; cea de deasupra merge separat în PDF, la rezoluție mare; `pageImages` / `P.cover` în `report.js`). În editorul de rapoarte, casetele fără fond sunt transparente, ca la tipărire. Verificat pe telefon: merge.
+  - `0dc3eea`: [VERIFICARE-TELEFON.md](VERIFICARE-TELEFON.md) cu rundele verificării și tabelul problemelor găsite.
   - **Păstrat intenționat:** Renunță / Salvează apar și sus, și în bara de jos a formularului înregistrării (sus sunt la îndemână când tastatura acoperă bara de jos).
 - **Întrebări rămase deschise:**
   - cele două texte „Nume” suprapuse din raportul tău (de lămurit cu o captură);
@@ -47,8 +49,8 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
-- **GitHub:** totul e trimis (ultima corectură: `577d8de`, adâncimea imaginilor în raport).
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (56 de pagini, 1356 verificări).
+- **GitHub:** totul e trimis (`main` = `0dc3eea`, plus acest fișier).
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (56 de pagini, 1358 verificări).
 - **`sw.js` CACHE:** `colectii-v71`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
