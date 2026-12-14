@@ -106,8 +106,11 @@ export async function runReport(t, fm0, { recs, viewRows = null } = {}) {
   if ((fm.source?.kind === 'record' || fm.page === 'labels') && !rows.length && !opt.outline) return toast('Nicio înregistrare pentru raport', 'err');
   // previzualizarea pe ecran (R9): paginile apar pe măsură ce sunt gata; de acolo Tipărește / Trimite / PDF
   const { previewReport } = await import('./reportview.js');
+  // „Design” duce direct la macheta raportului, dacă raportul e salvat în tabel (nu „Raport din lista afișată”)
+  const saved = !!(await db.getTabel(t.id))?.forms?.some(x => x.id === fm.id);
   return previewReport({
     t, fm,
+    onDesign: saved ? () => go(`#/t/${t.id}/form/${fm.id}`) : null,
     render: o => reportPages(t, fm, { recs, viewRows, vals: opt.vals, q: opt.q, startAt: opt.startAt, copies: opt.copies, outline: opt.outline, ...o }),
   });
 }

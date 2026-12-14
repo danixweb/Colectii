@@ -61,10 +61,14 @@ try {
   const open = async name => {
     await menu();
     sheetItems().find(x => x.textContent.startsWith('Rapoarte…')).click();
-    await until(() => sheetItems().some(x => x.textContent.includes(name)));
-    sheetItems().find(x => x.textContent.includes(name)).click();
+    // foaia „Rapoarte” (meniul listei, care se închide, poate avea și el raportul, fixat)
+    const reps = () => [...d.querySelectorAll('.modal-back.show')].find(m => m.textContent.startsWith('Rapoarte'));
+    await until(() => [...(reps()?.querySelectorAll('.sheet-item') || [])].some(x => x.textContent.includes(name)));
+    [...reps().querySelectorAll('.sheet-item')].find(x => x.textContent.includes(name)).click();
     await until(() => [...d.querySelectorAll('.modal-btns button')].some(x => x.textContent === 'Deschide'));
-    [...d.querySelectorAll('.modal-btns button')].find(x => x.textContent === 'Deschide').click();
+    const dz = [...d.querySelectorAll('.modal-btns button')].find(x => x.textContent === 'Deschide');
+    if (!dz) { ok(false, 'fără „Deschide”: ' + W.location.hash + ' | ' + [...d.querySelectorAll('.modal-back')].map(m => m.className + ':' + m.textContent.slice(0, 120)).join(' | ')); return false; }
+    dz.click();
     return until(() => rv());
   };
 
@@ -116,10 +120,27 @@ try {
   ok(gata >= 1 && gata < 150 && slides().length === 150, `paginile gata rămân (${gata}), celelalte sunt marcate „oprit”`);
   b('Închide').click(); await until(() => !rv());
 
+  // ---- „Design” din previzualizare: macheta raportului în editor (doar la rapoartele salvate)
+  ok(await open('Lista'), 'raportul se redeschide');
+  ok(!!b('Design'), 'previzualizarea unui raport salvat are butonul „Design”');
+  b('Design').click();
+  ok(await until(() => !rv() && W.location.hash === '#/t/T/form/' + lista.id && d.querySelector('.fe-page')), 'Design: previzualizarea se închide și se deschide editorul machetei: ' + W.location.hash);
+  W.location.hash = '#/t/T'; await until(() => d.querySelector('.card.rec'));
+  await menu();
+  sheetItems().find(x => x.textContent.startsWith('Rapoarte…')).click();
+  await until(() => sheetItems().some(x => x.textContent.startsWith('Raport din lista afișată')));
+  sheetItems().find(x => x.textContent.startsWith('Raport din lista afișată')).click();
+  await until(() => [...d.querySelectorAll('.modal-btns button')].some(x => x.textContent === 'Deschide'));
+  [...d.querySelectorAll('.modal-btns button')].find(x => x.textContent === 'Deschide').click();
+  await until(() => rv());
+  ok(rv() && !b('Design'), '„Raport din lista afișată” (nesalvat): fără „Design”');
+  b('Închide').click(); await until(() => !rv());
+
   // ---- editorul: Previzualizare
   d = await go('#/t/T/form/' + lista.id, '.fe-page');
   [...d.querySelectorAll('.fe-tools button')].find(x => x.getAttribute('aria-label') === 'Previzualizare').click();
   ok(await until(() => d.querySelector('.rv-page img') && d.querySelector('.rv-prog')?.hidden), 'editorul: Previzualizare deschide raportul pe ecran');
+  ok(!b('Design'), 'previzualizarea din editor nu are „Design” (ești deja în editor)');
 } catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
 document.getElementById('out').textContent = out.join('\n');
 </script>

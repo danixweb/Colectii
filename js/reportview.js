@@ -2,7 +2,8 @@
 //   – paginile una lângă alta: glisare stânga / dreapta între pagini, ‹ › și „Pagina x din y” cu salt la o pagină;
 //   – apropiere cu două degete (și Ctrl + rotița pe calculator), − / + și „Potrivește”; apropiată, pagina se mută cu degetul;
 //   – generarea pe rând: paginile apar pe măsură ce sunt gata, cu bara de progres și „Oprește”;
-//   – din ⋮: Tipărește, Trimite / salvează PDF, „Fixează în meniul listei” (raportul apare direct în ⋮ al listei).
+//   – sus: Tipărește, Trimite / salvează PDF și, pentru un raport salvat deschis din listă / din cardul lui, Design (editorul);
+//   – din ⋮: „Fixează în meniul listei” (raportul apare direct în ⋮ al listei).
 // Imaginile (fotografii, logo) intră în PDF separat, la rezoluție mare; aici se pun peste pagină, la locul lor.
 import * as db from './db.js';
 import { h, icon, modal, sheet, toast } from './ui.js';
@@ -11,8 +12,10 @@ import { safeFileName } from './format.js';
 const ZMIN = 1, ZMAX = 4;
 
 // render(opts) = funcția care desenează raportul cu opts = { onLayout, onPage, stop } (vezi renderReport).
-// o = { t, fm, title, render }. Întoarce după închidere.
-export async function previewReport({ t, fm, title, render }) {
+// o = { t, fm, title, render, onDesign }. onDesign: butonul „Design” (macheta raportului în editor); se cheamă
+// după închiderea previzualizării. Întoarce după închidere.
+export async function previewReport({ t, fm, title, render, onDesign = null }) {
+  let toDesign = false;
   const urls = [];
   const pages = [];       // paginile gata (pentru PDF / tipărire)
   let total = 0, done = false, stopped = false, stopReq = false, landscape = fm.page === 'A4L';
@@ -34,6 +37,7 @@ export async function previewReport({ t, fm, title, render }) {
     h('div', { class: 'rv-top' },
       btn('x', 'Închide', () => close?.()),
       h('div', { class: 'grow rv-title' }, h('b', {}, fm.name), h('span', { class: 'small muted' }, ' · ' + t.name)),
+      onDesign ? btn('design', 'Design', () => { toDesign = true; close?.(); }) : null,
       btn('save', 'Tipărește', () => withPages(async ps => (await import('./export.js')).printPages(ps))),
       btn('share', 'Trimite / salvează PDF', () => withPages(sendPdf)),
       btn('more', 'Mai multe', more)),
@@ -170,6 +174,7 @@ export async function previewReport({ t, fm, title, render }) {
   stopReq = true;
   await gen;
   for (const u of urls) URL.revokeObjectURL(u);
+  if (toDesign) onDesign();
 }
 
 // Fixează / scoate raportul din meniul ⋮ al listei (R9.3).

@@ -101,7 +101,7 @@ const SECTIONS = [
     'Din listă: ⋮ → „Rapoarte…” arată rapoartele tabelului, plus „Raport din lista afișată” (tabelar, cu coloanele, gruparea și ordinea listei), „Raport nou cu expertul…” și „Etichete noi…”.',
     'Expertul are 6 pași scurți: sursa, câmpurile, grupările, sortarea și totalurile, aspectul (tabelar, în trepte, bloc sau pe coloane), orientarea și titlul. Raportul creat se poate modifica apoi în editor.',
     'La deschidere, raportul apare pe ecran: glisezi stânga / dreapta între pagini, apropii cu două degete (sau cu − / +), „Potrivește” arată pagina întreagă, iar „Pagina x din y” sare la o pagină. Rapoartele lungi apar pe măsură ce sunt gata; „Oprește” le oprește și păstrează paginile gata.',
-    'Sus ai Tipărește și Trimite / salvează PDF. Din ⋮, „Fixează în meniul listei” pune raportul direct în meniul ⋮ al listei, ca să-l deschizi dintr-o atingere.',
+    'Sus ai Tipărește și Trimite / salvează PDF. La un raport salvat, butonul Design deschide direct macheta lui în editor. Din ⋮, „Fixează în meniul listei” pune raportul direct în meniul ⋮ al listei, ca să-l deschizi dintr-o atingere.',
     'Șabloanele Cheltuieli, Facturi și Inventar vin cu câte un raport: cheltuielile pe luni cu totaluri, fișa facturii cu liniile, etichete cu cod de bare.',
   ]],
   ['Sortare și grupare', 'sort', [
