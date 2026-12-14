@@ -16,12 +16,13 @@
     - în ecranul Grafice: „Grafic nou…” din ⋮ și „Deschide” din ⋮ al cardului;
     - în modul selecție al listei: „Partajează ca text” și „Selectează tot / Deselectează tot” din ⋮;
     - în previzualizarea raportului: „Tipărește” și „Trimite / salvează PDF” din „Mai multe”;
-    - în lista formularelor și a machetelor: „Editează macheta” din ⋮;
-    - în lista înregistrărilor: „Selectează înregistrări…” din ⋮ (în selecție se intră ținând apăsat pe o înregistrare).
+    - în lista formularelor și a machetelor: „Editează macheta” din ⋮.
+  - `281593c`: în lista înregistrărilor, „Selectează înregistrări…” a fost scos din ⋮ (în selecție se intră ținând apăsat pe o înregistrare).
   - **Păstrat intenționat:** Renunță / Salvează apar și sus, și în bara de jos a formularului înregistrării (sus sunt la îndemână când tastatura acoperă bara de jos).
 - **Întrebări rămase deschise:**
   - cele două texte „Nume” suprapuse din raportul tău (de lămurit cu o captură);
-  - al doilea filtru comun al panoului (§5 din plan-r11.md).
+  - al doilea filtru comun al panoului (§5 din plan-r11.md);
+  - dacă se scoate și „Alege înregistrările de salvat…” din ⋮ → „Selecții salvate…” (pornește tot selecția, dar spune că urmează ⋮ → Salvează ca selecție; deocamdată rămâne).
 
 ## Stare
 
@@ -38,7 +39,7 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
-- **GitHub:** `main` = `1d8fee0` e trimis; după el urmează actualizarea acestui fișier și scoaterea lui „Selectează înregistrări…” din meniul listei.
+- **GitHub:** totul e trimis (`main` = `281593c`, plus acest fișier).
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (54 de pagini, 1307 verificări).
 - **`sw.js` CACHE:** `colectii-v66`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
