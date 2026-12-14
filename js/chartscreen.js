@@ -422,7 +422,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     { icon: 'x', label: 'Renunță', run: () => go(ctx.back) },
     { icon: 'check', label: 'Salvează', run: save },
   ]);
-  ctx.canLeave = async () => !dirty || confirmBox('Renunți la modificările graficului?', 'Renunță', true);
+  ctx.canLeave = async () => !dirty || confirmBox('Renunți la modificările graficului?', 'Renunță la modificări', true, 'Continuă editarea');
 
   const prev = h('div', { class: 'chart-prev' });
   const stepsEl = h('div', { class: 'chips chart-steps', role: 'tablist' });

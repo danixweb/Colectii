@@ -156,10 +156,11 @@ export function modal({ title, body, buttons = [], cls = '', onClose } = {}) {
 export const alertBox = (msg, title) =>
   modal({ title, body: h('p', { class: 'msg' }, msg), buttons: [{ label: 'OK', value: true, cls: 'primary' }] });
 
-export const confirmBox = (msg, okLabel = 'OK', danger = false) =>
+// cancelLabel: textul butonului care închide fără să facă nimic (altul decât okLabel, ca să nu fie două butoane la fel)
+export const confirmBox = (msg, okLabel = 'OK', danger = false, cancelLabel = 'Renunță') =>
   modal({
     body: h('p', { class: 'msg' }, msg),
-    buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: okLabel, value: true, cls: danger ? 'danger' : 'primary' }],
+    buttons: [{ label: cancelLabel, value: false, cls: 'ghost' }, { label: okLabel, value: true, cls: danger ? 'danger' : 'primary' }],
   }).then(v => !!v);
 
 export function promptBox(title, value = '', { placeholder = '', okLabel = 'OK' } = {}) {

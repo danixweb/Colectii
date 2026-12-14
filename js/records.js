@@ -1196,7 +1196,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   // Renunță: se iese fără salvare (cu confirmare, dacă s-a modificat ceva)
   const cancel = async () => {
     const dirty = isNew ? touched : JSON.stringify(collect().data) !== saved;
-    if (dirty && !(await confirmBox(isNew ? 'Renunți la înregistrarea nouă? Ce ai completat nu se salvează.' : 'Renunți la modificări? Înregistrarea rămâne cum era.', 'Renunță', true))) return;
+    if (dirty && !(await confirmBox(isNew ? 'Renunți la înregistrarea nouă? Ce ai completat nu se salvează.' : 'Renunți la modificări? Înregistrarea rămâne cum era.', isNew ? 'Renunță la înregistrare' : 'Renunță la modificări', true, 'Continuă editarea'))) return;
     skip = true;
     goBack(listHash);
   };

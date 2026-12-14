@@ -28,7 +28,7 @@
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub (`main` = `8a0b99d`, plus acest fișier). G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (54 de pagini, 1305 verificări).
-- **`sw.js` CACHE:** `colectii-v63`.
+- **`sw.js` CACHE:** `colectii-v64`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează

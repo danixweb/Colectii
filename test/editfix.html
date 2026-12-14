@@ -45,7 +45,8 @@ try {
   inp.value = 'Ana Maria'; inp.dispatchEvent(new Event('input', { bubbles: true }));
   [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === 'Renunță').click(); await wait(400);
   ok(/Renunți la modificări/.test(d.querySelector('.msg')?.textContent || ''), 'cu modificări: se cere confirmarea');
-  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Renunță' && b.classList.contains('danger')).click(); await wait(900);
+  ok([...d.querySelectorAll('.modal-btns button')].map(b => b.textContent).join() === 'Continuă editarea,Renunță la modificări', 'butoanele confirmării au texte diferite: ' + [...d.querySelectorAll('.modal-btns button')].map(b => b.textContent).join(' / '));
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Renunță la modificări' && b.classList.contains('danger')).click(); await wait(900);
   ok((await db.getInreg('r1')).data.f0 === 'Ana' && !/\/r\/r1$/.test(fr.contentWindow.location.hash), 'modificarea nu s-a salvat, s-a ieșit din formular');
   d = await go('#/t/T/r/r1', '.form');
   [...d.querySelectorAll('.formbar .fbtn')].find(b => b.textContent === 'Renunță').click(); await wait(700);
