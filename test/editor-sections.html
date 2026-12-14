@@ -172,6 +172,19 @@ try {
   await db.saveTabel({ ...T, defForm: sf.id, forms: [...T.forms, rp] });
   d = await go('#/t/T/form/R1', '.fe-page .fe-item');
   ok(bars().join() === 'reportHeader-,pageHeader-,detail,pageFooter-,reportFooter-', 'raportul: cele 5 secțiuni: ' + bars().join());
+  // marginea de jos a Detaliului, prinsă: mânerul colorat, secțiunea conturată, eticheta cu înălțimea în mm
+  const grip = d.querySelector('.fe-sec[data-sec="detail"]').parentNode.querySelector('.fe-grip');
+  const gr = grip.getBoundingClientRect(), gy = gr.top + gr.height / 2;
+  pe(grip, 'pointerdown', gr.left + 20, gy);
+  const tip0 = grip.querySelector('.fe-grip-tip')?.textContent || '';
+  ok(grip.classList.contains('on') && grip.parentNode.classList.contains('resizing') && /^Detaliu: [\d,]+ mm$/.test(tip0), 'marginea prinsă se vede: mânerul colorat, secțiunea conturată, „' + tip0 + '”');
+  pe(d, 'pointermove', gr.left + 20, gy + 60);
+  const tip1 = grip.querySelector('.fe-grip-tip')?.textContent || '';
+  ok(tip1 !== tip0 && parseFloat(tip1.split(': ')[1].replace(',', '.')) > parseFloat(tip0.split(': ')[1].replace(',', '.')), 'eticheta urmează înălțimea: ' + tip0 + ' → ' + tip1);
+  pe(d, 'pointermove', gr.left + 20, gy);
+  pe(d, 'pointerup', gr.left + 20, gy); await wait(200);
+  const g2 = d.querySelector('.fe-sec[data-sec="detail"]').parentNode.querySelector('.fe-grip');
+  ok(!g2.classList.contains('on') && !d.querySelector('.fe-grip-tip') && !d.querySelector('.fe-sband.resizing'), 'la ridicarea degetului, semnele dispar');
   btn(d.querySelector('.fe-band[data-sec="pageFooter"]'), 'Deschide secțiunea').click(); await wait(200);
   pe(area('pageFooter'), 'click', area('pageFooter').getBoundingClientRect().left + 3, area('pageFooter').getBoundingClientRect().top + 3); await wait(150);
   tool('Adaugă').click(); await wait(300);

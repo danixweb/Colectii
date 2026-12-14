@@ -441,9 +441,18 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       try { grip.setPointerCapture(e.pointerId); } catch { /* evenimente sintetice */ }
       const sy = e.clientY, o = bandRows(x), min = Math.max(step(), bottom(x.s.items));
       let rows = o;
-      const mv = ev => { rows = Math.max(min, snapV(o + (ev.clientY - sy) / g.rh)); area.style.height = rows * g.rh + 'px'; };
+      // marginea prinsă se vede: mânerul colorat, secțiunea conturată și eticheta cu înălțimea (mm la tipărire, rânduri pe ecran)
+      const band = grip.parentNode;
+      const tip = h('span', { class: 'fe-grip-tip', role: 'status' });
+      const hText = () => (isPrint ? `${String(+(rows * fm.rowH).toFixed(1)).replace('.', ',')} mm` : `${String(+rows.toFixed(2)).replace('.', ',')} ${rows === 1 ? 'rând' : 'rânduri'}`);
+      const showTip = () => { tip.textContent = `${secName(x)}: ${hText()}`; };
+      grip.classList.add('on'); band?.classList.add('resizing');
+      showTip(); grip.append(tip);
+      navigator.vibrate?.(15);
+      const mv = ev => { rows = Math.max(min, snapV(o + (ev.clientY - sy) / g.rh)); area.style.height = rows * g.rh + 'px'; showTip(); };
       const up = () => {
         document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        grip.classList.remove('on'); band?.classList.remove('resizing'); tip.remove();
         if (rows !== o) x.s.h = rows;
         changed();
       };
