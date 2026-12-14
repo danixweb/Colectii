@@ -369,7 +369,7 @@ try {
   ok(days[1].fill === D.THEMES.dark.grid && days[2].lvl === 1 && days.find(x => dC.cats[x.i].key === '2026-04-10').lvl === 4, 'fără valoare: gri; 200 din 900 → treapta 2, 900 → treapta 5');
   ok(D.calStep(0, 10) === -1 && D.calStep(1, 10) === 0 && D.calStep(10, 10) === 4 && D.calStep(5, 10) === 2, 'treptele culorii');
   ok(scC2.items.filter(x => x.role === 'month').map(x => x.t).join() === 'feb. 2026,mar.,apr.' && scC2.items.filter(x => x.role === 'cal-legend').length === 7, 'numele lunilor și legenda Mai puțin … Mai mult');
-  ok(D.calendarWidth(365) > 900 && D.CAL_STEPS.light.length === 5, 'un an e mai lat decât ecranul (se derulează)');
+  ok(D.calendarWidth(365) > 900 && D.CAL_STEPS.light.length === 5, 'un an e mai lat decât ecranul (derulare laterală)');
   ok(/Alege un câmp dată/.test(C.chartData(t, recs, { ...cz, cat: { fid: 'c', by: 'value' } }).note), 'pe un câmp text: mesaj');
   const cvC = document.createElement('canvas'); let cErr = null;
   try { D.drawCanvas(scG, cvC, 2); D.drawCanvas(scC2, cvC, 2); } catch (e) { cErr = e; }

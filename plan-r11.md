@@ -224,18 +224,21 @@ Fazele G2–G4 nu depind una de alta (doar G3 depinde de G1). Ordinea lor se poa
 
 ### Faza G6 – Grafice din mai multe tabele
 
-- [ ] G6.1 **Câmpurile înregistrării principale** în graficul unui subtabel. Exemplu: graficul pe Linii (subtabelul facturii), grupat după „Client” sau „Data” din Facturi.
-  - în expert, câmpurile apar într-o grupă separată: „Din Facturi: Client, Data…”;
-  - în model, câmpul are forma `{ fid, via: 'parent' }`. Înaintea grupării, fiecare rând primește valorile înregistrării lui principale (căutare după `pid`, o singură dată pe grafic).
-- [ ] G6.2 **Câmpurile din tabelul legat prin „valori din alt tabel”.** Exemplu: graficul pe Cheltuieli, grupat după „Tip” din tabelul Furnizori, prin câmpul Furnizor.
-  - în model, câmpul are forma `{ fid, via: 'lookup', lf }` (`lf` = câmpul cu valori din alt tabel);
-  - legătura se face după valoarea scrisă, la fel ca lista valorilor. Valorile care nu se găsesc intră în „(fără valoare)”.
-- [ ] G6.3 **Măsuri din subtabel** pe tabelul principal (ex. „Suma liniilor” pe fiecare client): aceeași cale ca G6.1, pornită din subtabel. Expertul o oferă ca „Graficul pe Linii, grupat după câmpuri din Facturi”, nu ca o măsură nouă. Pentru cazurile simple rămân câmpurile Formulă cu SUM pe subtabel, care există deja.
-- [ ] G6.4 Detalierea (atingerea unei bare) deschide înregistrările tabelului graficului. Dacă un tabel legat a fost șters sau redenumit, graficul arată o notă, nu o eroare. Rapoartele (R10) primesc aceleași câmpuri pentru graficele din ele.
-- [ ] **Teste:** `test/charts-multi.html`:
-  - Linii grupate după Client din Facturi (sumele corecte, rândurile fără înregistrare principală);
-  - Cheltuieli grupate după Tip din Furnizori (valoarea negăsită, valoarea schimbată în Furnizori);
-  - aceleași valori în ecranul Grafice și într-un raport.
+- [x] G6.1 **Câmpurile înregistrării principale** în graficul unui subtabel. Exemplu: graficul pe Linii (subtabelul facturii), grupat după „Client” sau „Data” din Facturi.
+  - în expert, câmpurile apar într-o grupă separată: „Din Facturi (înregistrarea principală): Client, Data…”;
+  - în model, câmpul are id-ul `^idCâmp` (în loc de `{ fid, via: 'parent' }`: aceeași informație, dar trece neschimbată prin gruparea, sortarea și măsurile existente). Înaintea grupării, fiecare rând își găsește înregistrarea principală după `pid` (un index, o singură dată pe încărcare).
+- [x] G6.2 **Câmpurile din tabelul legat prin „valori din alt tabel”.** Exemplu: graficul pe Cheltuieli, grupat după „Tip” din tabelul Furnizori, prin câmpul Furnizor.
+  - în model, câmpul are id-ul `idCâmp>idCâmpSursă`, la fel ca valorile asociate (`related.js`), în loc de `{ fid, via: 'lookup', lf }`;
+  - legătura se face după valoarea scrisă (fără majuscule și diacritice), la fel ca lista valorilor. Valorile care nu se găsesc intră în „(fără valoare)”.
+- [x] G6.3 **Măsuri din subtabel** pe tabelul principal: în ecranul Grafice al principalului, meniul ⋮ are „Grafic pe Linii…”. Comanda deschide expertul subtabelului cu categoria = un câmp al principalului și Suma liniilor. Graficele subtabelelor apar în lista principalului, sub „Din Linii (subtabel)”.
+- [x] G6.4 Detalierea deschide lista tabelului graficului (ex. Liniile din bară). Un tabel legat șters sau o legătură schimbată → graficul se arată fără acel câmp, cu o notă (fără eroare). Rapoartele, formularele, editorul și panourile încarcă aceleași câmpuri.
+- [x] **Teste:** `test/charts-multi.html` (21).
+
+  > **Cum s-a făcut (14.12.2026):**
+  > - Modulul nou `js/chartfields.js` face câmpurile virtuale (cu `relGet`, citite de `getVal` ca oricare altele) și le ține în memorie pe tabel. `loadExt(t, ids)` le încarcă înainte de calcul, cu datele de acum. `chartData` le găsește singur.
+  > - Graficele încarcă doar câmpurile pe care le folosesc (`chartExtIds`); expertul le încarcă pe toate, ca să le poată arăta.
+  > - În expert, câmpurile din alte tabele apar la Categorie, Serii, Perioadă, data hărții calendar și axa X / culoarea dispersiei. La valori (sumă, medie) nu apar: suma unui câmp al facturii pe fiecare linie s-ar aduna de mai multe ori.
+  > - Nu e nevoie de remapare la deschiderea unui fișier: id-urile câmpurilor se păstrează, se schimbă doar cele de tabel.
 
 ### Faza G7 – Calculul în fundal (doar dacă G0 sau G5 arată că e nevoie)
 

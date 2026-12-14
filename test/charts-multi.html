@@ -1,0 +1,141 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test grafice din mai multe tabele</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test R11 G6: graficul unui subtabel grupat după câmpurile înregistrării principale (Linii pe Client / lună din
+// Facturi, rândurile fără principal), graficul grupat după un câmp al tabelului legat prin „valori din alt tabel”
+// (Cheltuieli pe Tip din Furnizori: valoarea negăsită, valoarea schimbată în Furnizori), tabelul legat șters (notă,
+// nu eroare), aceleași valori în ecranul Grafice, într-un raport și pe un panou; expertul (grupele „Din …”),
+// „Grafic pe Linii…” din tabelul principal, graficele subtabelului în lista principalului, detalierea.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 80) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+const J = x => JSON.stringify(x);
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.clear(); localStorage.setItem('colectii.imgMigrated', '1');
+  const db = await import('../js/db.js');
+  const Fm = await import('../js/fields.js');
+  const C = await import('../js/charts.js');
+  const X = await import('../js/chartfields.js');
+  const F = o => Fm.normField(o);
+  await db.saveColectie({ id: 'C', name: 'Firma', created: 1 });
+  // Facturi (principal) cu subtabelul Linii
+  await db.saveTabel(Fm.normTable({ id: 'F', colectieId: 'C', name: 'Facturi', order: 0, fields: [
+    F({ id: 'cl', name: 'Client', type: 'text' }), F({ id: 'fd', name: 'Data', type: 'date' }),
+    F({ id: 'ln', name: 'Linii', type: 'subtable', sub: { tid: 'L' } }),
+  ] }));
+  await db.saveTabel(Fm.normTable({ id: 'L', colectieId: 'C', name: 'Linii', parentTid: 'F', order: 0, fields: [
+    F({ id: 'p', name: 'Produs', type: 'text' }), F({ id: 'su', name: 'Suma', type: 'currency' }),
+  ] }));
+  // Furnizori (sursa valorilor) și Cheltuieli (câmpul Furnizor cu valori din Furnizori › Nume)
+  await db.saveTabel(Fm.normTable({ id: 'FU', colectieId: 'C', name: 'Furnizori', order: 1, fields: [
+    F({ id: 'n', name: 'Nume', type: 'text' }), F({ id: 'tp', name: 'Tip', type: 'text' }),
+  ] }));
+  await db.saveTabel(Fm.normTable({ id: 'CH', colectieId: 'C', name: 'Cheltuieli', order: 2, fields: [
+    F({ id: 'fu', name: 'Furnizor', type: 'text', lookup: { on: true, tid: 'FU', fid: 'n' } }), F({ id: 'v', name: 'Valoare', type: 'currency' }),
+  ] }));
+  const R = (id, tabelId, data, pid) => ({ id, tabelId, created: 1, updated: 1, seq: +id.replace(/\D/g, '') || 0, data, ...(pid ? { pid } : {}) });
+  await db.saveInregMany([
+    R('f1', 'F', { cl: 'Ana', fd: '2026-01-05' }), R('f2', 'F', { cl: 'Bogdan', fd: '2026-02-10' }), R('f3', 'F', { cl: 'Ana', fd: '2026-02-12' }),
+    R('l1', 'L', { p: 'Pix', su: 100 }, 'f1'), R('l2', 'L', { p: 'Caiet', su: 50 }, 'f1'), R('l3', 'L', { p: 'Pix', su: 70 }, 'f2'),
+    R('l4', 'L', { p: 'Hârtie', su: 30 }, 'f3'), R('l5', 'L', { p: 'Rătăcit', su: 9 }, 'fX'),
+    R('u1', 'FU', { n: 'Enel', tp: 'Utilități' }), R('u2', 'FU', { n: 'Mega', tp: 'Mâncare' }), R('u3', 'FU', { n: 'Orange', tp: 'Utilități' }),
+    R('c1', 'CH', { fu: 'Enel', v: 200 }), R('c2', 'CH', { fu: 'mega', v: 50 }), R('c3', 'CH', { fu: 'Orange', v: 40 }),
+    R('c4', 'CH', { fu: 'Necunoscut', v: 10 }), R('c5', 'CH', { v: 5 }),
+  ]);
+  const L = await db.getTabel('L'), CH = await db.getTabel('CH');
+  const recsL = await db.listInreg('L'), recsCH = await db.listInreg('CH');
+  const pairs = d => d.cats.map((k, i) => `${k.label}=${d.series[0].values[i]}`).join(' ');
+
+  // ---- G6.1: Linii pe Client din Facturi
+  await X.loadExt(L);
+  const gl = X.extGroups(L);
+  ok(gl.length === 1 && gl[0].label.startsWith('Din Facturi') && gl[0].fields.map(f => f.shortName).join() === 'Client,Data', 'expertul pe Linii: grupa „Din Facturi” cu Client și Data (fără câmpul Subtabel): ' + gl.map(g => g.label + ': ' + g.fields.map(f => f.name).join('/')).join('; '));
+  const byClient = C.normChart({ id: 'GL', name: 'Suma pe client', type: 'column', cat: { fid: '^cl', by: 'value' }, values: [{ fn: 'sum', fid: 'su' }] });
+  let d = C.chartData(L, recsL, byClient);
+  ok(pairs(d) === 'Ana=180 Bogdan=70 (fără valoare)=9', 'Linii pe Client: sumele corecte, rândul fără înregistrare principală în „(fără valoare)”: ' + pairs(d));
+  ok(d.subtitle.includes('Facturi › Client'), 'subtitlul numește câmpul cu tabelul lui: ' + d.subtitle);
+  ok(J(d.series[0].ids[0].slice().sort()) === J(['l1', 'l2', 'l4']), 'detalierea: bara Ana are rândurile Liniilor (l1, l2, l4)');
+  const byMonth = C.normChart({ type: 'line', cat: { fid: '^fd', by: 'month' }, values: [{ fn: 'sum', fid: 'su' }] });
+  d = C.chartData(L, recsL, byMonth);
+  ok(pairs(d) === 'ian. 2026=150 feb. 2026=100', 'Linii pe luna facturii (linie, fără „(fără valoare)”): ' + pairs(d));
+  d = C.chartData(L, recsL, { ...byClient, split: { fid: '^fd', by: 'month' }, stack: 'stacked' });
+  ok(d.series.map(s => s.label).join() === 'ian. 2026,feb. 2026,(fără valoare)' && J(d.series.map(s => s.values)) === J([[150, null, null], [30, 70, null], [null, null, 9]]), 'serii după luna facturii (ambele câmpuri din Facturi): ' + d.series.map(s => s.label + ' ' + J(s.values)).join('; '));
+  const draft = (await import('../js/chartscreen.js')).subChartDraft(await db.getTabel('F'), L);
+  ok(draft.cat?.fid === '^cl' && draft.values[0].fid === 'su' && draft.values[0].fn === 'sum', '„Grafic pe Linii, grupat după câmpuri din Facturi”: categoria Client din Facturi, Suma liniilor: ' + J({ cat: draft.cat, v: draft.values[0], name: draft.name }));
+
+  // ---- G6.2: Cheltuieli pe Tip din Furnizori (prin Furnizor)
+  await X.loadExt(CH);
+  const gc = X.extGroups(CH);
+  ok(gc.length === 1 && gc[0].label === 'Din Furnizori, prin Furnizor' && gc[0].fields.map(f => f.shortName).join() === 'Tip', 'expertul pe Cheltuieli: grupa „Din Furnizori, prin Furnizor” cu Tip: ' + gc.map(g => g.label).join('; '));
+  const byTip = C.normChart({ id: 'GC', name: 'Pe tip', type: 'column', cat: { fid: 'fu>tp', by: 'value' }, values: [{ fn: 'sum', fid: 'v' }] });
+  d = C.chartData(CH, recsCH, byTip);
+  ok(pairs(d) === 'Mâncare=50 Utilități=240 (fără valoare)=15', 'Cheltuieli pe Tip din Furnizori: „mega” se găsește fără majuscule, „Necunoscut” și rândul gol intră în „(fără valoare)”: ' + pairs(d));
+  // valoarea schimbată în Furnizori: după o nouă încărcare, graficul o urmează
+  const u3 = await db.getInreg('u3'); u3.data.tp = 'Telefon'; await db.saveInreg(u3);
+  await X.loadExt(CH, X.chartExtIds({ charts: [byTip] }));
+  d = C.chartData(CH, recsCH, byTip);
+  ok(pairs(d) === 'Mâncare=50 Telefon=40 Utilități=200 (fără valoare)=15', 'Tipul schimbat în Furnizori (Orange → Telefon) se vede în grafic: ' + pairs(d));
+  ok(J(X.chartExtIds({ charts: [byTip, byClient, { values: [{ fn: 'sum', fid: 'v' }] }] }).sort()) === J(['^cl', 'fu>tp']), 'chartExtIds: doar câmpurile din alte tabele folosite de grafice');
+
+  // ---- aceleași valori într-un raport, pe un panou și în ecranul Grafice
+  L.charts = [byClient]; await db.saveTabel(L);
+  CH.charts = [byTip]; await db.saveTabel(CH);
+  const RP = await import('../js/report.js'), RB = await import('../js/reportbuild.js'), FV = await import('../js/formview.js');
+  const fm = RB.buildReport(L, { name: 'Linii', fids: ['p', 'su'], groups: [], totals: [], layout: 'tabular' });
+  fm.sections.reportHeader.items.push(FV.newItem('chart', { chartId: 'GL', x: 0, y: 4, w: 24, h: 12, showLabel: false }));
+  const trace = [];
+  await RP.renderReport(L, RP.normReport(structuredClone(fm)), [recsL], { trace, title: 'T' });
+  const rc = trace.find(x => x.kind === 'chart');
+  ok(rc && rc.cats.join() === 'Ana,Bogdan,(fără valoare)' && J(rc.values) === J([[180, 70, 9]]), 'raportul pe Linii: graficul din Antet are aceleași valori: ' + J(rc && [rc.cats, rc.values]));
+  const DB = await import('../js/dashboard.js');
+  const dash = DB.normDash({ id: 'P', name: 'Panou', tiles: [{ tid: 'L', chartId: 'GL' }, { tid: 'CH', chartId: 'GC' }], filter: { period: 'all' } });
+  const ents = await DB.loadTables(['L', 'CH']);
+  const t1 = DB.tileData(dash, ents.get('L'), dash.tiles[0]), t2 = DB.tileData(dash, ents.get('CH'), dash.tiles[1]);
+  ok(pairs(t1.d) === 'Ana=180 Bogdan=70 (fără valoare)=9' && pairs(t2.d) === 'Mâncare=50 Telefon=40 Utilități=200 (fără valoare)=15', 'panoul de bord: aceleași valori pe ambele plăci');
+
+  // ---- tabelul legat șters: o notă, nu o eroare
+  await db.deleteTabel('FU');
+  await X.loadExt(CH, X.chartExtIds(CH));
+  d = C.chartData(CH, recsCH, byTip);
+  ok(d.note.includes('nu mai există') && pairs(d) === 'Total=305', 'Furnizori șters: graficul arată totalul, cu nota „' + d.note + '”');
+  d = C.chartData(CH, recsCH, { ...byTip, cat: null, values: [{ fn: 'sum', fid: 'fu>tp' }] });
+  ok(d.note.includes('nu mai există') && d.series[0].values[0] === 5, 'valoarea pe un câmp pierdut devine numărul înregistrărilor');
+
+  // ---- în aplicație: ecranul Grafice al Facturilor, „Grafic pe Linii…”, expertul cu grupa „Din Facturi”, detalierea
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;top:0;left:0;width:420px;height:800px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/F/grafice';
+  await until(() => fr.contentDocument?.querySelector('.chart-card'));
+  const doc = fr.contentDocument, win = fr.contentWindow;
+  const btn = label => [...doc.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === label);
+  const item = start => [...doc.querySelectorAll('.sheet-item')].find(b => b.textContent.startsWith(start));
+  ok(doc.querySelector('.chart-sec')?.textContent === 'Din Linii (subtabel)' && doc.querySelector('.chart-card .ttl')?.textContent === 'Suma pe client', 'Grafice la Facturi: graficul subtabelului, sub „Din Linii (subtabel)”');
+  btn('Meniu').click(); await wait(300);
+  ok(!!item('Grafic pe Linii'), 'meniul: „Grafic pe Linii…”');
+  item('Grafic pe Linii').click();
+  await until(() => win.location.hash === '#/t/L/grafic/new/edit' && doc.querySelector('.chart-prev svg'));
+  const chip = txt => [...doc.querySelectorAll('.chart-steps .chip')].find(b => b.textContent.includes(txt));
+  chip('Categorie').click(); await wait(200);
+  const sel = doc.querySelector('.chart-panel select');
+  const og = sel && [...sel.querySelectorAll('optgroup')].map(g => g.label + ': ' + [...g.children].map(o => o.textContent).join('/'));
+  ok(sel?.value === '^cl' && og?.length === 1 && og[0].startsWith('Din Facturi') && og[0].endsWith('Client/Data'), 'expertul: categoria Client din grupa „Din Facturi”: ' + J(og));
+  ok(doc.querySelectorAll('.chart-prev svg [data-role="bar"]').length === 3, 'previzualizarea: 3 bare (Ana, Bogdan, fără valoare)');
+  [...doc.querySelectorAll('.chart-nav .btn')].find(b => b.textContent.includes('Salvează')).click();
+  await until(() => /#\/t\/L\/grafic\/[^/]+$/.test(win.location.hash) && doc.querySelector('.chart-box svg [data-role="bar"]'));
+  await wait(300);
+  const bar = doc.querySelector('.chart-box svg [data-role="bar"]');
+  const r = bar.getBoundingClientRect();
+  doc.querySelector('.chart-box').dispatchEvent(new win.MouseEvent('click', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  await until(() => doc.querySelector('.chart-tip button'));
+  const see = doc.querySelector('.chart-tip button');
+  ok(see?.textContent.includes('(3)'), 'atingerea barei Ana: „Vezi înregistrările (3)”');
+  see.click();
+  await until(() => win.location.hash === '#/t/L' && doc.querySelectorAll('.card.rec').length === 3);
+  ok(win.location.hash === '#/t/L' && doc.querySelectorAll('.card.rec').length === 3, 'detalierea deschide lista Liniilor, doar cu cele 3 rânduri');
+} catch (e) {
+  ok(false, 'excepție: ' + (e.stack || e));
+}
+document.getElementById('out').textContent = out.join('\n');
+</script>

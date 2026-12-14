@@ -13,6 +13,7 @@ import { state, viewState } from './state.js';
 import { notFound } from './design.js';
 import { computeRows } from './records.js';
 import { loadSubs } from './subtable.js';
+import { loadExt, chartExtIds } from './chartfields.js';
 import * as C from './charts.js';
 import * as D from './chartdraw.js';
 import { deliverFile } from './export.js';
@@ -35,6 +36,7 @@ export async function loadTables(tids) {
     if (!t) continue;
     const recs = await db.listInreg(tid);
     await loadSubs(t);
+    await loadExt(t, chartExtIds(t));
     out.set(tid, { t, recs });
   }
   return out;

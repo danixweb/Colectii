@@ -27,6 +27,7 @@ import { uid, fmtNum } from './format.js';
 import { ftype, getVal, show } from './fields.js';
 import { aggregate, topN, FN_LABELS, BY_LABELS } from './aggregate.js';
 import { selectionRows } from './selections.js';
+import { fieldFinder, isExtId } from './chartfields.js';
 
 export const CHART_TYPES = ['column', 'bar', 'line', 'area', 'combo', 'scatter', 'histogram', 'pareto', 'waterfall', 'pie', 'donut', 'kpi', 'gauge', 'calendar'];
 export const TYPE_LABELS = { column: 'Coloane', bar: 'Bare', line: 'Linie', area: 'Arie', combo: 'Combinat', scatter: 'Dispersie', histogram: 'Histogramă', pareto: 'Pareto', waterfall: 'Cascadă', pie: 'Plăcintă', donut: 'Inel', kpi: 'Cifră-cheie', gauge: 'Indicator', calendar: 'Hartă calendar' };
@@ -298,14 +299,42 @@ function scatterData(t, rows, c, base, findField) {
   return out;
 }
 
+// Câmpurile din alte tabele ale graficului care nu se mai găsesc -> textul notei (sau '').
+function extLost(c, findField) {
+  const ids = [c.cat?.fid, c.split?.fid, c.size, c.target?.kind === 'field' ? c.target.fid : '', ...c.values.flatMap(v => [v.fid, v.minus?.fid])];
+  const n = ids.filter(id => isExtId(id) && !findField(id)).length;
+  return n ? (n === 1 ? 'Un câmp din alt tabel nu mai există' : `${n} câmpuri din alte tabele nu mai există`) + ' (tabelul legat a fost șters sau legătura s-a schimbat); graficul se arată fără ' + (n === 1 ? 'el' : 'ele') + '.' : '';
+}
+// Graficul fără câmpurile pierdute: categoria / seriile devin „niciuna”, valorile pe un câmp pierdut devin numărul înregistrărilor.
+function dropLost(c, findField) {
+  const lost = id => isExtId(id) && !findField(id);
+  return normChart({
+    ...c,
+    cat: lost(c.cat?.fid) ? null : c.cat, split: lost(c.split?.fid) ? null : c.split, size: lost(c.size) ? '' : c.size,
+    target: c.target?.kind === 'field' && lost(c.target.fid) ? { ...c.target, fid: '' } : c.target,
+    values: c.values.map(v => {
+      const w = lost(v.fid) ? { ...v, fn: 'count', fid: '', name: v.name } : { ...v };
+      if (lost(w.minus?.fid)) delete w.minus;
+      return w;
+    }),
+  });
+}
+
 // Datele gata de desenat:
 // { type, stack, title, subtitle, cats: [{ key, label, other?, empty? }],
 //   series: [{ key, label, values, ids (id-urile înregistrărilor pe categorie), other?, as?, axis? }],
 //   unit, fmt, unit2?, fmt2? (a doua axă), trends?: [{ s, label, values }], trendNote?,
 //   axis, labels, legend, upGood, kpi?, note, n (înregistrări) }
-export function chartData(t, rows, c, { findField = id => t.fields.find(x => x.id === id) } = {}) {
+export function chartData(t, rows, c, { findField = fieldFinder(t) } = {}) {
   c = normChart(c);
   rows = rows || [];
+  // un câmp din alt tabel (R11 G6) care nu se mai găsește: tabelul legat șters, câmpul șters sau fără legătură
+  const lost = extLost(c, findField);
+  if (lost) {
+    const d = chartData(t, rows, dropLost(c, findField), { findField });
+    d.note = [d.note, lost].filter(Boolean).join(' · ');
+    return d;
+  }
   const unit = unitOf(c, findField);
   const base = {
     type: c.type, stack: ['line', 'combo', 'scatter', 'histogram', 'pareto', 'waterfall'].includes(c.type) ? 'none' : c.stack, title: c.style.title || c.name,

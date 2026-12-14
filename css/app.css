@@ -748,6 +748,7 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 }
 .chart-card { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 6px 10px 12px; }
 .chart-card-h { display: flex; align-items: center; gap: 8px; }
+.chart-sec { margin: 18px 4px 6px; font-size: 14px; color: var(--muted); font-weight: 600; }
 .chart-thumb { border-radius: 10px; overflow: hidden; }
 .chart-thumb svg { display: block; width: 100%; height: auto; pointer-events: none; }
 .chart-prev { position: sticky; top: var(--top); z-index: 5; background: var(--bg); padding: 4px 0 6px; }

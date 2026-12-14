@@ -20,6 +20,7 @@ import { computeView as view, tabField } from './rows.js';
 import { imageRefs, urlOf, persistImages, cleanupImages } from './media.js';
 import { encryptPending, rowsForExport } from './crypto.js';
 import { loadSubs, subFields, subform, linkValues, syncLinks, recHash } from './subtable.js';
+import { loadExt, chartExtIds } from './chartfields.js';
 import { chosenForm, chooseForm, layoutForm, screenForms, normForm, recordGrid, sectionEl, staticItem, fillCalcs, fieldDisplay } from './formview.js';
 import { linkedSubform, relinkChildren, orphanNote, subName } from './subformview.js';
 import { evalExpr } from './expr.js';
@@ -864,6 +865,7 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
   const listHash = from?.back || (mrec ? recHash(mt, mrec) : '#/t/' + tid); // Înapoi: formularul master-ului sau lista
   if (!t.fields.length) { replace(listHash); return; }
   await loadSubs(t, cache);
+  await loadExt(t, chartExtIds(t)); // graficele din formular: câmpurile din alte tabele (R11 G6)
   const allRecs = cache.records;
   // într-un subtabel: navigarea, valorile unice și „valoarea precedentă” țin de înregistrările aceluiași master
   const recs = pid ? allRecs.filter(r => r.pid === pid) : allRecs;

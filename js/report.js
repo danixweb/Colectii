@@ -13,6 +13,7 @@ import { FONT, pdfImage, loadImg } from './pdf.js';
 import { show, getVal, isEmpty, computeTotals, childRows, subTable, normTable, compareVals, ftype, lookupTexts } from './fields.js';
 import { imageRefs, urlOf } from './media.js';
 import { subCols, loadSubs } from './subtable.js';
+import { loadExt, chartExtIds } from './chartfields.js';
 import { effectiveItems, emptyStyle, normForm } from './formview.js';
 import { isReport } from './sections.js';
 import { aggregate } from './aggregate.js';
@@ -176,6 +177,7 @@ async function prepSubs(fm, mt, map = new Map(), depth = 1) {
     const linker = makeLinker(mt, ct, rows, it.links);
     if (linker.broken) { map.set(it, { error: 'Legătura subraportului nu mai e bună: un câmp legat a fost șters' }); continue; }
     if (ct.fields.some(f => f.type === 'subtable')) await loadSubs(ct);
+    await loadExt(ct, chartExtIds(ct));
     let cfm = null, cols;
     if (r.fm && isReport(r.fm)) cfm = normReport(structuredClone(r.fm));
     else if (r.fm) cols = normForm(r.fm).items.filter(x => x.kind === 'field').map(x => ct.fields.find(f => f.id === x.fid)).filter(f => f && !['photo', 'signature', 'password', 'subtable'].includes(f.type));
@@ -221,6 +223,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
   const now = opts.now || new Date();
   const title = opts.title || t.name;
   if (t.fields.some(f => f.type === 'subtable')) await loadSubs(t);
+  await loadExt(t, chartExtIds(t)); // graficele: câmpurile din alte tabele (R11 G6)
   const subs = await prepSubs(fm, t);
   const imgCache = new Map();
   const imgOf = key => { if (!imgCache.has(key)) imgCache.set(key, (key.startsWith('data:') ? Promise.resolve(key) : urlOf(key, true)).then(loadImg)); return imgCache.get(key); };

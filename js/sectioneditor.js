@@ -14,6 +14,7 @@ import { LAYOUTS, newItem, normForm, generate, effectiveItems, bottom, styleCell
 import { PAGES, pageGeom, normPrint, printH } from './sheetpdf.js';
 import { SOURCE_KINDS, paramKind } from './report.js';
 import { loadSubs } from './subtable.js';
+import { loadExt, chartExtIds } from './chartfields.js';
 import { migrateForm, isReport, sectionList, PAGE_HF } from './sections.js';
 import { checkExpr, exprText, evalExpr } from './expr.js';
 import { groupSortPanel } from './groupsort.js';
@@ -56,6 +57,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
   const isPrint = isReport(orig);
   const fm = isPrint ? normPrint(structuredClone(orig)) : normForm(structuredClone(orig));
   await loadSubs(t, cache); // previzualizarea: subtabelele
+  await loadExt(t, chartExtIds(t)); // graficele: câmpurile din alte tabele (R11 G6)
   fm.items = effectiveItems(fm, t); // câmpurile adăugate între timp apar la finalul Detaliului
   fm.sections.detail.items = fm.items;
   const start = JSON.stringify(fm);
