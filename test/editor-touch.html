@@ -96,7 +96,7 @@ try {
   const note = d.querySelector('.fe-secprops .fe-note');
   ok(note && /O fișă pe înregistrare/.test(note.textContent) && /Tot tabelul/.test(note.textContent), 'Detaliul: avertismentul despre „O fișă pe înregistrare”');
   [...note.querySelectorAll('button')].find(b => b.textContent === 'Schimbă sursa…').click(); await wait(500);
-  ok([...d.querySelectorAll('.modal-title')].some(x => x.textContent === 'Raportul') && d.querySelector('select[aria-label="Sursa"]'), '„Schimbă sursa…” deschide alegerea sursei');
+  ok([...d.querySelectorAll('.modal-title')].some(x => x.firstChild?.textContent === 'Raportul' && x.querySelector('.help-btn')) && d.querySelector('select[aria-label="Sursa"]'), '„Schimbă sursa…” deschide alegerea sursei');
   d.querySelector('select[aria-label="Sursa"]').value = 'table';
   d.querySelector('select[aria-label="Sursa"]').dispatchEvent(new w.Event('change'));
   [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Aplică').click(); await wait(400);

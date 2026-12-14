@@ -7,7 +7,7 @@
 // c.dashPin = id-ul panoului fixat (apare pe cardul colecției).
 // Atingerea unei plăci deschide graficul pe tot ecranul, cu filtrul panoului (state.dashFilter).
 import * as db from './db.js';
-import { h, icon, toast, confirmBox, promptBox, sheet, choose, fab, emptyState, modal, fieldRow, listItem } from './ui.js';
+import { h, icon, toast, confirmBox, promptBox, sheet, choose, fab, emptyState, modal, fieldRow, listItem, helpPair } from './ui.js';
 import { go, replace, render as rerender } from './nav.js';
 import { state, viewState } from './state.js';
 import { notFound } from './design.js';
@@ -219,10 +219,12 @@ export async function screenPanou(ctx, el, cid, did) {
     grid.replaceChildren(...tiles);
     // desenul, după ce plăcile au lățimea lor
     requestAnimationFrame(() => paint(list));
+    // în modul Modifică: cum se așază plăcile, sub „?” lângă „Adaugă un grafic”
+    const hp = editing ? helpPair('Săgețile schimbă ordinea; ½ / 1 face placa pe jumătate sau pe toată lățimea (pe telefon, două cifre-cheie sau indicatoare „jumătate” stau alăturate).') : null;
     foot.replaceChildren(
-      editing || !list.length ? h('button', { type: 'button', class: 'btn', onclick: addChart }, icon('plus'), 'Adaugă un grafic') : null,
-      !list.length && !editing ? h('p', { class: 'hint' }, 'Panoul e gol. Adaugă graficele tabelelor colecției sau creează unul nou.') : null,
-      editing ? h('p', { class: 'hint' }, 'Săgețile schimbă ordinea; ½ / 1 face placa pe jumătate sau pe toată lățimea (pe telefon, două cifre-cheie sau indicatoare „jumătate” stau alăturate).') : null);
+      editing || !list.length ? h('div', { class: 'has-help' }, h('button', { type: 'button', class: 'btn', onclick: addChart }, icon('plus'), 'Adaugă un grafic'), hp?.btn) : null,
+      hp?.box,
+      !list.length && !editing ? h('p', { class: 'hint' }, 'Panoul e gol. Adaugă graficele tabelelor colecției sau creează unul nou.') : null);
   }
   function paint(list) {
     for (const it of list) {
@@ -296,7 +298,8 @@ export async function screenPanou(ctx, el, cid, did) {
     });
     const ok = await modal({
       title: 'Câmpul dată al fiecărui tabel',
-      body: h('div', { class: 'stack' }, h('p', { class: 'hint' }, 'Perioada panoului (ex. luna aceasta) se aplică fiecărui tabel după câmpul ales aici.'), ...rows),
+      help: 'Perioada panoului (ex. luna aceasta) se aplică fiecărui tabel după câmpul ales aici.',
+      body: h('div', { class: 'stack' }, ...rows),
       buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Salvează', value: true, cls: 'primary' }],
     });
     if (!ok) return;

@@ -80,11 +80,11 @@ export async function labelsDialog(labels0) {
         [['rows', 'Pe rânduri (de la stânga la dreapta)'], ['cols', 'Pe coloane (de sus în jos)']].map(([k, t]) => h('option', { value: k, selected: k === l.order }, t)))),
       numIn('copies', 'Copii pentru fiecare înregistrare'),
       msg,
-      h('p', { class: 'muted small' }, 'Tipărește PDF-ul la „mărime reală” (100%, fără „potrivire în pagină”). La deschidere poți alege eticheta de la care începe (coli folosite parțial) și o pagină de probă cu contururile etichetelor.'));
+    );
     check();
   };
   draw();
-  const ok = await modal({ title: 'Etichetele', body: box, buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }] });
+  const ok = await modal({ title: 'Etichetele', help: 'Tipărește PDF-ul la „mărime reală” (100%, fără „potrivire în pagină”). La deschidere poți alege eticheta de la care începe (coli folosite parțial) și o pagină de probă cu contururile etichetelor.', body: box, buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }] });
   if (!ok) return null;
   const out = { preset: l.preset, pad: num(l.pad, 2), order: l.order, copies: Math.max(1, Math.round(num(l.copies, 1))) };
   if (l.preset === 'custom') for (const k of KEYS) out[k] = num(l[k], LABEL_PRESETS['3x7'][k]);

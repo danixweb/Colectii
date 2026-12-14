@@ -118,6 +118,13 @@ option { color: var(--text); background: var(--surface2); }
 .err-msg { color: var(--danger); font-size: 14px; }
 .err-msg:empty { display: none; }
 .hint { color: var(--muted); font-size: 13px; }
+/* indicațiile restrânse: „?” lângă titlu, textul dedesubt la atingere */
+.help-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 6px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--muted); font: 600 13px/1 inherit; text-transform: none; letter-spacing: 0; vertical-align: middle; cursor: pointer; }
+.help-btn.on, .help-btn:hover { color: var(--accent); border-color: var(--accent); }
+.has-help { display: flex; align-items: center; }
+.help-box { margin: 4px 0 8px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--surface2, rgba(127,127,127,.08)); border-radius: 6px; color: var(--muted); font-size: 13px; }
+.help-box p, .help-pop p { margin: 0 0 6px; }
+.help-box p:last-child, .help-pop p:last-child { margin-bottom: 0; }
 .frow.ro .static { opacity: .9; }
 
 .ctl { display: flex; align-items: center; gap: 6px; }
@@ -159,6 +166,8 @@ option { color: var(--text); background: var(--surface2); }
 .sec-h .i { flex: none; width: 18px; height: 18px; color: var(--accent); transition: transform .15s; transform: rotate(180deg); }
 .sec.closed .sec-h .i { transform: none; }
 .sec-b { margin-top: 6px; }
+.sec-hrow { display: flex; align-items: center; gap: 2px; }
+.sec-hrow .sec-h { flex: 1; min-width: 0; }
 .sec.closed .sec-b { display: none; }
 .sec.closed { padding-top: 8px; padding-bottom: 8px; }
 .sec-tools { display: flex; justify-content: flex-end; gap: 8px; }
@@ -534,6 +543,7 @@ a.maplink { color: var(--accent, #6fa8ff); text-decoration: none; }
 /* lista formularelor (Design) */
 .forms { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
 .formsh { margin: 0; font-size: 16px; color: var(--accent); }
+.forms > .help-box { margin-left: 4px; margin-right: 4px; }
 .fitem .fic { display: grid; place-items: center; color: var(--muted); padding: 0 4px; }
 .badge.small, .ttl .badge { margin-left: 8px; font-size: 11px; vertical-align: middle; }
 

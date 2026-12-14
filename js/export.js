@@ -122,8 +122,8 @@ async function chooseFields(t, presetIds, title) {
       h('div', { class: 'pickall' },
         h('button', { type: 'button', class: 'btn', onclick: () => setAll(true) }, 'Toate'),
         h('button', { type: 'button', class: 'btn', onclick: () => setAll(false) }, 'Niciunul')),
-      h('div', { class: 'fieldpick' }, list),
-      h('p', { class: 'muted small' }, 'Alegerea se păstrează ca șablon pentru partajare, tipărire, PDF și Excel, până o modifici.')),
+      h('div', { class: 'fieldpick' }, list)),
+    help: 'Alegerea se păstrează ca șablon pentru partajare, tipărire, PDF și Excel, până o modifici.',
     buttons: [
       { label: 'Renunță', value: null },
       {

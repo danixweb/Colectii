@@ -1,0 +1,63 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Test indicații restrânse</title><pre id="out">rulează…</pre>
+<script type="module">
+// Test: indicațiile de utilizare restrânse sub „?” – helpPair / helpTitle / fereastra cu help; în aplicație: grupa
+// „Reguli” din Design (proprietățile câmpului) are „?” în bară și textul ascuns; „?” deschide și grupa strânsă;
+// ecranul Design are „Ajutor” în bara de sus (fereastră cu textul), iar indicația nu mai ocupă loc pe ecran.
+const out = [];
+const ok = (c, m) => out.push((c ? 'OK   ' : 'FAIL ') + m);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, n = 60) => { for (let i = 0; i < n; i++) { try { if (await f()) return true; } catch { /* încă nu */ } await wait(150); } return false; };
+try {
+  await new Promise(r => { const q = indexedDB.deleteDatabase('colectii-app'); q.onsuccess = q.onerror = q.onblocked = r; });
+  localStorage.removeItem('colectii.secOpen');
+  const ui = await import('../js/ui.js');
+  ok(ui.helpPair() === null && ui.helpPair('', null) === null, 'fără text: niciun „?”');
+  const p = ui.helpPair('Primul.', ['Al doilea.']);
+  ok(p.box.hidden && p.box.querySelectorAll('p').length === 2 && p.btn.textContent === '?' && p.btn.getAttribute('aria-expanded') === 'false', '„?” și caseta ascunsă, cu două paragrafe');
+  p.btn.click();
+  ok(!p.box.hidden && p.btn.classList.contains('on') && p.btn.getAttribute('aria-expanded') === 'true', 'atingerea arată textul');
+  p.btn.click();
+  ok(p.box.hidden, 'a doua atingere îl ascunde');
+  const [ttl, box] = ui.helpTitle('h3', { class: 'x' }, 'Titlu', 'Text.');
+  ok(ttl.classList.contains('has-help') && ttl.classList.contains('x') && ttl.querySelector('.help-btn') && box.hidden, 'helpTitle: titlul cu „?” la capăt și caseta ascunsă');
+  const [t2, b2] = ui.helpTitle('h3', {}, 'Fără');
+  ok(!t2.querySelector('.help-btn') && b2 === null, 'helpTitle fără text: titlul simplu');
+  document.body.append(Object.assign(document.createElement('div'), { id: 'overlays' })); // ca în aplicație
+  const pm = ui.modal({ title: 'Fereastra', help: 'Ajutorul ferestrei.', body: ui.h('p', {}, 'corp'), buttons: [{ label: 'OK', value: true }] });
+  await wait(100);
+  const mt = document.querySelector('.modal-title');
+  ok(mt?.querySelector('.help-btn') && document.querySelector('.modal .help-box')?.hidden && document.querySelector('.modal .help-box').textContent === 'Ajutorul ferestrei.', 'fereastra: „?” lângă titlu, textul ascuns sub el');
+  [...document.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'OK').click();
+  await pm;
+
+  // ---- în aplicație: Design
+  const db = await import('../js/db.js');
+  const { normField } = await import('../js/fields.js');
+  await db.saveColectie({ id: 'C', name: 'C', created: 1 });
+  await db.saveTabel({ id: 'T', colectieId: 'C', name: 'T', order: 0, fields: [normField({ id: 'a', name: 'Cod', type: 'text', rules: [{ op: 'empty', bg: '#000000', fg: '#ffffff' }] })] });
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'width:400px;height:900px';
+  document.body.append(fr);
+  fr.src = '../index.html?' + Math.random() + '#/t/T/design';
+  await until(() => fr.contentDocument?.querySelector('#topActions button'));
+  let d = fr.contentDocument;
+  const top = label => [...d.querySelectorAll('#topActions button')].find(b => b.getAttribute('aria-label') === label);
+  ok(top('Ajutor') && !d.getElementById('view').textContent.includes('Trage de ⋮⋮'), 'ecranul Design: „Ajutor” sus, indicația nu mai ocupă loc pe ecran');
+  top('Ajutor').click();
+  ok(await until(() => d.querySelector('.help-pop')?.textContent.includes('Trage de ⋮⋮')), '„Ajutor” arată indicația într-o fereastră');
+  [...d.querySelectorAll('.modal-btns button')].find(b => b.textContent === 'Am înțeles').click();
+  await wait(400);
+  fr.src = '../index.html?' + Math.random() + '#/t/T/camp/a';
+  await until(() => fr.contentDocument?.querySelector('.sec'));
+  await wait(300);
+  d = fr.contentDocument;
+  const reg = [...d.querySelectorAll('.sec')].find(s => s.querySelector('h3')?.textContent.startsWith('Evidențiere'));
+  const hb = reg?.querySelector('.sec-hrow .help-btn'), box2 = reg?.querySelector('.sec-b .help-box');
+  ok(hb && box2?.hidden && box2.textContent.includes('se aplică prima îndeplinită'), 'grupa de culori: „?” în bară, explicația ascunsă: ' + (reg?.querySelector('h3')?.textContent || 'lipsă'));
+  if (reg && !reg.classList.contains('closed')) reg.querySelector('.sec-h').click();
+  await wait(100);
+  hb.click(); await wait(100);
+  ok(!reg.classList.contains('closed') && !box2.hidden, '„?” pe o grupă strânsă o deschide și arată explicația');
+} catch (e) { ok(false, 'eroare: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); }
+document.getElementById('out').textContent = out.join('\n');
+</script>

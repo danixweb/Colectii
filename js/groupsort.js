@@ -253,8 +253,11 @@ export async function groupSortPanel(fm, env) {
           done();
         },
       }, icon('plus'), 'Adaugă o sortare') : null,
-      gs.length || ss.length ? h('p', { class: 'muted small' }, `Grupările ordonează înregistrările întâi; sortările ordonează înregistrările din fiecare grupă. Antetul și subsolul grupei apar în editor ca „${SECTION_NAMES.groupHeader}” și „${SECTION_NAMES.groupFooter}”.`) : null);
+    );
   }
   draw();
-  await modal({ title: 'Sortare și grupare', body: box, cls: 'gs-modal', buttons: [{ label: 'Gata', value: true, cls: 'primary' }] });
+  await modal({
+    title: 'Sortare și grupare', body: box, cls: 'gs-modal', buttons: [{ label: 'Gata', value: true, cls: 'primary' }],
+    help: `Grupările ordonează înregistrările întâi; sortările ordonează înregistrările din fiecare grupă. Antetul și subsolul grupei apar în editor ca „${SECTION_NAMES.groupHeader}” și „${SECTION_NAMES.groupFooter}”.`,
+  });
 }

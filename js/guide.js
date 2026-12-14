@@ -7,6 +7,7 @@ const SECTIONS = [
     'O colecție este o bază de date cu unul sau mai multe tabele. Fiecare tabel are câmpuri (coloane) și înregistrări (rânduri).',
     'Datele stau doar pe acest telefon. Pentru copii de siguranță folosește Google Drive sau „Salvează datele (fișier)” din meniul colecției.',
     'Butonul rotund + adaugă ce se vede pe ecran: o colecție, un tabel, un câmp sau o înregistrare. Meniul ⋮ are restul opțiunilor.',
+    'Butonul mic „?” de lângă un titlu (sau din bara de sus) arată indicațiile acelei zone; îl atingi din nou ca să le ascunzi.',
   ]],
   ['Colecții și tabele', 'db', [
     'În ecranul Colecții, + creează o colecție nouă. Meniul ⋮ al unui card are: Setările colecției (nume, culoare, parola principală, amprenta), salvare și încărcare din fișier, Google Drive, import CSV, duplicare și ștergere.',

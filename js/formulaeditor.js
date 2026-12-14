@@ -1,7 +1,7 @@
 // Editorul de formule din Design: textul formulei, tipul rezultatului, verificare pe loc,
 // rezultatul pe ultimele înregistrări, câmpuri, funcții pe categorii (cu descriere și exemplu),
 // operatori și formule gata făcute.
-import { h, icon } from './ui.js';
+import { h, icon, helpPair } from './ui.js';
 import { TYPES, getVal, show, checkFormula, ftype, isEmpty, formulaRaw, subTable } from './fields.js';
 import { FUNCTIONS, CATEGORIES, RESULT_TYPES, EXAMPLES, guessType } from './formula.js';
 import { EXPR_HELP } from './expr.js';
@@ -104,12 +104,15 @@ export function formulaEditor(t, fd, records, onType, opts = {}) {
   const tabs = ['Câmpuri', ...(opts.report ? [REPORT_CAT] : []), ...CATEGORIES, 'Operatori', 'Exemple'];
   let cur = 'Câmpuri';
   const tabBar = h('div', { class: 'fx-tabs', role: 'tablist' });
+  // regulile de scriere: sub „?”, la capătul filelor
+  const fxHelp = helpPair('Câmpurile se scriu între [ ], textele între ghilimele, argumentele se despart cu „;”.',
+    'Numele funcțiilor sunt ca în Excel. Valorile goale contează 0 la calcule și text gol la texte.');
   const panel = h('div', { class: 'fx-panel' });
   function drawTabs() {
     tabBar.replaceChildren(...tabs.map(k => h('button', {
       type: 'button', role: 'tab', class: 'fx-tab' + (k === cur ? ' on' : ''), 'aria-selected': String(k === cur),
       onclick: () => { cur = k; drawTabs(); },
-    }, k)));
+    }, k)), fxHelp.btn);
     panel.replaceChildren(...drawPanel());
   }
   function drawPanel() {
@@ -175,7 +178,5 @@ export function formulaEditor(t, fd, records, onType, opts = {}) {
   return h('div', { class: 'fx' },
     ta, msg,
     opts.noType ? null : h('div', { class: 'frow' }, h('label', { class: 'flabel' }, 'Tipul rezultatului'), typeSel),
-    prev, tabBar, panel,
-    h('p', { class: 'muted small' }, 'Câmpurile se scriu între [ ], textele între ghilimele, argumentele se despart cu „;”. ',
-      'Numele funcțiilor sunt ca în Excel. Valorile goale contează 0 la calcule și text gol la texte.'));
+    prev, tabBar, fxHelp.box, panel);
 }

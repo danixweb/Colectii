@@ -1,7 +1,7 @@
 // Setările colecției (nume, culoarea cardului, parola principală) și setările tabelului (nume, totalurile
 // afișate pe cardul tabelului din ecranul colecției).
 import * as db from './db.js';
-import { h, icon, modal, toast, swRow, fieldRow, switchEl } from './ui.js';
+import { h, icon, modal, toast, swRow, fieldRow, switchEl, helpTitle } from './ui.js';
 import { VALUE_COLORS, inkOn, can, ftype, computeTotals } from './fields.js';
 import { ALIGNS, renderTotals } from './layout.js';
 import { changeMaster, isUnlocked, lock, setupBio } from './crypto.js';
@@ -116,8 +116,7 @@ export async function tableSettings(t) {
     title: 'Setările tabelului',
     body: h('div', { class: 'stack settings' },
       fieldRow('Nume', name),
-      h('div', { class: 'frow' }, h('label', { class: 'flabel' }, 'Totaluri pe cardul tabelului'),
-        h('p', { class: 'muted small' }, 'Se afișează pe cardul tabelului din ecranul colecției, cu litere mai mici, așezate ca totalurile listei (stânga, centru, dreapta; rând nou).'),
+      h('div', { class: 'frow' }, ...helpTitle('label', { class: 'flabel' }, 'Totaluri pe cardul tabelului', 'Se afișează pe cardul tabelului din ecranul colecției, cu litere mai mici, așezate ca totalurile listei (stânga, centru, dreapta; rând nou).'),
         list)),
     buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, {
       label: 'Salvează', value: true, cls: 'primary',

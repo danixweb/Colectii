@@ -1,6 +1,6 @@
 // Ecranul de design al tabelului și editorul de câmp (la runtime).
 import * as db from './db.js';
-import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal, promptBox } from './ui.js';
+import { h, icon, toast, confirmBox, fab, emptyState, swRow, fieldRow, switchEl, modal, promptBox, helpPair, helpAction } from './ui.js';
 import { go, goBack, replace } from './nav.js';
 import { loadTable, cache } from './state.js';
 import { VALUE_COLORS, inkOn } from './fields.js';
@@ -32,10 +32,10 @@ export async function screenDesign(ctx, el, tid) {
   ctx.setTitle('Design · ' + (parent ? `${parent.name} › ${t.name}` : t.name));
   // subtabelul se editează din tabelul lui; datele lui se văd în formularul înregistrării master
   ctx.back = parent ? `#/t/${parent.id}/design` : '#/t/' + tid;
-  ctx.setActions([parent ? null : { icon: 'table', label: 'Vezi datele', run: () => go('#/t/' + tid) }]);
+  ctx.setActions([helpAction('Design', 'Atinge un câmp pentru a-i edita proprietățile. Trage de ⋮⋮ pentru a schimba ordinea.'),
+    parent ? null : { icon: 'table', label: 'Vezi datele', run: () => go('#/t/' + tid) }]);
   if (parent) el.append(h('p', { class: 'infobox small' }, `Subtabel al tabelului „${parent.name}”. Înregistrările lui se adaugă din formularul fiecărei înregistrări din „${parent.name}”.`));
 
-  el.append(h('p', { class: 'muted small pad-x' }, 'Atinge un câmp pentru a-i edita proprietățile. Trage de ⋮⋮ pentru a schimba ordinea.'));
   if (!t.fields.length) el.append(emptyState('Niciun câmp', 'Apasă + pentru a adăuga primul câmp.'));
   else {
     // previzualizare: cum arată un card din listă și totalurile (după pozițiile stabilite)
@@ -174,15 +174,21 @@ export async function screenCamp(ctx, el, tid, fid) {
 
   // Grupă de proprietăți retractabilă: atingerea titlului o strânge / desface; starea se reține pe telefon.
   // Lângă titlu: rezumatul a ce e setat (SUMMARY), actualizat la fiecare modificare din grupă.
+  // help(text): indicația grupei, ascunsă sub „?” în bara titlului (atingerea deschide și grupa).
   const sec = (title, ...children) => {
-    const body = h('div', { class: 'sec-b' }, ...children);
+    const all = children.flat(Infinity);
+    const hp = helpPair(all.filter(x => x?.help).map(x => x.help));
+    const body = h('div', { class: 'sec-b' }, hp?.box, all.filter(x => !x?.help));
     const sum = h('span', { class: 'sec-sum' });
     const upd = () => { sum.textContent = SUMMARY[title]?.() || ''; };
+    const head = h('button', {
+      type: 'button', class: 'sec-h', 'aria-expanded': String(secOpen(title)),
+      onclick: e => { e.stopPropagation(); setOpen(el.classList.contains('closed')); },
+    }, h('h3', {}, title), sum, icon('down'));
+    const setOpen = open => { el.classList.toggle('closed', !open); head.setAttribute('aria-expanded', String(open)); setSecOpen(title, open); };
+    if (hp) hp.btn.addEventListener('click', () => { if (!hp.box.hidden) setOpen(true); });
     const el = h('section', { class: 'sec' + (secOpen(title) ? '' : ' closed'), oninput: upd, onchange: upd, onclick: () => setTimeout(upd) },
-      h('button', {
-        type: 'button', class: 'sec-h', 'aria-expanded': String(secOpen(title)),
-        onclick: e => { e.stopPropagation(); const open = el.classList.toggle('closed') === false; e.currentTarget.setAttribute('aria-expanded', String(open)); setSecOpen(title, open); },
-      }, h('h3', {}, title), sum, icon('down')),
+      hp ? h('div', { class: 'sec-hrow' }, head, hp.btn) : head,
       body);
     el.append = (...a) => body.append(...a); // conținutul adăugat ulterior intră în corpul grupei
     upd();
@@ -342,7 +348,7 @@ export async function screenCamp(ctx, el, tid, fid) {
       colBox || h('p', { class: 'muted small' }, 'Subtabelul nu are încă câmpuri.'),
       h('p', { class: 'muted small' }, 'Fără nicio alegere se arată primele câmpuri vizibile în listă ale subtabelului.'),
       h('label', { class: 'flabel' }, 'Legături (master → subtabel)'),
-      h('p', { class: 'muted small' }, 'Fiecare înregistrare din subtabel ține minte înregistrarea master. În plus, valorile câmpurilor de mai jos se copiază din master și nu se pot modifica în subtabel; când se schimbă în master, se actualizează și în subtabel.'),
+      { help: 'Fiecare înregistrare din subtabel ține minte înregistrarea master. În plus, valorile câmpurilor de mai jos se copiază din master și nu se pot modifica în subtabel; când se schimbă în master, se actualizează și în subtabel.' },
       links.length ? linkBox : null,
       cFields.length && mFields.length ? h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { links.push({ pf: '', cf: '' }); draw(); } }, icon('plus'), 'Adaugă legătură') : null);
   }
@@ -601,7 +607,7 @@ export async function screenCamp(ctx, el, tid, fid) {
           h('option', { value: 'contain', selected: P.fit !== 'cover' }, 'Încadrată (toată imaginea, fără tăiere)'),
           h('option', { value: 'cover', selected: P.fit === 'cover' }, 'Decupată (umple tot chenarul)'))),
         fieldRow('Imagini pe rând în PDF (gol = câte încap)', num(P, 'perRow', { placeholder: 'câte încap' })),
-        h('p', { class: 'muted small' }, 'A4 are 210 × 297 mm; cu marginile, lățimea utilă e de aproximativ 186 mm în portret și 273 mm în vedere (landscape).')));
+        { help: 'A4 are 210 × 297 mm; cu marginile, lățimea utilă e de aproximativ 186 mm în portret și 273 mm în vedere (landscape).' }));
     }
 
     // --- Afișare
@@ -620,7 +626,7 @@ export async function screenCamp(ctx, el, tid, fid) {
         can.listEdit(T) && fd.listEdit && T === 'bool' && fd.boolStyle === 'checkbox'
           ? h('p', { class: 'muted small' }, 'Bifa se schimbă direct la atingere.')
           : null,
-        h('p', { class: 'muted small' }, 'Pe un rând pot sta 3 valori: stânga, centru, dreapta. Dacă o poziție lipsește, celelalte împart lățimea în mod egal. Primul rând apare îngroșat.'));
+        { help: 'Pe un rând pot sta 3 valori: stânga, centru, dreapta. Dacă o poziție lipsește, celelalte împart lățimea în mod egal. Primul rând apare îngroșat.' });
     }
     if (can.decimals(ET)) {
       disp.push(fieldRow('Zecimale', h('select', { onchange: e => { fd.decimals = e.target.value; } },
@@ -652,7 +658,7 @@ export async function screenCamp(ctx, el, tid, fid) {
       }, icon('up')),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Șterge regula', onclick: () => { fd.rules.splice(i, 1); draw(); } }, icon('x')))));
     out.push(sec('Evidențiere cu culori',
-      h('p', { class: 'muted small' }, 'Fondul și textul valorii se colorează în listă și în formular când este îndeplinită o condiție. Dacă sunt mai multe reguli, se aplică prima îndeplinită.'),
+      { help: 'Fondul și textul valorii se colorează în listă și în formular când este îndeplinită o condiție. Dacă sunt mai multe reguli, se aplică prima îndeplinită.' },
       fd.rules.length ? rulesBox : null,
       h('button', { type: 'button', class: 'btn ghost sm', onclick: async () => { const nr = await ruleDialog(fd); if (nr) { fd.rules.push(nr); draw(); } } }, icon('plus'), 'Adaugă regulă'),
       // culoarea se aplică întregii înregistrări (card, PDF, formular) – un singur câmp pe tabel
@@ -661,7 +667,7 @@ export async function screenCamp(ctx, el, tid, fid) {
         ? h('p', { class: 'muted small' }, `Culoarea pe înregistrare de la „${t.fields.find(f => f.rulesRow && f.id !== fd.id).name}” se va înlocui cu aceasta (un singur câmp pe tabel).`) : null));
 
     if (T === 'autonumber') {
-      out.push(sec('Auto-număr', h('p', { class: 'muted small' }, 'Fiecare înregistrare nouă primește automat următorul număr (1, 2, 3…). Înregistrările existente vor fi numerotate în ordinea adăugării.')));
+      out.push(sec('Auto-număr', h('p', { class: 'muted small' }, 'Fiecare înregistrare nouă primește automat următorul număr (1, 2, 3…).'), { help: 'Înregistrările existente vor fi numerotate în ordinea adăugării.' }));
     }
 
     // --- Totaluri
@@ -675,8 +681,8 @@ export async function screenCamp(ctx, el, tid, fid) {
       T === 'bool' ? h('p', { class: 'muted small' }, 'Pentru Da/Nu, Count numără valorile „Da”.') : null,
       anyTot ? fieldRow('Poziția în subsol', segAlign(fd, 'totAlign')) : null,
       anyTot ? swRow('Rând nou (începe obligatoriu un rând nou)', fd, 'totNewRow') : null,
-      anyTot ? h('p', { class: 'muted small' }, 'Totalurile se așază în ordinea câmpurilor, până la 3 pe un rând (stânga, centru, dreapta). '
-        + 'Fără „Rând nou”, un total trece singur pe rândul următor doar dacă poziția lui e deja ocupată sau vine înaintea uneia folosite.') : null));
+      anyTot ? { help: 'Totalurile se așază în ordinea câmpurilor, până la 3 pe un rând (stânga, centru, dreapta). '
+        + 'Fără „Rând nou”, un total trece singur pe rândul următor doar dacă poziția lui e deja ocupată sau vine înaintea uneia folosite.' } : null));
 
     // --- Ștergere
     if (!isNewF) {

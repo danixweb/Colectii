@@ -2,7 +2,7 @@
 //   1. sursa  2. câmpurile  3. grupările  4. sortarea și totalurile  5. aspectul  6. orientarea și titlul
 // și expertul de etichete (R8.3). Raportul creat se salvează în tabel; apelantul îl deschide (editor sau PDF).
 import * as db from './db.js';
-import { h, icon, modal, fieldRow, switchEl, toast } from './ui.js';
+import { h, icon, modal, fieldRow, switchEl, toast, helpPair } from './ui.js';
 import { uniqueName } from './format.js';
 import { SOURCE_KINDS } from './report.js';
 import { bysFor, BY_LABELS, FN_LABELS, MAX_LEVELS } from './aggregate.js';
@@ -60,7 +60,7 @@ export async function reportWizard(t) {
       case 2: {
         const gf = fields.filter(groupable);
         return [
-          h('p', { class: 'muted small' }, 'Grupele au antet cu numele grupei și, cu totaluri, subsol. Ex.: Categorie, apoi Data pe luni. Fără grupare, înregistrările apar una după alta.'),
+          { help: 'Grupele au antet cu numele grupei și, cu totaluri, subsol. Ex.: Categorie, apoi Data pe luni. Fără grupare, înregistrările apar una după alta.' },
           ...st.groups.map((g, i) => {
             const f = t.fields.find(x => x.id === g.fid);
             return h('div', { class: 'gs-level' },
@@ -125,9 +125,13 @@ export async function reportWizard(t) {
   };
   function draw() {
     const last = st.step === STEPS.length - 1;
+    // indicația pasului: sub „?”, la capătul rândului „Pasul x din y”
+    const body = stepBody().filter(Boolean);
+    const hp = helpPair(body.filter(x => x.help).map(x => x.help));
     box.replaceChildren(
-      h('div', { class: 'rw-steps small muted' }, `Pasul ${st.step + 1} din ${STEPS.length}: `, h('b', {}, STEPS[st.step])),
-      ...stepBody().filter(Boolean),
+      h('div', { class: 'rw-steps small muted' + (hp ? ' has-help' : '') }, `Pasul ${st.step + 1} din ${STEPS.length}:\u00a0`, h('b', {}, STEPS[st.step]), hp?.btn),
+      hp?.box,
+      ...body.filter(x => !x.help),
       h('div', { class: 'modal-btns' },
         h('button', { type: 'button', class: 'btn ghost', onclick: () => close(null) }, 'Renunță'),
         st.step ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { st.step--; draw(); } }, 'Înapoi') : null,
@@ -155,7 +159,6 @@ export async function labelsWizard(t) {
   const box = h('div', { class: 'stack' });
   const draw = () => box.replaceChildren(
     fieldRow('Coala', h('select', { 'aria-label': 'Coala', onchange: e => { st.preset = e.target.value; } }, Object.entries(LABEL_PRESETS).map(([k, p]) => h('option', { value: k, selected: k === st.preset }, p.name)))),
-    h('p', { class: 'muted small' }, 'Altă mărime: după creare, în editor › „Etichete” › Personalizat.'),
     h('div', { class: 'flabel' }, 'Câmpurile (cel mult 6, primul îngroșat)'),
     h('div', { class: 'rw-list' }, fields.map(f => check(st.fids.has(f.id), f.name, v => { if (v) st.fids.add(f.id); else st.fids.delete(f.id); }))),
     fieldRow('Cod pe etichetă', h('select', { 'aria-label': 'Cod pe etichetă', onchange: e => { st.code = e.target.value; draw(); } },
@@ -163,7 +166,7 @@ export async function labelsWizard(t) {
     st.code ? fieldRow('Codul din câmpul', h('select', { 'aria-label': 'Codul din câmpul', onchange: e => { st.codeFid = e.target.value; } }, fields.map(f => h('option', { value: f.id, selected: f.id === st.codeFid }, f.name)))) : null,
     fieldRow('Numele raportului', h('input', { type: 'text', value: st.name, 'aria-label': 'Numele raportului', oninput: e => { st.name = e.target.value; } })));
   draw();
-  const ok = await modal({ title: 'Etichete noi', body: box, buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Creează etichetele', value: true, cls: 'primary' }] });
+  const ok = await modal({ title: 'Etichete noi', help: 'Altă mărime: după creare, în editor › „Etichete” › Personalizat.', body: box, buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Creează etichetele', value: true, cls: 'primary' }] });
   if (!ok) return null;
   const order = new Map(t.fields.map((f, i) => [f.id, i]));
   return saveNew(t, labelsReport(t, { name: st.name.trim() || 'Etichete', preset: st.preset, fids: [...st.fids].sort((a, b) => order.get(a) - order.get(b)), code: st.code, codeFid: st.codeFid }));

@@ -40,8 +40,8 @@
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
 - **GitHub:** totul e trimis (`main` = `281593c`, plus acest fișier).
-- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (54 de pagini, 1312 verificări).
-- **`sw.js` CACHE:** `colectii-v67`.
+- **Toate testele trec:** `bash test/run-tests.sh` → R=0 (55 de pagini, peste 1300 de verificări).
+- **`sw.js` CACHE:** `colectii-v68`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează
@@ -67,6 +67,7 @@
 ## Reguli de lucru
 
 - **Planul:** se execută punct cu punct, iar după fiecare fază se cere aprobarea („continua” / „go”).
+- **Indicațiile de utilizare:** cele lungi stau sub un „?” lângă titlul zonei (`helpPair` / `helpTitle` / `modal({ help })` / `helpAction` în `ui.js`); avertismentele, stările și textele de un rând rămân la vedere.
 - **Butoanele:** o fereastră de confirmare nu are două butoane cu același text; o comandă care are buton pe ecran nu se repetă în meniul ⋮ al aceluiași ecran.
 - **Commit:** doar cu toate testele trecute (R=0). Mesajele de commit sunt în română și se termină cu `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **`sw.js`:** la fiecare modificare se mărește `CACHE`, iar fișierele JS noi se adaugă în `FILES`.

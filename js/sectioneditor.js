@@ -4,7 +4,7 @@
 // controalele ca în Access, foaia de proprietăți Format / Date / Altele, „Structură”, selecție multiplă, aliniere,
 // Copiază / Lipește, Anulează / Refă.
 import * as db from './db.js';
-import { h, icon, toast, confirmBox, sheet, modal, fieldRow, switchEl } from './ui.js';
+import { h, icon, toast, confirmBox, sheet, modal, fieldRow, switchEl, helpTitle } from './ui.js';
 import { goBack } from './nav.js';
 import { loadTable, cache } from './state.js';
 import { TYPES, show, getVal, normTable } from './fields.js';
@@ -530,10 +530,10 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     const list = sel.map(locate).filter(Boolean);
     if (!list.length) {
       const cs = secOf(curSec);
-      props.replaceChildren(h('p', { class: 'muted small' },
-        'Atinge un element ca să-l alegi; trage-l ca să-l muți (și în altă secțiune), iar colțul din dreapta-jos îl redimensionează. ',
-        'Bara fiecărei secțiuni are ⋮ cu proprietățile ei; marginea de jos îi schimbă înălțimea. Cu două degete derulezi macheta (și pe elemente). ',
-        cs ? `Elementele noi se adaugă în „${secName(cs)}”.` : ''));
+      // fără element ales: un rând scurt; cum se lucrează cu macheta, sub „?”
+      props.replaceChildren(...helpTitle('p', { class: 'muted small' }, cs ? `Elementele noi se adaugă în „${secName(cs)}”.` : 'Atinge un element ca să-l alegi.',
+        'Atinge un element ca să-l alegi; trage-l ca să-l muți (și în altă secțiune), iar colțul din dreapta-jos îl redimensionează.',
+        'Bara fiecărei secțiuni are ⋮ cu proprietățile ei; marginea de jos îi schimbă înălțimea. Cu două degete derulezi macheta (și pe elemente).').filter(Boolean));
       return;
     }
     if (list.length > 1) { multiProps(list); return; }
@@ -891,9 +891,8 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     redrawL();
     const ok = await modal({
       title: 'Pasul 2 din 3 · Legătura',
-      body: h('div', { class: 'stack' },
-        h('p', { class: 'muted small' }, `Înregistrările din „${ct.name}” se arată pentru înregistrarea din „${t.name}” când valorile sunt egale (fără majuscule și diacritice). Între 1 și ${MAX_PAIRS} perechi.`),
-        list, msg),
+      help: `Înregistrările din „${ct.name}” se arată pentru înregistrarea din „${t.name}” când valorile sunt egale (fără majuscule și diacritice). Între 1 și ${MAX_PAIRS} perechi.`,
+      body: h('div', { class: 'stack' }, list, msg),
       buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Mai departe', value: true, cls: 'primary', check: () => { check(); if (bad.length) toast(bad[0], 'err'); return !bad.length; } }],
     });
     return ok ? pairs : null;
@@ -942,14 +941,13 @@ export async function screenFormEdit(ctx, el, tid, formId) {
       sels.map(x => h('option', { value: x.id, selected: x.id === sid }, x.name)));
     const ok = await modal({
       title: 'Raportul',
+      help: '„O fișă pe înregistrare” tipărește raportul separat pentru fiecare înregistrare (din formular: „Fișă PDF”). Celelalte surse dau un singur raport, din listă: ⋮ → „Rapoarte…”.',
       body: h('div', { class: 'stack' },
         fieldRow('Sursa', h('select', { 'aria-label': 'Sursa', onchange: e => { kind = e.target.value; selSel.hidden = kind !== 'selection'; if (kind === 'selection' && !sid) sid = sels[0]?.id || ''; } },
           SOURCE_KINDS.filter(([k]) => k !== 'selection' || sels.length).map(([k, l]) => h('option', { value: k, selected: k === kind }, l))), selSel),
-        h('p', { class: 'muted small' }, '„O fișă pe înregistrare” tipărește raportul separat pentru fiecare înregistrare (din formular: „Fișă PDF”). Celelalte surse dau un singur raport, din listă: ⋮ → „Rapoarte…”.'),
         fieldRow('Antetul și subsolul paginii', h('select', { 'aria-label': 'Antetul și subsolul paginii', onchange: e => { pageHF = e.target.value; } },
           PAGE_HF.map(k => h('option', { value: k, selected: k === pageHF }, { all: 'Pe toate paginile', notRH: 'Nu pe pagina cu Antetul raportului', notRF: 'Nu pe pagina cu Subsolul raportului', notBoth: 'Nu pe paginile cu Antetul / Subsolul raportului' }[k])))),
-        h('h3', { class: 'fe-h3' }, 'Parametri la deschidere'),
-        h('p', { class: 'muted small' }, 'La deschidere se cer valorile (ex. „Între datele…”, „Categoria…”); gol = toate. În expresii, răspunsul e [Întrebarea].'),
+        helpTitle('h3', { class: 'fe-h3' }, 'Parametri la deschidere', 'La deschidere se cer valorile (ex. „Între datele…”, „Categoria…”); gol = toate. În expresii, răspunsul e [Întrebarea].'),
         pbox),
       buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }],
     });
@@ -979,6 +977,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
     let cols = fm.cols, rowH = fm.rowH, snap = fm.snap, page = fm.page, margins = fm.margins, view = fm.view;
     const ok = await modal({
       title: isPrint ? 'Pagina și grila' : 'Vizualizarea și grila',
+      help: 'La schimbarea numărului de coloane, elementele își păstrează proporțiile.',
       body: h('div', { class: 'stack' },
         !isPrint ? fieldRow('Vizualizarea', h('select', { onchange: e => { view = e.target.value; } },
           [['single', 'O înregistrare pe ecran'], ['continuous', 'Formular continuu (Detaliul se repetă în listă)']].map(([k, l]) => h('option', { value: k, selected: k === view }, l)))) : null,
@@ -986,8 +985,7 @@ export async function screenFormEdit(ctx, el, tid, formId) {
         isPrint ? fieldRow('Marginile', h('select', { onchange: e => { margins = +e.target.value; } }, [8, 10, 12, 15, 20, 25].map(m => h('option', { value: m, selected: m === +margins }, m + ' mm')))) : null,
         fieldRow('Coloane', h('select', { onchange: e => { cols = +e.target.value; } }, [4, 6, 8, 12, 16, 24].map(c => h('option', { value: c, selected: c === cols }, String(c))))),
         fieldRow('Înălțimea unui rând', h('select', { onchange: e => { rowH = +e.target.value; } }, (isPrint ? ROW_MM : STEPS).map(c => h('option', { value: c, selected: c === rowH }, c + (isPrint ? ' mm' : ' px'))))),
-        h('label', { class: 'checkrow' }, switchEl(snap, v => { snap = v; }), h('span', {}, 'Aliniere la grilă (altfel pe sfert de celulă)')),
-        h('p', { class: 'muted small' }, 'La schimbarea numărului de coloane, elementele își păstrează proporțiile.')),
+        h('label', { class: 'checkrow' }, switchEl(snap, v => { snap = v; }), h('span', {}, 'Aliniere la grilă (altfel pe sfert de celulă)'))),
       buttons: [{ label: 'Renunță', value: false, cls: 'ghost' }, { label: 'Aplică', value: true, cls: 'primary' }],
     });
     if (!ok) return;

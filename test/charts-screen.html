@@ -185,7 +185,9 @@ try {
   ok(trS && [...trS.options].map(o => o.value).join() === 'none,linear', 'la dispersie, tendința e doar liniară');
   trS.value = 'linear'; trS.dispatchEvent(new win.Event('change', { bubbles: true }));
   await until(() => d.querySelector('.chart-prev svg [data-role="trend"]'));
-  ok(/R²/.test(d.querySelector('.chart-prev svg')?.textContent || '') && /R²/.test(d.querySelector('.chart-panel .hint')?.textContent || ''), 'tendința cu R², și explicația lui R²');
+  ok(/R²/.test(d.querySelector('.chart-prev svg')?.textContent || '') && /R²/.test(d.querySelector('.chart-panel .help-box')?.textContent || '') && d.querySelector('.chart-panel .help-box').hidden && d.querySelector('.chart-steps .help-btn'), 'tendința cu R², și explicația lui R² sub „?” (ascunsă)');
+  d.querySelector('.chart-steps .help-btn').click(); await wait(100);
+  ok(!d.querySelector('.chart-panel .help-box').hidden, '„?” arată explicația pasului');
   byText('.chart-nav .btn', 'Salvează').click();
   await until(() => /#\/t\/T\/grafic\/[^/]+$/.test(win.location.hash) && d.querySelector('.chart-box svg [data-role="point"]'));
   const sv = (await db.getTabel('T')).charts.find(x => x.type === 'scatter');

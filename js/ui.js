@@ -51,6 +51,7 @@ const IC = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 11l7.6-4M8.2 13l7.6 4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8h.01"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>',
   map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
@@ -115,7 +116,37 @@ window.addEventListener('popstate', () => {
 export const isModalOpen = () => stack.length > 0;
 
 // buttons: [{label, value, cls, check}] — value poate fi funcție; check() întoarce false pentru a bloca închiderea.
-export function modal({ title, body, buttons = [], cls = '', onClose } = {}) {
+// ---- Indicațiile de utilizare, restrânse: un buton mic „?” lângă titlul zonei la care se referă arată / ascunde
+// textul, chiar sub titlu. Fără un titlu potrivit, „?” stă în bara de sus a ecranului (helpAction) și arată textul
+// într-o fereastră. Avertismentele și stările (ex. „Nicio valoare încă”) rămân la vedere: nu trec pe aici.
+// helpPair(...texte) -> { btn, box, setOpen } sau null (fără text); textele goale se sar.
+export function helpPair(...texts) {
+  const list = texts.flat(Infinity).filter(Boolean);
+  if (!list.length) return null;
+  const box = h('div', { class: 'help-box', hidden: true }, list.map(x => h('p', {}, x)));
+  const setOpen = on => { box.hidden = !on; btn.classList.toggle('on', on); btn.setAttribute('aria-expanded', String(on)); };
+  const btn = h('button', {
+    type: 'button', class: 'help-btn', 'aria-label': 'Ajutor', title: 'Ajutor', 'aria-expanded': 'false',
+    onclick: e => { e.stopPropagation(); e.preventDefault(); setOpen(box.hidden); },
+  }, '?');
+  return { btn, box, setOpen };
+}
+// Un titlu cu „?” la capăt și caseta lui dedesubt: [titlul, caseta]. attrs: atributele titlului (ex. clasa).
+export function helpTitle(tag, attrs, title, ...texts) {
+  const p = helpPair(...texts);
+  if (!p) return [h(tag, attrs, title), null];
+  return [h(tag, { ...attrs, class: ((attrs?.class || '') + ' has-help').trim() }, title, p.btn), p.box];
+}
+// Butonul „?” din bara de sus (ctx.setActions): textul într-o fereastră.
+export const helpAction = (title, ...texts) => ({
+  icon: 'help', label: 'Ajutor', run: () => modal({
+    title, body: h('div', { class: 'help-pop' }, texts.flat(Infinity).filter(Boolean).map(x => h('p', {}, x))),
+    buttons: [{ label: 'Am înțeles', value: true, cls: 'primary' }],
+  }),
+});
+
+// help: textele de ajutor ale ferestrei (un „?” lângă titlu).
+export function modal({ title, body, buttons = [], cls = '', onClose, help = null } = {}) {
   return new Promise(resolve => {
     const back = h('div', { class: 'modal-back ' + cls });
     const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' });
@@ -134,7 +165,7 @@ export function modal({ title, body, buttons = [], cls = '', onClose } = {}) {
       },
     };
     const close = v => entry.close(v);
-    if (title) box.append(h('h2', { class: 'modal-title' }, title));
+    if (title) box.append(...helpTitle('h2', { class: 'modal-title' }, title, help || []).filter(Boolean));
     if (body) box.append(typeof body === 'function' ? body(close) : body);
     if (buttons.length) {
       box.append(h('div', { class: 'modal-btns' }, buttons.map(b => h('button', {

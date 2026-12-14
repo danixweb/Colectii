@@ -5,7 +5,7 @@
 //                                 (id = new: grafic nou; state.chartDraft = propunerea din „Grafic din lista afișată”).
 // Datele vin din charts.js, desenul din chartdraw.js (același cod îl folosesc rapoartele în R10).
 import * as db from './db.js';
-import { h, icon, toast, confirmBox, promptBox, sheet, fab, emptyState, modal, switchEl, fieldRow } from './ui.js';
+import { h, icon, toast, confirmBox, promptBox, sheet, fab, emptyState, modal, switchEl, fieldRow, helpPair } from './ui.js';
 import { go, replace, render as rerender } from './nav.js';
 import { state, cache, loadTable, viewState } from './state.js';
 import { notFound } from './design.js';
@@ -545,7 +545,10 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
     return i;
   };
   const swRow = (label, on, onchange) => h('label', { class: 'swrow' }, h('span', { class: 'grow' }, label), switchEl(on, v => { onchange(v); changed(false); }));
-  const hint = txt => h('p', { class: 'hint' }, txt);
+  // indicațiile pasului se adună sub „?” (la capătul rândului cu pașii); note = stări și avertismente, la vedere
+  let helps = [], helpOpen = false;
+  const hint = txt => { helps.push(txt); return null; };
+  const note = txt => h('p', { class: 'hint' }, txt);
   const byOptions = f => bysFor(f).map(b => [b, BY_LABELS[b]]);
   const groupEditor = (g, onchange, exclude = null) => {
     const f = g ? fieldOf(t, g.fid) : null;
@@ -561,6 +564,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
   });
 
   function drawPanel() {
+    helps = [];
     const steps = stepsFor(c.type);
     if (step >= steps.length) step = steps.length - 1;
     const sid = steps[step][0];
@@ -626,7 +630,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
               ], fid => { c.values[i] = { ...v, fid }; changed(); })),
             c.values.length > 1 ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Scoate valoarea', onclick: () => { c.values.splice(i, 1); changed(); } }, icon('trash')) : null)),
           canAdd ? h('button', { type: 'button', class: 'btn', onclick: () => { c.values.push({ fn: nf.length ? 'sum' : 'count', fid: nf[0]?.id || '' }); changed(); } }, icon('plus'), 'Adaugă o valoare (serie)') : null,
-          !nf.length ? hint('Tabelul nu are câmpuri numerice: se pot număra înregistrările.') : null,
+          !nf.length ? note('Tabelul nu are câmpuri numerice: se pot număra înregistrările.') : null,
           wfall ? minusEditor() : null,
           c.type === 'gauge' ? targetEditor() : null,
           single && !round ? hint(c.type === 'pareto' ? 'Pareto folosește o singură valoare: coloanele ei, de la mare la mic, și procentul cumulat pe axa din dreapta.' : 'Cascada adună pas cu pas o singură valoare (sumă sau număr); bara Total arată rezultatul.') : null,
@@ -644,7 +648,7 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
           ...groupEditor(c.split, g => { c.split = g; }),
           hint('Histogramele se desenează una peste alta, transparente, ca să se poată compara (ex. prețurile pe categorii).'),
         ] : round || !c.cat || c.type === 'combo'
-        ? [hint(round ? 'Plăcinta, inelul și cifra-cheie nu se împart pe serii.' : c.type === 'combo' ? 'Graficul combinat are seriile lui (pasul 3, Valori), nu se împarte după un câmp.' : 'Alege întâi o categorie (pasul 2).')]
+        ? [note(round ? 'Plăcinta, inelul și cifra-cheie nu se împart pe serii.' : c.type === 'combo' ? 'Graficul combinat are seriile lui (pasul 3, Valori), nu se împarte după un câmp.' : 'Alege întâi o categorie (pasul 2).')]
         : [
           fieldRow('Câte o serie pentru fiecare valoare a câmpului', fieldSelect(c.split, '(fără împărțire)', g => { c.split = g; if (g && c.stack === 'none' && c.type !== 'line') c.stack = 'stacked'; }, c.cat.fid)),
           ...groupEditor(c.split, g => { c.split = g; }),
@@ -684,13 +688,21 @@ export async function screenGraficEdit(ctx, el, tid, cid) {
           c.type === 'calendar' ? hint('Lunile se numără până la ultima zi cu date. Pe telefon, harta mai lungă decât ecranul se derulează lateral.') : null,
           ['kpi', 'waterfall', 'gauge'].includes(c.type) ? swRow(c.type === 'gauge' ? 'Mai mult e mai bine (verde la țintă); altfel, verde jos' : 'Creșterea e bună (verde); altfel, roșu', st.upGood, v => { st.upGood = v; }) : null,
           C.TREND_TYPES.includes(c.type) ? fieldRow('Linie de tendință', select(st.trend, (scat ? ['none', 'linear'] : C.TRENDS).map(k => [k, C.TREND_LABELS[k]]), v => { st.trend = v; changed(); })) : null,
-          C.TREND_TYPES.includes(c.type) && st.trend !== 'none' ? hint(view?.data?.()?.trendNote || (scat
+          C.TREND_TYPES.includes(c.type) && st.trend !== 'none' && view?.data?.()?.trendNote ? note(view.data().trendNote) : null,
+          C.TREND_TYPES.includes(c.type) && st.trend !== 'none' ? hint((scat
             ? 'Dreapta care trece cel mai aproape de puncte. R² (între 0 și 1) spune cât de strânsă e legătura: aproape de 1 = punctele stau pe dreaptă, aproape de 0 = nu e o legătură liniară.'
             : 'Liniară: direcția generală. Medie mobilă: media ultimelor 3, 6 sau 12 categorii, care netezește variațiile.')) : null,
         ];
       }
     }
     panel.replaceChildren(...[body].flat().filter(Boolean));
+    const hp = helpPair(helps);
+    if (hp) {
+      stepsEl.append(hp.btn);
+      panel.prepend(hp.box);
+      hp.setOpen(helpOpen);
+      hp.btn.addEventListener('click', () => { helpOpen = !hp.box.hidden; });
+    }
     navEl.replaceChildren(...[
       step > 0 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { step--; drawPanel(); } }, icon('left'), 'Înapoi') : null,
       h('span', { class: 'grow' }),

@@ -1,6 +1,6 @@
 // Lista formularelor și rapoartelor unui tabel (în Design). Editorul machetei, pe secțiuni: sectioneditor.js.
 import * as db from './db.js';
-import { h, icon, toast, confirmBox, promptBox, sheet } from './ui.js';
+import { h, icon, toast, confirmBox, promptBox, sheet, helpTitle } from './ui.js';
 import { go } from './nav.js';
 import { uid, uniqueName } from './format.js';
 import { LAYOUTS, newForm, chooseForm, screenForms } from './formview.js';
@@ -81,13 +81,11 @@ export function formsSection(t, redraw) {
     go(`#/t/${t.id}/form/${fm.id}`);
   };
   return h('div', { class: 'forms' },
-    h('h3', { class: 'pad-x formsh' }, 'Formulare'),
-    h('p', { class: 'muted small pad-x' }, 'Datele se completează în formularul implicit; din listă se poate alege altul („Deschide cu…”).'),
+    helpTitle('h3', { class: 'pad-x formsh' }, 'Formulare', 'Datele se completează în formularul implicit; din listă se poate alege altul („Deschide cu…”).'),
     item(null, !t.defForm || !forms.some(x => x.id === t.defForm)),
     forms.map(fm => item(fm, t.defForm === fm.id)),
     h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: add }, icon('plus'), 'Formular nou')),
-    h('h3', { class: 'pad-x formsh' }, 'Rapoarte și machete de tipărire'),
-    h('p', { class: 'muted small pad-x' }, 'Rapoartele (cu grupări și totaluri, etichete) se deschid din listă: ⋮ → „Rapoarte…”. Fișa unei înregistrări pe pagină A4 se deschide din formular („Fișă PDF”); fără machetă, câmpurile se așază automat.'),
+    helpTitle('h3', { class: 'pad-x formsh' }, 'Rapoarte și machete de tipărire', 'Rapoartele (cu grupări și totaluri, etichete) se deschid din listă: ⋮ → „Rapoarte…”. Fișa unei înregistrări pe pagină A4 se deschide din formular („Fișă PDF”); fără machetă, câmpurile se așază automat.'),
     prints.map(pitem),
     h('div', { class: 'pad-x' }, h('button', { type: 'button', class: 'btn ghost sm', onclick: addPrint }, icon('plus'), 'Raport nou')));
 }
