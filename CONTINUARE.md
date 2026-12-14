@@ -3,7 +3,7 @@
 ## De unde continuăm
 
 - **R11 e încheiat (14.12.2026):** G0–G6 sunt gata și trimise în GitHub (G6 = commit `8a0b99d`). G7 (Web Worker) nu e necesar: toate măsurătorile au fost sub prag.
-- **Următorul pas: verificarea pe telefon** a Etapei 3 și a lui R11. Comanda: „începem verificarea pe telefon”. De încercat mai ales:
+- **În lucru: verificarea pe telefon**, pe runde, după [VERIFICARE-TELEFON.md](VERIFICARE-TELEFON.md) (runda 1, editorul de machete, e OK; urmează runda 2, graficele). Problemele găsite se trec în tabelul de la finalul fișierului. Pe scurt, de încercat:
   - formularele și rapoartele pe secțiuni, subformularele / subrapoartele, previzualizarea și PDF-ul;
   - tipurile noi de grafice (combinat, dispersie, histogramă, Pareto, cascadă, indicator, hartă calendar);
   - panourile de bord (filtrul de perioadă, PNG, PDF);
@@ -47,9 +47,9 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
-- **GitHub:** totul e trimis (`main` = `49badc2`, plus acest fișier).
+- **GitHub:** totul e trimis (ultima corectură: `577d8de`, adâncimea imaginilor în raport).
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (56 de pagini, 1356 verificări).
-- **`sw.js` CACHE:** `colectii-v70`.
+- **`sw.js` CACHE:** `colectii-v71`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează
