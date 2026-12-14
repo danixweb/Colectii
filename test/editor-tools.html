@@ -47,6 +47,17 @@ try {
   tr = await render(R2);
   ok(tr.map(x => x.text).join() === 'Al doilea,Primul', 'z mai mare: desenat după (deasupra): ' + tr.map(x => x.text).join());
 
+  // ---- imaginea sub un text: rămâne pe pagină (textul se vede peste ea); deasupra tuturor: merge separat în PDF
+  const cv = document.createElement('canvas'); cv.width = 40; cv.height = 30;
+  const cg = cv.getContext('2d'); cg.fillStyle = '#0a6'; cg.fillRect(0, 0, 40, 30);
+  const src = cv.toDataURL('image/png');
+  const withImg = zText => rep({ sections: { detail: { visible: true, items: [FV.newItem('image', { src, x: 0, y: 0, w: 8, h: 6, z: 1 }), FV.newItem('text', { text: 'Peste', x: 1, y: 2, w: 6, h: 2, z: zText })] } } });
+  const pagesOf = async fm => (await RP.renderReport(t, fm, RP.runsFor(fm, recs), { title: 'T' })).pages;
+  let pg = await pagesOf(withImg(2));
+  ok(pg[0].images.length === 0, 'textul în fața imaginii: imaginea rămâne pe pagină, sub text (nu peste el în PDF)');
+  pg = await pagesOf(withImg(0));
+  ok(pg[0].images.length === 1, 'imaginea în față: merge separat în PDF, la rezoluție mare');
+
   // ---- formularul pe ecran: marginile ca spațiu în jurul grilei, adâncimea ca z-index
   const sf = FV.normForm({ ...FV.newForm('F', t, 1), margins: { t: 8, r: 6, b: 4, l: 12 }, sections: { header: { visible: false, items: [] }, footer: { visible: false, items: [] } } });
   sf.items[0].z = 2;

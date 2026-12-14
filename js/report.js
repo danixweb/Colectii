@@ -332,6 +332,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
         } else {
           const d = chartData(tt, chartRowsOf(ctx), c);
           pl.add(by, hh, zOf(it), (g2, y0, P) => {
+            P.cover?.(x, y0, w, hh);
             opts.trace?.push({ p: drawPage, y: Math.round(y0 / px), x: Math.round(x / px), text: d.title, kind: 'chart', cats: d.cats.map(k => k.label), values: d.series.map(sr => sr.values.slice()) });
             const sc = buildScene(d, { w: Math.max(80, w / px * CSS_MM), h: Math.max(60, hh / px * CSS_MM), theme: 'light' });
             P.img(drawCanvas(sc, document.createElement('canvas'), CHART_K), 'contain', x, y0, w, hh);
@@ -424,8 +425,31 @@ export async function renderReport(t, fm0, runs, opts = {}) {
     return end;
   }
 
+  // Imaginile paginii (fotografii, logo, grafice): se desenează pe pagină la rândul lor (adâncimea z), iar cele peste
+  // care nu se mai desenează nimic merg și separat în PDF, la rezoluție mare. Una acoperită (ex. un text pus în față)
+  // rămâne doar pe pagină, ca textul să se vadă peste ea. P.cover(x, y, w, h) = zona pe care o pictează elementul următor.
+  function pageImages(base) {
+    const imgs = [];
+    const hit = (b, x, y, w, h) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h;
+    const P = {
+      ...base,
+      img: (im, fit, ix, iy, iw, ih) => {
+        const k = fit === 'cover' ? Math.max(iw / im.width, ih / im.height) : Math.min(iw / im.width, ih / im.height);
+        const dw = im.width * k, dh = im.height * k;
+        g.save(); g.beginPath(); g.rect(ix, iy, iw, ih); g.clip();
+        try { g.drawImage(im, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh); } catch { /* imagine nedesenabilă: rămâne doar în PDF */ }
+        g.restore();
+        imgs.push({ im, fit, at: { x: ix, y: iy, w: iw, h: ih }, box: { x: ix / px, y: iy / px, w: iw / px, h: ih / px }, covered: false });
+      },
+      cover: (x, y, w, h) => { for (const q of imgs) if (!q.covered && hit(q.at, x, y, w, h)) q.covered = true; },
+    };
+    const finish = async () => { const out = []; for (const q of imgs) if (!q.covered) out.push(await pdfImage(q.im, q.box, q.fit)); return out; };
+    return { P, finish };
+  }
+
   function drawItem(it, f, d, o, y0, P) {
     const { x, w, hh, vs, ls, vpt, lpt, pad } = o;
+    P.cover?.(x, y0, w, hh);
     g.save();
     if (it.kind === 'rect') {
       if (vs.bg) { g.fillStyle = vs.bg; g.fillRect(x, y0, w, hh); }
@@ -730,8 +754,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
       drawPage = i + 1;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-      const imgs = [];
-      const P = { page: i + 1, pages: sheets.length, img: (im, fit, ix, iy, iw, ih) => imgs.push({ im, fit, box: { x: ix / px, y: iy / px, w: iw / px, h: ih / px } }) };
+      const { P, finish } = pageImages({ page: i + 1, pages: sheets.length });
       for (const [k, rec] of slots.entries()) {
         const pos = L.pos(k), x0 = mm(pos.x), y0 = mm(pos.y);
         if (opts.outline) { g.save(); g.setLineDash([mm(1), mm(1)]); g.strokeStyle = '#9aa3b0'; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, lw - 1, lh - 1); g.restore(); }
@@ -748,8 +771,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
         g.restore();
       }
       const jpg = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
-      const images = [];
-      for (const q of imgs) images.push(await pdfImage(q.im, q.box, q.fit));
+      const images = await finish();
       out.push({ bytes: new Uint8Array(await jpg.arrayBuffer()), w: W, h: H, images });
       opts.onPage?.(i, out[i], sheets.length);
       opts.onProgress?.(i + 1, sheets.length);
@@ -792,8 +814,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
     if (p.run.color) { g.fillStyle = p.run.color.bg; g.fillRect(0, 0, W, mm(3)); } // culoarea înregistrării: bandă sus
-    const imgs = [];
-    const P = { page: i - p.run.first + 1, pages: p.run.count, img: (im, fit, ix, iy, iw, ih) => imgs.push({ im, fit, box: { x: ix / px, y: iy / px, w: iw / px, h: ih / px } }) };
+    const { P, finish } = pageImages({ page: i - p.run.first + 1, pages: p.run.count });
     for (const op of p.ops.slice().sort((a, b) => (a.z || 0) - (b.z || 0))) op.draw(g, op.y, P);
     if (pfOn) {
       if (!p.noHF && !p.noPF) {
@@ -811,8 +832,7 @@ export async function renderReport(t, fm0, runs, opts = {}) {
       if (P.pages > 1) { g.textAlign = 'right'; g.fillText(`Pagina ${P.page} / ${P.pages}`, W - mm(G.mr), H - mm(G.mb) - mm(3)); g.textAlign = 'left'; }
     }
     const jpg = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.9));
-    const images = [];
-    for (const q of imgs) images.push(await pdfImage(q.im, q.box, q.fit));
+    const images = await finish();
     out.push({ bytes: new Uint8Array(await jpg.arrayBuffer()), w: W, h: H, images });
     opts.onPage?.(i, out[i], pages.length);
     opts.onProgress?.(i + 1, pages.length);
