@@ -2,10 +2,15 @@
 
 ## De unde continuăm
 
-- **G6 e gata (14.12.2026):** grafice din mai multe tabele (vezi „Faza G6” în [plan-r11.md](plan-r11.md)).
-- **G7** (Web Worker) se face numai dacă măsurătorile o cer; deocamdată nu e nevoie. Cu G6, R11 e practic încheiat.
-- **Urmează verificarea pe telefon** a Etapei 3 și a lui R11.
-- **Întrebări rămase deschise:** cele două texte „Nume” suprapuse din raportul tău (de lămurit cu o captură); al doilea filtru comun al panoului (§5 din plan-r11.md).
+- **R11 e încheiat (14.12.2026):** G0–G6 sunt gata și trimise în GitHub (G6 = commit `8a0b99d`). G7 (Web Worker) nu e necesar: toate măsurătorile au fost sub prag.
+- **Următorul pas: verificarea pe telefon** a Etapei 3 și a lui R11. Comanda: „începem verificarea pe telefon”. De încercat mai ales:
+  - formularele și rapoartele pe secțiuni, subformularele / subrapoartele, previzualizarea și PDF-ul;
+  - tipurile noi de grafice (combinat, dispersie, histogramă, Pareto, cascadă, indicator, hartă calendar);
+  - panourile de bord (filtrul de perioadă, PNG, PDF);
+  - G6: în Facturi → Grafice → ⋮ → „Grafic pe Linii…”; în Cheltuieli, gruparea după un câmp din Furnizori (la Categorie, grupa „Din Furnizori, prin Furnizor”); atingerea unei bare → „Vezi înregistrările”.
+- **Întrebări rămase deschise:**
+  - cele două texte „Nume” suprapuse din raportul tău (de lămurit cu o captură);
+  - al doilea filtru comun al panoului (§5 din plan-r11.md).
 
 ## Stare
 
@@ -21,14 +26,14 @@
   - C1: corectura „nullnullnull”;
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
-- **R11:** G0–G6 sunt gata, la fel corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice). G7 nu e necesar deocamdată. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js`.
+- **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub (`main` = `8a0b99d`, plus acest fișier). G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (54 de pagini, 1305 verificări).
 - **`sw.js` CACHE:** `colectii-v63`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
 
 ## Ce urmează
 
-- **R11 – extinderile graficelor**, după planul aprobat [plan-r11.md](plan-r11.md). Deciziile: ordinea G0 → G7, panoul de bord pe colecție, toate tipurile.
+- **R11 – extinderile graficelor (încheiat)**, după planul aprobat [plan-r11.md](plan-r11.md). Deciziile: ordinea G0 → G7, panoul de bord pe colecție, toate tipurile.
   - **G0 e gata:** măsurarea vitezei (`test/chart-speed.html`) și cheile de grupare calculate o singură dată pentru fiecare valoare. Totul e sub prag, deci G7 (Web Worker) nu se face acum; se reverifică la G5.
   - **Între G0 și G1 s-au făcut corecturile C4–C6** (§8 din plan-etapa3.md): punctele ⋮ vizibile pe barele raportului, barele la jumătate, derularea editorului cu două degete.
   - **G1 e gata:** a doua axă, graficul combinat (coloane + linie) și linia de tendință (liniară, medie mobilă 3 / 6 / 12).
@@ -37,8 +42,9 @@
   - **G3 e gata:** Pareto (cu pragul de 80 %) și cascada (cu „scade din total”).
   - **G4 e gata:** indicatorul cu țintă și benzi, harta calendar.
   - **G5 e gata:** panourile de bord (pe colecție, cu filtrul de perioadă, PNG și PDF). Al doilea filtru (câmpul comun) a trecut în §5 din plan-r11.md.
-  - **G6 e gata:** grafice din mai multe tabele (câmpurile înregistrării principale și ale tabelului legat prin „valori din alt tabel”).
-- **După R11:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
+  - **G6 e gata:** grafice din mai multe tabele (câmpurile înregistrării principale și ale tabelului legat prin „valori din alt tabel”). Câmpurile din alte tabele apar la Categorie, Serii, Perioadă, data calendarului și axa X a dispersiei, dar nu la Valori (suma unui câmp al facturii s-ar aduna o dată pe fiecare linie).
+  - **G7 nu se face:** măsurătorile din G0 și G5 au rămas sub prag.
+- **Acum:** verificarea pe telefon a Etapei 3 și a lui R11. Lucrurile lăsate deoparte rămân la cerere:
   - coșul de gunoi inclus opțional în copiile de siguranță;
   - Detaliul pe mai multe coloane în rapoarte (R6.3);
   - text selectabil în PDF;
