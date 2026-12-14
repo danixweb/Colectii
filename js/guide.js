@@ -27,7 +27,7 @@ const SECTIONS = [
     'Sus ai Caută, Filtru și Sortare. Meniul ⋮ are partajarea pe WhatsApp, exportul Excel / CSV / PDF, tipărirea, fișele PDF și importul CSV.',
     'Exporturile și partajarea folosesc doar înregistrările afișate: după căutare, filtre și tabul activ.',
     'Gruparea și culorile se aleg în Design, la grupa Afișare, respectiv Evidențiere cu culori, a fiecărui câmp. Bara unui grup are + (înregistrare nouă în grup) și coșul de gunoi (șterge grupul).',
-    '„Selectează înregistrări” din meniul ⋮ permite partajarea, tipărirea sau ștergerea doar a celor bifate.',
+    'Ții apăsat pe o înregistrare ca să intri în selecție: o bifezi pe ea și apoi atingi și altele. Butoanele de sus și meniul ⋮ permit partajarea, tipărirea, exportul sau ștergerea doar a celor bifate.',
     '„Selecții salvate…” din meniul ⋮ păstrează lista așa cum o vezi (filtrele, căutarea, tabul și sortarea), sub un nume, ca s-o redeschizi dintr-o atingere. Înregistrările bifate se pot salva și ele ca selecție (⋮ → „Salvează ca selecție…”).',
     'În fișa unei înregistrări, glisarea spre stânga trece la următoarea, iar spre dreapta la cea precedentă, ca butoanele de jos (modificările se salvează). Glisarea nu pornește din căsuțele de scris, din grafice și din subformulare.',
   ]],

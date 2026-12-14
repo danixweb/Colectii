@@ -277,7 +277,6 @@ export async function screenLista(ctx, el, tid) {
       { icon: 'sort', label: 'Sortare', run: () => sortSheet(t, vs, refresh) },
       {
         icon: 'more', label: 'Meniu', run: () => sheet(t.name, [
-          { label: 'Selectează înregistrări (partajare, tipărire)…', icon: 'check', run: () => enterSel() },
           { label: 'Selecții salvate…' + ((t.selections || []).length ? ` (${t.selections.length})` : ''), icon: 'filter', run: selectionsSheet },
           { label: 'Grafice…' + ((t.charts || []).length ? ` (${t.charts.length})` : ''), icon: 'chart', run: () => go(`#/t/${tid}/grafice`) },
           { label: 'Grafic din lista afișată…' + filtered(), icon: 'chart', run: async () => (await import('./chartscreen.js')).quickChart(t) },

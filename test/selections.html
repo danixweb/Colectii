@@ -122,9 +122,17 @@ try {
   item('Șterge filtrele și căutarea').click(); await wait(400);
   ok(cards() === 4, '„Șterge filtrele și căutarea”: toate înregistrările');
   btn('Meniu').click(); await wait(300);
-  item('Selectează înregistrări').click(); await wait(300);
-  const pick = n => [...d.querySelectorAll('.card.rec')].find(c => c.textContent.includes(n)).click();
-  pick('Chirie'); await wait(150); pick('Curent'); await wait(150);
+  ok(!item('Selectează înregistrări'), 'meniul listei nu mai are „Selectează înregistrări” (se intră ținând apăsat)');
+  const bk = d.querySelector('.modal')?.parentElement; bk?.dispatchEvent(new MouseEvent('click', { bubbles: true })); await wait(400);
+  const card = n => [...d.querySelectorAll('.card.rec')].find(c => c.textContent.includes(n));
+  const pick = n => card(n).click();
+  // apăsare lungă pe Chirie: intră în selecție cu ea bifată
+  card('Chirie').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+  await wait(700);
+  d.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  await wait(700); // atingerea de imediat după apăsarea lungă e ignorată intenționat
+  ok(btn('Meniu selecție'), 'apăsarea lungă pe o înregistrare pornește selecția');
+  pick('Curent'); await wait(150);
   btn('Meniu selecție').click(); await wait(300);
   item('Salvează ca selecție').click();
   await prompt('Facturi casă');
