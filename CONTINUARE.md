@@ -8,7 +8,8 @@
   - tipurile noi de grafice (combinat, dispersie, histogramă, Pareto, cascadă, indicator, hartă calendar);
   - panourile de bord (filtrul de perioadă, PNG, PDF);
   - G6: în Facturi → Grafice → ⋮ → „Grafic pe Linii…”; în Cheltuieli, gruparea după un câmp din Furnizori (la Categorie, grupa „Din Furnizori, prin Furnizor”); atingerea unei bare → „Vezi înregistrările”;
-  - corecturile de azi: confirmarea „Continuă editarea” / „Renunță la modificări” și meniurile fără comenzile dublate (vezi mai jos).
+  - corecturile de azi: confirmarea „Continuă editarea” / „Renunță la modificări” și meniurile fără comenzile dublate (vezi mai jos);
+  - editorul de machete: „?” la indicații, marginea secțiunii prinsă, marginile pe laturi din „Grilă”, adâncimea (în față / în spate) și bara de iconuri a stilului (pătratele de culoare).
 - **Corecturi făcute după R11 (14.12.2026), trimise în GitHub:**
   - `b64a9af`: confirmarea la ieșirea din formularul înregistrării și din expertul graficului nu mai are două butoane „Renunță”. Acum are „Continuă editarea” (negru) și „Renunță la modificări” / „Renunță la înregistrare” (roșu). `confirmBox` primește textul butonului de închidere (al patrulea parametru).
   - `1d8fee0`: comenzile dublate (buton + meniu pe același ecran) au fost scoase din meniuri, după confirmarea fiecăreia:
@@ -21,7 +22,7 @@
   - `3598777`: previzualizarea unui raport salvat (deschis din listă sau din cardul tabelului) are butonul „Design”, care deschide macheta în editor.
   - `dbc1709`: indicațiile de utilizare lungi sunt sub un „?” lângă titlul zonei (Design, expertul de grafic, editorul de machete, Sortare și grupare, etichete, expertul de raport etc.).
   - `8df8e3d`: în editorul de machete se vede când ai prins marginea unei secțiuni (mânerul colorat, conturul punctat, eticheta „Detaliu: 84 mm” / „… rânduri”).
-  - `5f054bb` (**netrimis încă în GitHub**), pentru formulare și rapoarte:
+  - `5f054bb`, pentru formulare și rapoarte:
     - marginile pe laturi în „Grilă” (raport în mm, implicit 12; formular în px, implicit 0); `fm.margins` = număr sau `{ t, r, b, l }` (`marginsOf` în `formview.js`);
     - adâncimea elementelor (`it.z`; Adu în față, Un nivel mai în față / în spate, Trimite în spate), desenată în ordinea (z, rând, coloană) în editor, în formular și în raport (`stackOrder` / `zOf`);
     - stilul ca bară de iconuri în grupe: mărime, B / I, culorile ca pătrate, alinierea textului doar cu iconuri; Mută și Adâncime cu iconuri; alinierea între mai multe elemente cu iconuri; testul `test/editor-tools.html`.
@@ -46,7 +47,7 @@
   - C2: coșul de gunoi (baza de date e la versiunea 4, cu depozitul `cos`);
   - C3: glisarea în formular.
 - **R11 e încheiat (14.12.2026):** G0–G6 și corecturile C4–C9 (C9 = calculatorul lângă câmpurile numerice) sunt gata și trimise în GitHub. G7 nu e necesar. Module noi: `js/calc.js`, `js/dashmodel.js`, `js/dashboard.js`, `js/chartfields.js` (câmpurile din alte tabele în grafice).
-- **GitHub:** trimis până la `8df8e3d`; `5f054bb` (marginile, adâncimea, bara de iconuri) și acest fișier așteaptă aprobarea pentru trimitere.
+- **GitHub:** totul e trimis (`main` = `49badc2`, plus acest fișier).
 - **Toate testele trec:** `bash test/run-tests.sh` → R=0 (56 de pagini, 1356 verificări).
 - **`sw.js` CACHE:** `colectii-v70`.
 - **Pe calculatorul de acasă (Windows)** s-au instalat Node.js LTS și Python 3.12 pentru teste. Dacă terminalul nu le găsește încă, adaugă în PATH `C:\Program Files\nodejs` și `%LOCALAPPDATA%\Programs\Python\Python312` (sau redeschide VS Code).
