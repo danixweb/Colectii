@@ -277,6 +277,7 @@ export async function screenLista(ctx, el, tid) {
       { icon: 'sort', label: 'Sortare', run: () => sortSheet(t, vs, refresh) },
       {
         icon: 'more', label: 'Meniu', run: () => sheet(t.name, [
+          { label: 'Design tabel', icon: 'design', run: design },
           { label: 'Selecții salvate…' + ((t.selections || []).length ? ` (${t.selections.length})` : ''), icon: 'filter', run: selectionsSheet },
           { label: 'Grafice…' + ((t.charts || []).length ? ` (${t.charts.length})` : ''), icon: 'chart', run: () => go(`#/t/${tid}/grafice`) },
           { label: 'Grafic din lista afișată…' + filtered(), icon: 'chart', run: async () => (await import('./chartscreen.js')).quickChart(t) },
@@ -294,7 +295,6 @@ export async function screenLista(ctx, el, tid) {
             label: `Deschide cu… (${chosenForm(t)?.name || 'Automat'})`, icon: 'form',
             run: async () => { const it = await formSheet(t, chosenForm(t)?.id || ''); if (it) { chooseForm(tid, it.value); toast(`Înregistrările se deschid cu „${it.value ? screenForms(t).find(x => x.id === it.value).name : 'Automat'}”`); } },
           } : null,
-          { label: 'Design tabel', icon: 'design', run: design },
           vs.filters.length || vs.q || vs.ids ? { label: 'Șterge filtrele și căutarea', icon: 'x', run: () => { vs.filters = []; vs.q = ''; vs.ids = null; vs.fixedName = ''; searchInp.value = ''; searchBar.hidden = true; refresh(); } } : null,
         ]),
       },
@@ -1203,13 +1203,13 @@ export async function screenForm(ctx, el, tid, rid, pid = null) {
     { icon: 'check', label: 'Salvează', run: saveNow },
     {
       icon: 'more', label: 'Meniu', run: () => sheet(isNew ? 'Înregistrare nouă' : 'Înregistrare', [
+        { label: 'Design tabel', icon: 'design', run: () => go(`#/t/${tid}/design`) },
         { label: 'Partajează ca text (WhatsApp)', icon: 'share', run: async () => { if (await commit()) ex.shareRecord(t, { data: collect().data }); } },
         !isNew ? { label: 'Duplică înregistrarea', icon: 'copy', run: duplicate } : null,
         { label: isNew ? 'Renunță la înregistrare' : 'Renunță la modificări', icon: 'undo', run: discard },
         !isNew ? { label: 'Șterge înregistrarea', icon: 'trash', danger: true, run: remove } : null,
         screenForms(t).length ? { label: `Formular: ${fm ? fm.name : 'Automat'}…`, icon: 'form', run: switchForm } : null,
         { label: 'Fișă PDF (A4)', icon: 'save', run: sheetPdf },
-        { label: 'Design tabel', icon: 'design', run: () => go(`#/t/${tid}/design`) },
       ]),
     },
   ]);

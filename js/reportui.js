@@ -22,11 +22,11 @@ export const reportsOf = t => (t.forms || []).filter(isReport).map(migrateForm);
 export async function reportsMenu(t, o) {
   const reps = reportsOf(t);
   const it = await sheet('Rapoarte', [
+    reps.length ? { label: 'Rapoartele în Design…', icon: 'design', value: 'design' } : null,
     ...reps.map(fm => ({ label: fm.name, sub: `${sourceLabel(t, fm)} · ${pageLabel(fm)}`, icon: 'report', value: fm })),
     { label: 'Raport din lista afișată', sub: 'Tabelar, cu coloanele, gruparea și ordinea listei', icon: 'table', value: 'view' },
     { label: 'Raport nou cu expertul…', icon: 'plus', value: 'wizard' },
     { label: 'Etichete noi…', icon: 'grid', value: 'labels' },
-    reps.length ? { label: 'Rapoartele în Design…', icon: 'design', value: 'design' } : null,
   ].filter(Boolean));
   if (!it) return;
   if (it.value === 'design') return go(`#/t/${t.id}/design`);
